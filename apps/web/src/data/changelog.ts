@@ -18,6 +18,16 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "The build editor and build pages open faster, especially on phones: their code downloads alongside the page instead of after it, mod art in the editor's mod list loads as you scroll to it, and the guide's text editor loads only when you reach it.",
       },
+      {
+        type: "fix",
+        description:
+          "The home page gets you to builds faster: a search box, links to every item category, this month's most viewed community builds and the newest items in the game.",
+      },
+      {
+        type: "fix",
+        description:
+          "In the search palette (Ctrl K), hovering a row no longer moves the selection; Enter opens the row you picked with the keyboard.",
+      },
     ],
   },
   {

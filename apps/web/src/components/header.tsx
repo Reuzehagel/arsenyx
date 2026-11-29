@@ -1,5 +1,5 @@
 import { Keyboard, Menu, Search } from "lucide-react"
-import { lazy, Suspense, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 
 import { openHotkeyCheatSheet } from "@/components/hotkey-cheat-sheet"
 import { Link } from "@/components/link"
@@ -23,9 +23,23 @@ const CommandPalette = lazy(() =>
   })),
 )
 
+const OPEN_PALETTE_EVENT = "arsenyx:open-palette"
+
+/** Opens the header's command palette from anywhere (same window-event
+ *  pattern as `openHotkeyCheatSheet`). */
+export function openCommandPalette() {
+  window.dispatchEvent(new CustomEvent(OPEN_PALETTE_EVENT))
+}
+
 export function Header() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+
+  useEffect(() => {
+    const open = () => setPaletteOpen(true)
+    window.addEventListener(OPEN_PALETTE_EVENT, open)
+    return () => window.removeEventListener(OPEN_PALETTE_EVENT, open)
+  }, [])
 
   useHotkey(HOTKEYS.palette, () => setPaletteOpen((v) => !v), {
     allowInEditable: true,

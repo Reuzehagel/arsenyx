@@ -104,7 +104,6 @@ export function Footer() {
               }
               nativeButton={false}
             >
-              <Icons.heart data-icon="inline-start" />
               Support on Ko-fi
             </Button>
           </div>

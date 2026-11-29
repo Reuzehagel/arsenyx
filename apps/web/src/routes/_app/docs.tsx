@@ -135,7 +135,7 @@ function DocsPage() {
         <p>
           Arsenyx is MIT-licensed. The web app, API, and data-extraction scripts
           all live in one monorepo on GitHub. Bug reports, feature requests, and
-          pull requests are welcome — no telemetry, no email-gated previews.
+          pull requests are welcome.
         </p>
         <div className="not-prose flex flex-wrap gap-3">
           <Button
