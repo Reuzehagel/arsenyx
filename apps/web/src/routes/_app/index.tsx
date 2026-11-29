@@ -52,9 +52,9 @@ function Home() {
 
 function Masthead() {
   const recent = useRecentItems()
-  // The newest frame; on a same-day tie a brand-new frame beats the Prime
-  // Access frame shipped alongside it. No frame among the recent items: no
-  // render (a weapon looks lost at this size).
+  // On a same-day tie a brand-new frame beats the Prime Access frame shipped
+  // alongside it. No frame among the recent items: no render (a weapon looks
+  // lost at this size).
   const frames = recent.filter((it) => it.category === "warframes")
   const frame =
     frames.find(
@@ -80,7 +80,7 @@ function Masthead() {
             </Kbd>
           </Button>
           <nav aria-label="Browse by category">
-            {/* One swipeable row on phones instead of three wrapped rows. */}
+            {/* One swipeable row on phones; wrapped, the chips stack four rows deep there. */}
             <ul className="flex [scrollbar-width:none] gap-2 max-sm:-mx-4 max-sm:overflow-x-auto max-sm:px-4 sm:flex-wrap">
               {CATEGORIES.map((c) => (
                 <li key={c.id} className="shrink-0">

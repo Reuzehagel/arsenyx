@@ -126,8 +126,8 @@ export function CommandPalette({
         </DialogDescription>
         <Command
           shouldFilter={false}
-          // Like Raycast: the pointer only tints the row under it; the
-          // selection (what Enter opens) moves with the keyboard alone.
+          // The selection is what Enter opens, so only the keyboard moves it;
+          // the pointer just tints the row under it.
           disablePointerSelection
           className="[&_[cmdk-item]:not([data-selected=true]):hover]:bg-muted/50"
           value={selected}
