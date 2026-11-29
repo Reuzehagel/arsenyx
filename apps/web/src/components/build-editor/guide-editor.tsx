@@ -1,6 +1,6 @@
 import { GUIDE_SUMMARY_EDITOR_MAX } from "@arsenyx/shared/api/limits"
 import { ChevronDown, Link2, TriangleAlert } from "lucide-react"
-import { lazy, Suspense, useEffect, useMemo, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   VARIANT_TRACK,
@@ -61,6 +61,9 @@ export function GuideEditor({
     if (activeScope.kind === "variant") setLastVariantIndex(activeScope.index)
   }, [activeScope])
   const showScopeChips = hasMultipleVariants && perVariantEnabled
+  // Focus anywhere in the guide (Tab into Summary) mounts the editor before
+  // the user tabs on, even when it hasn't scrolled near the viewport yet.
+  const [guideFocused, setGuideFocused] = useState(false)
 
   // Initial auto-on path: if the editor mounts with per-variant enabled but
   // the active scope still says `build`, route to the first variant so a
@@ -78,7 +81,7 @@ export function GuideEditor({
   }, [])
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" onFocus={() => setGuideFocused(true)}>
       <div>
         <h2 className="text-lg font-semibold">
           Build Guide{" "}
@@ -204,17 +207,22 @@ export function GuideEditor({
 
       <div className="flex flex-col gap-2">
         <Label>Description</Label>
-        <Suspense fallback={<MarkdownEditorSkeleton />}>
-          <MarkdownEditor
-            value={description}
-            onChange={onDescriptionChange}
-            docKey={
-              activeScope.kind === "variant"
-                ? `variant-${activeScope.index}`
-                : "build"
-            }
-          />
-        </Suspense>
+        <WhenNearViewport
+          force={guideFocused}
+          fallback={<MarkdownEditorSkeleton />}
+        >
+          <Suspense fallback={<MarkdownEditorSkeleton />}>
+            <MarkdownEditor
+              value={description}
+              onChange={onDescriptionChange}
+              docKey={
+                activeScope.kind === "variant"
+                  ? `variant-${activeScope.index}`
+                  : "build"
+              }
+            />
+          </Suspense>
+        </WhenNearViewport>
         <DiscordImageWarning source={description} />
       </div>
 
@@ -264,6 +272,37 @@ function ScopeChip({
       ) : null}
     </VariantTab>
   )
+}
+
+/** Renders `children` once `fallback` comes within 200px of the viewport, or
+ *  once `force` is set. Keeps the guide's ~200 KB of CodeMirror off /create
+ *  until the user scrolls near it or focuses the guide. */
+function WhenNearViewport({
+  children,
+  fallback,
+  force = false,
+}: {
+  children: React.ReactNode
+  fallback: React.ReactNode
+  force?: boolean
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(
+    () => typeof IntersectionObserver === "undefined",
+  )
+  useEffect(() => {
+    const el = ref.current
+    if (near || !el) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNear(true)
+      },
+      { rootMargin: "200px 0px" },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
+  return near || force ? children : <div ref={ref}>{fallback}</div>
 }
 
 function MarkdownEditorSkeleton() {

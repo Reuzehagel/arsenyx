@@ -6,6 +6,7 @@ import {
   getItemUrl,
   INDEXABLE_PAGE_PATHS,
   isEmbedParam,
+  RESERVED_BUILD_SUBPATHS,
   SITE_URL,
 } from "@arsenyx/shared/seo/site"
 import {
@@ -16,10 +17,10 @@ import {
 import tailwindcss from "@tailwindcss/vite"
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig, type Plugin } from "vite"
+import { defineConfig, type Plugin, type Rollup } from "vite"
 
 import {
-  dataPreloadScript,
+  routePreloadScript,
   themeInitScript,
   versionedDataUrl,
 } from "./src/lib/html-head.ts"
@@ -43,7 +44,7 @@ function dataVersion(): string {
 }
 
 /** Static files each route's loader waits on, preloaded from index.html so
- *  they download alongside the JS bundle (see dataPreloadScript). Keep in sync
+ *  they download alongside the JS bundle (see routePreloadScript). Keep in sync
  *  with the loaders: home (index.tsx), /create (create.tsx), /builds/$slug. */
 function dataPreloads(): Record<string, string[]> {
   const v = dataVersion()
@@ -60,6 +61,51 @@ function dataPreloads(): Record<string, string[]> {
     ),
     "/builds/*": urls(CATALOG_FILES.imageMap, CATALOG_FILES.modConflicts),
   }
+}
+
+/** Route source files whose code-split chunks index.html modulepreloads on
+ *  their path, so they download alongside the eager bundle. */
+const ROUTE_CHUNKS: Record<string, string> = {
+  "/create": "src/routes/_app/create.tsx",
+  "/builds/*": "src/routes/_app/builds.$slug.tsx",
+}
+
+/** `preloads` plus, per ROUTE_CHUNKS path, the URL of every chunk that route's
+ *  code-split pieces statically pull in, minus the ones index.html already
+ *  loads eagerly. */
+function withRouteChunks(
+  preloads: Record<string, string[]>,
+  bundle: Rollup.OutputBundle | undefined,
+): Record<string, string[]> {
+  if (!bundle) return preloads // dev: unbundled
+  const chunks = Object.values(bundle).filter((c) => c.type === "chunk")
+  const closure = (roots: string[]) => {
+    const seen = new Set<string>()
+    const walk = (f: string) => {
+      if (seen.has(f)) return
+      seen.add(f)
+      const c = bundle[f]
+      if (c?.type === "chunk") c.imports.forEach(walk)
+    }
+    roots.forEach(walk)
+    return seen
+  }
+  const main = chunks.find((c) => c.isEntry && c.name === "main")
+  const eager = closure(main ? [main.fileName] : [])
+  const out = { ...preloads }
+  for (const [route, file] of Object.entries(ROUTE_CHUNKS)) {
+    const src = path.resolve(import.meta.dirname, file).replaceAll("\\", "/")
+    const roots = chunks
+      .filter((c) =>
+        c.facadeModuleId?.replaceAll("\\", "/").startsWith(`${src}?tsr-split`),
+      )
+      .map((c) => c.fileName)
+    if (roots.length === 0)
+      throw new Error(`withRouteChunks: no split chunk for ${file}`)
+    const js = [...closure(roots)].filter((f) => !eager.has(f))
+    out[route] = [...(out[route] ?? []), ...js.map((f) => `/${f}`)]
+  }
+  return out
 }
 
 /** Emit /sitemap.xml at build time from the committed catalog. Item pages are
@@ -215,7 +261,11 @@ export default defineConfig({
             ? [
                 {
                   tag: "script",
-                  children: dataPreloadScript(dataPreloads()),
+                  children: routePreloadScript(
+                    withRouteChunks(dataPreloads(), ctx.bundle),
+                    // Other routes under /builds/*, e.g. /builds/mine.
+                    [...RESERVED_BUILD_SUBPATHS].map((s) => `/builds/${s}`),
+                  ),
                   injectTo: "head" as const,
                 },
               ]

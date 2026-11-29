@@ -53,9 +53,9 @@ const NUMBER_PATTERN = /(\d+(\.\d+)?)/g
 
 // Frame PNGs (FrameTop/Bottom + the expanded-only Background/LowerTab) get
 // fetched cold the first time a card of a given rarity renders, which shows
-// up as a visible "frame pops in" delay. Warm them up the moment any card
-// mounts, regardless of rarity — the user is in the editor, so all eight
-// rarity sets are likely to appear within seconds.
+// up as a visible "frame pops in" delay. Once any card has mounted, warm up
+// all eight rarity sets after the page's load event — the user is in the
+// editor, so they're likely to appear within seconds.
 const ALL_RARITIES: ModRarity[] = [
   "Common",
   "Uncommon",
@@ -80,12 +80,17 @@ let allRaritiesPreloaded = false
 function preloadAllRarityFrames() {
   if (allRaritiesPreloaded) return
   allRaritiesPreloaded = true
-  for (const rarity of ALL_RARITIES) {
-    for (const asset of FRAME_ASSETS) {
-      const img = new Image()
-      img.src = getModAssetUrl(rarity, asset)
+  const run = () => {
+    for (const rarity of ALL_RARITIES) {
+      for (const asset of FRAME_ASSETS) {
+        const img = new Image()
+        img.src = getModAssetUrl(rarity, asset)
+      }
     }
   }
+  // Deferred so the 40 warm-ups don't compete with the first screen's requests.
+  if (document.readyState === "complete") run()
+  else window.addEventListener("load", run, { once: true })
 }
 
 // Stats where a "positive" riven roll is semantically a debuff — we invert the
@@ -176,6 +181,7 @@ interface CompactProps {
    * meaningless on those cards. */
   hideDrain?: boolean
   vtPrefix?: string
+  lazyArt?: boolean
 }
 
 /** Tektolyst Artifact (Antique) mods take no capacity and ship DE's
@@ -193,6 +199,7 @@ function CompactModCard({
   matchState = "neutral",
   hideDrain = false,
   vtPrefix,
+  lazyArt = false,
 }: CompactProps) {
   const maxRank = modMaxRank(mod)
   const drain = drainOverride ?? baseDrainForMod(mod, rank)
@@ -231,6 +238,7 @@ function CompactModCard({
         <img
           src={getImageUrl(mod.imageName)}
           alt=""
+          loading={lazyArt ? "lazy" : undefined}
           className="h-full w-full object-cover object-top"
           style={{ filter: "grayscale(0.7) brightness(0.35)" }}
         />
@@ -434,6 +442,9 @@ interface ModCardProps {
   /** The slot's Alternate, shown expanded beside this card's expanded form so
    * the two can be compared (it otherwise only peeks out behind the slot). */
   alternate?: CardAlternate
+  /** Lazy-load the compact art. For the editor's mod pool: one long
+   * horizontal strip with only the first ~20 cards on screen. */
+  lazyArt?: boolean
   onClick?: () => void
   isSelected?: boolean
   className?: string
@@ -453,6 +464,7 @@ export function ModCard({
   alwaysExpanded = false,
   disableHover = false,
   alternate,
+  lazyArt,
   onClick,
   isSelected,
   className,
@@ -619,6 +631,7 @@ export function ModCard({
           drainOverride={drainOverride}
           matchState={matchState}
           hideDrain={noDrain}
+          lazyArt={lazyArt}
         />
       </div>
 

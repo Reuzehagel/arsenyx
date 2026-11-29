@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-11-29",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "The build editor and build pages open faster, especially on phones: their code downloads alongside the page instead of after it, mod art in the editor's mod list loads as you scroll to it, and the guide's text editor loads only when you reach it.",
+      },
+    ],
+  },
+  {
     date: "2026-11-20",
     changes: [
       {
