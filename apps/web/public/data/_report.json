@@ -2,8 +2,8 @@
   "stats": {
     "weapons": {
       "de": 841,
-      "merged": 892,
-      "emitted": 702,
+      "merged": 893,
+      "emitted": 703,
       "unmatched": 0
     },
     "frames": {
@@ -26,7 +26,7 @@
       "necramechs": 2,
       "operators": 2,
       "secondary": 154,
-      "melee": 239,
+      "melee": 240,
       "primary": 203,
       "companion-weapons": 41,
       "exalted-weapons": 37,
