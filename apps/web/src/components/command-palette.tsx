@@ -126,6 +126,10 @@ export function CommandPalette({
         </DialogDescription>
         <Command
           shouldFilter={false}
+          // Like Raycast: the pointer only tints the row under it; the
+          // selection (what Enter opens) moves with the keyboard alone.
+          disablePointerSelection
+          className="[&_[cmdk-item]:not([data-selected=true]):hover]:bg-muted/50"
           value={selected}
           onValueChange={setSelected}
         >
@@ -183,7 +187,6 @@ export function CommandPalette({
                 >
                   <ScrollText />
                   <span>Changelog</span>
-                  <CommandShortcut>what's new</CommandShortcut>
                 </CommandItem>
                 <CommandItem onSelect={() => go(openReportDialog)}>
                   <Bug />
