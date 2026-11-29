@@ -17,10 +17,12 @@ export function themeInitScript(): string {
   return `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})||"system";if(t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}})()`
 }
 
-/** Starts the static-data fetches a route's loader waits on in parallel with
- *  the JS bundle, instead of after it. Keys are exact pathnames, or a prefix
- *  ending in `/*` (which needs at least one more character). Each href must
- *  equal staticDataQuery's URL or the preload is wasted. */
+/** Starts the fetches a route waits on in parallel with the JS bundle, instead
+ *  of after it: static data its loader reads, and its code-split `.js` chunks
+ *  (as modulepreload — the router would otherwise request them only once the
+ *  whole eager bundle has run). Keys are exact pathnames, or a prefix ending in
+ *  `/*` (which needs at least one more character). Each data href must equal
+ *  staticDataQuery's URL or the preload is wasted. */
 export function dataPreloadScript(byPath: Record<string, string[]>): string {
-  return `(function(){var p=location.pathname,m=${JSON.stringify(byPath)};for(var k in m){var w=k.slice(-2)==="/*",b=w?k.slice(0,-1):k;if(w?p.indexOf(b)===0&&p.length>b.length:p===b)m[k].forEach(function(h){var l=document.createElement("link");l.rel="preload";l.as="fetch";l.crossOrigin="anonymous";l.href=h;document.head.appendChild(l)})}})()`
+  return `(function(){var p=location.pathname,m=${JSON.stringify(byPath)};for(var k in m){var w=k.slice(-2)==="/*",b=w?k.slice(0,-1):k;if(w?p.indexOf(b)===0&&p.length>b.length:p===b)m[k].forEach(function(h){var l=document.createElement("link");if(/\\.js$/.test(h))l.rel="modulepreload";else{l.rel="preload";l.as="fetch"}l.crossOrigin="anonymous";l.href=h;document.head.appendChild(l)})}})()`
 }

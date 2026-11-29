@@ -31,6 +31,24 @@ describe("dataPreloadScript", () => {
     expect(preloadsFor("/builds")).toEqual([])
   })
 
+  it("modulepreloads .js chunks and fetch-preloads data", () => {
+    const links: { rel?: string; as?: string; href?: string }[] = []
+    const document = {
+      createElement: () => ({}),
+      head: { appendChild: (l: (typeof links)[number]) => links.push(l) },
+    }
+    const script = dataPreloadScript({ "/create": ["/a.json?v=1", "/c.js"] })
+    // oxlint-disable-next-line typescript/no-implied-eval -- runs the inline <head> script under test
+    new Function("location", "document", script)(
+      { pathname: "/create" },
+      document,
+    )
+    expect(links.map((l) => [l.rel, l.as])).toEqual([
+      ["preload", "fetch"],
+      ["modulepreload", undefined],
+    ])
+  })
+
   it("preloads nothing elsewhere", () => {
     expect(preloadsFor("/create/x")).toEqual([])
     expect(preloadsFor("/browse")).toEqual([])

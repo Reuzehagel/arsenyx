@@ -1,6 +1,6 @@
 import { GUIDE_SUMMARY_EDITOR_MAX } from "@arsenyx/shared/api/limits"
 import { ChevronDown, Link2, TriangleAlert } from "lucide-react"
-import { lazy, Suspense, useEffect, useMemo, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   VARIANT_TRACK,
@@ -204,17 +204,19 @@ export function GuideEditor({
 
       <div className="flex flex-col gap-2">
         <Label>Description</Label>
-        <Suspense fallback={<MarkdownEditorSkeleton />}>
-          <MarkdownEditor
-            value={description}
-            onChange={onDescriptionChange}
-            docKey={
-              activeScope.kind === "variant"
-                ? `variant-${activeScope.index}`
-                : "build"
-            }
-          />
-        </Suspense>
+        <WhenNearViewport fallback={<MarkdownEditorSkeleton />}>
+          <Suspense fallback={<MarkdownEditorSkeleton />}>
+            <MarkdownEditor
+              value={description}
+              onChange={onDescriptionChange}
+              docKey={
+                activeScope.kind === "variant"
+                  ? `variant-${activeScope.index}`
+                  : "build"
+              }
+            />
+          </Suspense>
+        </WhenNearViewport>
         <DiscordImageWarning source={description} />
       </div>
 
@@ -264,6 +266,35 @@ function ScopeChip({
       ) : null}
     </VariantTab>
   )
+}
+
+/** Renders `children` once `fallback` comes within 200px of the viewport.
+ *  The editor is ~200 KB of CodeMirror below the fold; loading it on mount made
+ *  every /create visit download and parse it before the page settled. */
+function WhenNearViewport({
+  children,
+  fallback,
+}: {
+  children: React.ReactNode
+  fallback: React.ReactNode
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [near, setNear] = useState(
+    () => typeof IntersectionObserver === "undefined",
+  )
+  useEffect(() => {
+    const el = ref.current
+    if (near || !el) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setNear(true)
+      },
+      { rootMargin: "200px 0px" },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [near])
+  return near ? children : <div ref={ref}>{fallback}</div>
 }
 
 function MarkdownEditorSkeleton() {

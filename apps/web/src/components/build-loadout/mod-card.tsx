@@ -80,12 +80,18 @@ let allRaritiesPreloaded = false
 function preloadAllRarityFrames() {
   if (allRaritiesPreloaded) return
   allRaritiesPreloaded = true
-  for (const rarity of ALL_RARITIES) {
-    for (const asset of FRAME_ASSETS) {
-      const img = new Image()
-      img.src = getModAssetUrl(rarity, asset)
+  const run = () => {
+    for (const rarity of ALL_RARITIES) {
+      for (const asset of FRAME_ASSETS) {
+        const img = new Image()
+        img.src = getModAssetUrl(rarity, asset)
+      }
     }
   }
+  // After load: these 40 warm-ups would otherwise compete with the page's own
+  // first-screen requests and hold back its load event.
+  if (document.readyState === "complete") run()
+  else window.addEventListener("load", run, { once: true })
 }
 
 // Stats where a "positive" riven roll is semantically a debuff — we invert the
@@ -228,9 +234,12 @@ function CompactModCard({
             : undefined
         }
       >
+        {/* Lazy: the editor's mod pool renders every card in a long
+            horizontal strip, and only the first ~20 are on screen. */}
         <img
           src={getImageUrl(mod.imageName)}
           alt=""
+          loading="lazy"
           className="h-full w-full object-cover object-top"
           style={{ filter: "grayscale(0.7) brightness(0.35)" }}
         />
