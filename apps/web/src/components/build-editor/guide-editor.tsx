@@ -269,8 +269,8 @@ function ScopeChip({
 }
 
 /** Renders `children` once `fallback` comes within 200px of the viewport.
- *  The editor is ~200 KB of CodeMirror below the fold; loading it on mount made
- *  every /create visit download and parse it before the page settled. */
+ *  The editor is ~200 KB of CodeMirror below the fold; mounting it eagerly
+ *  fetched and parsed it on every /create visit, scrolled to or not. */
 function WhenNearViewport({
   children,
   fallback,

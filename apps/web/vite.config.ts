@@ -62,51 +62,47 @@ function dataPreloads(): Record<string, string[]> {
   }
 }
 
-function mergePreloads(
-  ...maps: Record<string, string[]>[]
-): Record<string, string[]> {
-  const out: Record<string, string[]> = {}
-  for (const m of maps)
-    for (const [k, v] of Object.entries(m)) (out[k] ??= []).push(...v)
-  return out
-}
-
 /** Route source files whose code-split chunks index.html modulepreloads on
- *  their path, so they download alongside the eager bundle. Without it the
- *  router requests them only after the whole eager bundle has run. */
+ *  their path, so they download alongside the eager bundle. */
 const ROUTE_CHUNKS: Record<string, string> = {
   "/create": "src/routes/_app/create.tsx",
   "/builds/*": "src/routes/_app/builds.$slug.tsx",
 }
 
-/** URLs of every chunk a route's split component statically pulls in, minus
- *  the ones index.html already loads eagerly. */
-function routeChunkPreloads(
+/** `preloads` plus, per ROUTE_CHUNKS path, the URL of every chunk that route's
+ *  code-split pieces statically pull in, minus the ones index.html already
+ *  loads eagerly. */
+function withRouteChunks(
+  preloads: Record<string, string[]>,
   bundle: Rollup.OutputBundle | undefined,
 ): Record<string, string[]> {
-  if (!bundle) return {} // dev: unbundled
-  const chunks = new Map<string, Rollup.OutputChunk>()
-  for (const c of Object.values(bundle)) if (c.type === "chunk") chunks.set(c.fileName, c)
+  if (!bundle) return preloads // dev: unbundled
+  const chunks = Object.values(bundle).filter((c) => c.type === "chunk")
   const closure = (roots: string[]) => {
     const seen = new Set<string>()
     const walk = (f: string) => {
       if (seen.has(f)) return
       seen.add(f)
-      chunks.get(f)?.imports.forEach(walk)
+      const c = bundle[f]
+      if (c?.type === "chunk") c.imports.forEach(walk)
     }
     roots.forEach(walk)
     return seen
   }
-  const main = [...chunks.values()].find((c) => c.isEntry && c.name === "main")
+  const main = chunks.find((c) => c.isEntry && c.name === "main")
   const eager = closure(main ? [main.fileName] : [])
-  const out: Record<string, string[]> = {}
+  const out = { ...preloads }
   for (const [route, file] of Object.entries(ROUTE_CHUNKS)) {
     const src = path.resolve(import.meta.dirname, file).replaceAll("\\", "/")
-    const roots = [...chunks.values()]
-      .filter((c) => c.facadeModuleId?.replaceAll("\\", "/").startsWith(`${src}?tsr-split`))
+    const roots = chunks
+      .filter((c) =>
+        c.facadeModuleId?.replaceAll("\\", "/").startsWith(`${src}?tsr-split`),
+      )
       .map((c) => c.fileName)
-    if (roots.length === 0) throw new Error(`routeChunkPreloads: no split chunk for ${file}`)
-    out[route] = [...closure(roots)].filter((f) => !eager.has(f)).map((f) => `/${f}`)
+    if (roots.length === 0)
+      throw new Error(`withRouteChunks: no split chunk for ${file}`)
+    const js = [...closure(roots)].filter((f) => !eager.has(f))
+    out[route] = [...(out[route] ?? []), ...js.map((f) => `/${f}`)]
   }
   return out
 }
@@ -265,7 +261,7 @@ export default defineConfig({
                 {
                   tag: "script",
                   children: dataPreloadScript(
-                    mergePreloads(dataPreloads(), routeChunkPreloads(ctx.bundle)),
+                    withRouteChunks(dataPreloads(), ctx.bundle),
                   ),
                   injectTo: "head" as const,
                 },
