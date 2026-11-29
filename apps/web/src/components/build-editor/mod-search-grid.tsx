@@ -722,6 +722,7 @@ const PoolCardCell = memo(function PoolCardCell({
     >
       <ModCard
         mod={mod}
+        lazyArt
         onClick={onSelect && !isUsed ? handleClick : undefined}
         // No opacity transition: this re-dims on every keystroke, and a fade
         // there smears the grid while the matches have already jumped.

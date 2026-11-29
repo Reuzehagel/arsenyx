@@ -181,6 +181,7 @@ interface CompactProps {
    * meaningless on those cards. */
   hideDrain?: boolean
   vtPrefix?: string
+  lazyArt?: boolean
 }
 
 /** Tektolyst Artifact (Antique) mods take no capacity and ship DE's
@@ -198,6 +199,7 @@ function CompactModCard({
   matchState = "neutral",
   hideDrain = false,
   vtPrefix,
+  lazyArt = false,
 }: CompactProps) {
   const maxRank = modMaxRank(mod)
   const drain = drainOverride ?? baseDrainForMod(mod, rank)
@@ -233,12 +235,10 @@ function CompactModCard({
             : undefined
         }
       >
-        {/* Lazy: the editor's mod pool renders every card in a long
-            horizontal strip, and only the first ~20 are on screen. */}
         <img
           src={getImageUrl(mod.imageName)}
           alt=""
-          loading="lazy"
+          loading={lazyArt ? "lazy" : undefined}
           className="h-full w-full object-cover object-top"
           style={{ filter: "grayscale(0.7) brightness(0.35)" }}
         />
@@ -442,6 +442,9 @@ interface ModCardProps {
   /** The slot's Alternate, shown expanded beside this card's expanded form so
    * the two can be compared (it otherwise only peeks out behind the slot). */
   alternate?: CardAlternate
+  /** Lazy-load the compact art. For the editor's mod pool: one long
+   * horizontal strip with only the first ~20 cards on screen. */
+  lazyArt?: boolean
   onClick?: () => void
   isSelected?: boolean
   className?: string
@@ -461,6 +464,7 @@ export function ModCard({
   alwaysExpanded = false,
   disableHover = false,
   alternate,
+  lazyArt,
   onClick,
   isSelected,
   className,
@@ -627,6 +631,7 @@ export function ModCard({
           drainOverride={drainOverride}
           matchState={matchState}
           hideDrain={noDrain}
+          lazyArt={lazyArt}
         />
       </div>
 
