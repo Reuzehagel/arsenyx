@@ -1,25 +1,35 @@
 import { describe, expect, it } from "vitest"
 
-import { dataPreloadScript } from "./html-head"
+import { routePreloadScript } from "./html-head"
 
-/** Runs the inline script against a fake pathname; returns the preloaded hrefs. */
-function preloadsFor(pathname: string): string[] {
-  const hrefs: string[] = []
-  const document = {
-    createElement: () => ({}) as { href?: string },
-    head: { appendChild: (l: { href: string }) => hrefs.push(l.href) },
-  }
-  const script = dataPreloadScript({
+type Link = { rel?: string; as?: string; href?: string }
+
+/** Runs the inline script against a fake pathname; returns the links it adds. */
+function linksFor(
+  pathname: string,
+  byPath: Record<string, string[]> = {
     "/": ["home.json"],
     "/create": ["mods.json", "arcanes.json"],
     "/builds/*": ["image-map.json"],
-  })
+  },
+  skip: string[] = [],
+): Link[] {
+  const links: Link[] = []
+  const document = {
+    createElement: () => ({}),
+    head: { appendChild: (l: Link) => links.push(l) },
+  }
   // oxlint-disable-next-line typescript/no-implied-eval -- runs the inline <head> script under test
-  new Function("location", "document", script)({ pathname }, document)
-  return hrefs
+  new Function("location", "document", routePreloadScript(byPath, skip))(
+    { pathname },
+    document,
+  )
+  return links
 }
 
-describe("dataPreloadScript", () => {
+const preloadsFor = (pathname: string) => linksFor(pathname).map((l) => l.href)
+
+describe("routePreloadScript", () => {
   it("preloads an exact path's files", () => {
     expect(preloadsFor("/")).toEqual(["home.json"])
     expect(preloadsFor("/create")).toEqual(["mods.json", "arcanes.json"])
@@ -31,18 +41,14 @@ describe("dataPreloadScript", () => {
     expect(preloadsFor("/builds")).toEqual([])
   })
 
+  it("never matches a skipped path", () => {
+    const byPath = { "/builds/*": ["image-map.json"] }
+    expect(linksFor("/builds/mine", byPath, ["/builds/mine"])).toEqual([])
+    expect(linksFor("/builds/abc123", byPath, ["/builds/mine"])).toHaveLength(1)
+  })
+
   it("modulepreloads .js chunks and fetch-preloads data", () => {
-    const links: { rel?: string; as?: string; href?: string }[] = []
-    const document = {
-      createElement: () => ({}),
-      head: { appendChild: (l: (typeof links)[number]) => links.push(l) },
-    }
-    const script = dataPreloadScript({ "/create": ["/a.json?v=1", "/c.js"] })
-    // oxlint-disable-next-line typescript/no-implied-eval -- runs the inline <head> script under test
-    new Function("location", "document", script)(
-      { pathname: "/create" },
-      document,
-    )
+    const links = linksFor("/create", { "/create": ["/a.json?v=1", "/c.js"] })
     expect(links.map((l) => [l.rel, l.as])).toEqual([
       ["preload", "fetch"],
       ["modulepreload", undefined],

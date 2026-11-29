@@ -61,6 +61,9 @@ export function GuideEditor({
     if (activeScope.kind === "variant") setLastVariantIndex(activeScope.index)
   }, [activeScope])
   const showScopeChips = hasMultipleVariants && perVariantEnabled
+  // Focus anywhere in the guide (Tab into Summary) mounts the editor before
+  // the user tabs on, even when it hasn't scrolled near the viewport yet.
+  const [guideFocused, setGuideFocused] = useState(false)
 
   // Initial auto-on path: if the editor mounts with per-variant enabled but
   // the active scope still says `build`, route to the first variant so a
@@ -78,7 +81,7 @@ export function GuideEditor({
   }, [])
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6" onFocus={() => setGuideFocused(true)}>
       <div>
         <h2 className="text-lg font-semibold">
           Build Guide{" "}
@@ -204,7 +207,10 @@ export function GuideEditor({
 
       <div className="flex flex-col gap-2">
         <Label>Description</Label>
-        <WhenNearViewport fallback={<MarkdownEditorSkeleton />}>
+        <WhenNearViewport
+          force={guideFocused}
+          fallback={<MarkdownEditorSkeleton />}
+        >
           <Suspense fallback={<MarkdownEditorSkeleton />}>
             <MarkdownEditor
               value={description}
@@ -268,15 +274,17 @@ function ScopeChip({
   )
 }
 
-/** Renders `children` once `fallback` comes within 200px of the viewport.
- *  The editor is ~200 KB of CodeMirror below the fold; mounting it eagerly
- *  fetched and parsed it on every /create visit, scrolled to or not. */
+/** Renders `children` once `fallback` comes within 200px of the viewport, or
+ *  once `force` is set. Keeps the guide's ~200 KB of CodeMirror off /create
+ *  until the user scrolls near it or focuses the guide. */
 function WhenNearViewport({
   children,
   fallback,
+  force = false,
 }: {
   children: React.ReactNode
   fallback: React.ReactNode
+  force?: boolean
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(
@@ -294,7 +302,7 @@ function WhenNearViewport({
     io.observe(el)
     return () => io.disconnect()
   }, [near])
-  return near ? children : <div ref={ref}>{fallback}</div>
+  return near || force ? children : <div ref={ref}>{fallback}</div>
 }
 
 function MarkdownEditorSkeleton() {

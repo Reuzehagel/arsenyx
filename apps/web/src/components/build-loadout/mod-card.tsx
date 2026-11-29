@@ -53,9 +53,9 @@ const NUMBER_PATTERN = /(\d+(\.\d+)?)/g
 
 // Frame PNGs (FrameTop/Bottom + the expanded-only Background/LowerTab) get
 // fetched cold the first time a card of a given rarity renders, which shows
-// up as a visible "frame pops in" delay. Warm them up the moment any card
-// mounts, regardless of rarity — the user is in the editor, so all eight
-// rarity sets are likely to appear within seconds.
+// up as a visible "frame pops in" delay. Once any card has mounted, warm up
+// all eight rarity sets after the page's load event — the user is in the
+// editor, so they're likely to appear within seconds.
 const ALL_RARITIES: ModRarity[] = [
   "Common",
   "Uncommon",
@@ -88,8 +88,7 @@ function preloadAllRarityFrames() {
       }
     }
   }
-  // After load: these 40 warm-ups would otherwise compete with the page's own
-  // first-screen requests and hold back its load event.
+  // Deferred so the 40 warm-ups don't compete with the first screen's requests.
   if (document.readyState === "complete") run()
   else window.addEventListener("load", run, { once: true })
 }

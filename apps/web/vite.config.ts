@@ -6,6 +6,7 @@ import {
   getItemUrl,
   INDEXABLE_PAGE_PATHS,
   isEmbedParam,
+  RESERVED_BUILD_SUBPATHS,
   SITE_URL,
 } from "@arsenyx/shared/seo/site"
 import {
@@ -19,7 +20,7 @@ import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin, type Rollup } from "vite"
 
 import {
-  dataPreloadScript,
+  routePreloadScript,
   themeInitScript,
   versionedDataUrl,
 } from "./src/lib/html-head.ts"
@@ -43,7 +44,7 @@ function dataVersion(): string {
 }
 
 /** Static files each route's loader waits on, preloaded from index.html so
- *  they download alongside the JS bundle (see dataPreloadScript). Keep in sync
+ *  they download alongside the JS bundle (see routePreloadScript). Keep in sync
  *  with the loaders: home (index.tsx), /create (create.tsx), /builds/$slug. */
 function dataPreloads(): Record<string, string[]> {
   const v = dataVersion()
@@ -260,8 +261,10 @@ export default defineConfig({
             ? [
                 {
                   tag: "script",
-                  children: dataPreloadScript(
+                  children: routePreloadScript(
                     withRouteChunks(dataPreloads(), ctx.bundle),
+                    // Other routes under /builds/*, e.g. /builds/mine.
+                    [...RESERVED_BUILD_SUBPATHS].map((s) => `/builds/${s}`),
                   ),
                   injectTo: "head" as const,
                 },
