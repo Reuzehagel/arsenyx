@@ -72,7 +72,11 @@ import {
 } from "./build/merge-weapons"
 import { countsFromCatalog, writeMeta } from "./build/meta"
 import { buildModConflicts } from "./build/mod-conflicts"
-import { ATMOSPHERE_SLOT, primeFamily } from "./build/names"
+import {
+  ATMOSPHERE_SLOT,
+  primeFamily,
+  UNMODDABLE_WIKI_ONLY,
+} from "./build/names"
 import {
   CATALOG_DIR,
   CATALOG_OUT_DIR as OUT_DIR,
@@ -225,6 +229,7 @@ async function main() {
     // Arch-gun atmospheric variants are folded into the base weapon's
     // atmospheric* fields by `mergeWeapon`, not emitted standalone.
     if (w.Slot === ATMOSPHERE_SLOT) continue
+    if (UNMODDABLE_WIKI_ONLY.has(name)) continue
     mergedWeapons.push(mergeWikiOnlyWeapon(name, wiki))
     wikiOnlyEmitted++
   }
