@@ -14,6 +14,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-02",
     changes: [
       {
+        type: "fix",
+        description:
+          "The riven editor no longer saves a stat a riven can't roll, like +999% Critical Damage: Confirm stays off until every value is within its range.",
+      },
+      {
         type: "feat",
         description:
           "The riven editor now shows the range each stat can roll on your weapon, and warns when a value is outside it. Builds made before Update 44.1.3 removed riven dispositions get a note that their riven's numbers may no longer match the game, until the riven is confirmed again in the editor.",
