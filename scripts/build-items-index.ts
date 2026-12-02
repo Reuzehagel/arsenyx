@@ -479,13 +479,14 @@ async function main() {
     categoryByUniqueName,
     familyKeyByUniqueName,
     familyMembers,
+    tagsByUniqueName: pePlusWeaponTags,
   })
 
   let augmentCount = 0
   let strippedCount = 0
   mergedMods = mergedMods.map((m) => {
     if (!m.compat) return m
-    const expanded = expandCompat(m.compat)
+    const expanded = expandCompat(m.compat, m.compatTags)
     const { compat: _drop, ...rest } = m
     if (expanded.length > 0) {
       augmentCount++
