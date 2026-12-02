@@ -1,6 +1,6 @@
 import type { SlotId, VariantMode } from "@arsenyx/shared/warframe/build-data"
 import { getBlockedByConflict } from "@arsenyx/shared/warframe/mods"
-import { isRivenMod } from "@arsenyx/shared/warframe/rivens"
+import { isRivenMod, rivenClassFor } from "@arsenyx/shared/warframe/rivens"
 import type { Mod } from "@arsenyx/shared/warframe/types"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
@@ -250,7 +250,11 @@ export function EditorShell({
     existingBuild?.organization != null &&
     existingBuild.canDelete !== true
 
-  const riven = useRivenDialog({ slots, normalSlotCount, category })
+  const riven = useRivenDialog({
+    slots,
+    normalSlotCount,
+    rivenClass: rivenClassFor(category, item),
+  })
 
   // Returns whether the pick landed, so the search keeps the query on a miss.
   const handleModSelect = (mod: Mod): boolean => {
@@ -423,6 +427,7 @@ export function EditorShell({
             }}
             footer={<KeyboardHintsStrip className="mt-auto" />}
             conflicts={conflictMap}
+            createdAt={existingBuild?.createdAt}
           />
 
           <div

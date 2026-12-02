@@ -47,9 +47,9 @@ describe("isRivenEligible", () => {
 // heavy-attack/parry stats melee-only, Reload While Holstered not on Archguns.
 describe("spliced riven stats", () => {
   it("splits spliced stats by weapon class", () => {
-    const gun = getRivenStatsFor("primary")
+    const gun = getRivenStatsFor("rifle")
     const melee = getRivenStatsFor("melee")
-    const archgun = getRivenStatsFor("archwing")
+    const archgun = getRivenStatsFor("archgun")
     for (const list of [gun, melee, archgun]) {
       expect(list).toContain("Viral Damage")
       expect(list).toContain("Status Damage")

@@ -1,3 +1,4 @@
+import { isKitgunChamber } from "./kitgun-data"
 import { BEAST_CLAW_CLASS } from "./mods"
 import type { BrowseCategory, Mod, Polarity } from "./types"
 
@@ -174,16 +175,41 @@ export function isRivenEligible(
 }
 
 const ARCHGUN_RIVEN_STATS = GUN_RIVEN_STATS.filter(
-  // The wiki's Spliced Values table lists Reload While Holstered as N/A on
-  // Archguns (Rifle/Shotgun/Pistol only).
-  (s) => s !== "Reload While Holstered",
+  // The wiki's base-value tables list Projectile Speed and Reload While
+  // Holstered as N/A on Archguns.
+  (s) => s !== "Reload While Holstered" && s !== "Projectile Speed",
 )
 
-/** Returns the stat list appropriate to the item's category. */
-export function getRivenStatsFor(category: BrowseCategory): readonly string[] {
-  if (category === "melee") return MELEE_RIVEN_STATS
+export type RivenClass = "rifle" | "shotgun" | "pistol" | "archgun" | "melee"
+
+/** Which riven a weapon takes, per the wiki (Riven Mods): rifle rivens fit
+ *  every non-shotgun primary, shotgun rivens primary shotguns, pistol rivens
+ *  every secondary (sidearm shotguns included). Kitgun rivens use the pistol
+ *  table even on a primary kitgun; robotic weapons use their weapon class's. */
+export function rivenClassFor(
+  category: BrowseCategory,
+  item: { displayClass?: string; uniqueName?: string },
+): RivenClass {
+  if (category === "melee") return "melee"
   // Only Archguns are riven-eligible in the `archwing` bucket.
-  if (category === "archwing") return ARCHGUN_RIVEN_STATS
+  if (category === "archwing") return "archgun"
+  if (category === "secondary" || isKitgunChamber(item.uniqueName)) {
+    return "pistol"
+  }
+  if (item.displayClass === "Shotgun") return "shotgun"
+  if (category === "companion-weapons") {
+    if (item.displayClass === "Pistol") return "pistol"
+    if (item.displayClass === "Melee" || item.displayClass === "Glaive") {
+      return "melee"
+    }
+  }
+  return "rifle"
+}
+
+/** The stats a riven of this class can roll. */
+export function getRivenStatsFor(cls: RivenClass): readonly string[] {
+  if (cls === "melee") return MELEE_RIVEN_STATS
+  if (cls === "archgun") return ARCHGUN_RIVEN_STATS
   return GUN_RIVEN_STATS
 }
 

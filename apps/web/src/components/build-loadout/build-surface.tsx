@@ -17,6 +17,7 @@ import {
 import type { LoadoutEdit } from "./loadout-edit"
 import { ModConflictBanner } from "./mod-conflict-banner"
 import { ArcaneRow, ModGrid } from "./mod-grid"
+import { RivenNoticeBanner } from "./riven-notice-banner"
 
 /**
  * Shared chrome around a build loadout: stacked/popover ItemSidebar + the
@@ -47,6 +48,9 @@ interface BuildSurfaceProps {
   footer?: ReactNode
   /** When supplied, a banner warns about mutually exclusive mods. */
   conflicts?: ModConflictMap
+  /** When the build was created (ISO); an older build gets a notice on
+   *  rivens that may predate the disposition removal. Omit when unsaved. */
+  createdAt?: string
 }
 
 export function BuildSurface({
@@ -62,6 +66,7 @@ export function BuildSurface({
   edit,
   footer,
   conflicts,
+  createdAt,
 }: BuildSurfaceProps) {
   const sidebarProps: ItemSidebarProps = {
     ...sidebarBase,
@@ -164,6 +169,9 @@ export function BuildSurface({
 
         {conflicts && (
           <ModConflictBanner placed={loadout.placed} conflicts={conflicts} />
+        )}
+        {!embed && (
+          <RivenNoticeBanner placed={loadout.placed} createdAt={createdAt} />
         )}
 
         <ModGrid
