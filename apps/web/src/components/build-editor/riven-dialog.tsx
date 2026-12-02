@@ -99,6 +99,14 @@ function rowStatus(r: StatRowState): RowStatus {
     : "incomplete"
 }
 
+function isOutOfRange(r: StatRowState, range: RivenRange | undefined): boolean {
+  return (
+    range !== undefined &&
+    rowStatus(r) === "complete" &&
+    !isInRivenRange(range, parseStat(r.value))
+  )
+}
+
 const RIVEN_MAX_STAT_MAGNITUDE = 999
 
 function clampDrain(raw: string): number {
@@ -163,7 +171,10 @@ export function RivenDialog({
   const statuses = [...positives, negative].map(rowStatus)
   const anyIncomplete = statuses.includes("incomplete")
   const anyComplete = statuses.includes("complete")
-  const canConfirm = anyComplete && !anyIncomplete
+  const anyOutOfRange =
+    positives.some((r) => isOutOfRange(r, rangeFor(r.stat, "positive"))) ||
+    isOutOfRange(negative, rangeFor(negative.stat, "negative"))
+  const canConfirm = anyComplete && !anyIncomplete && !anyOutOfRange
   // Once something's typed, a stray click outside mustn't throw it away
   // (Escape and Cancel still close).
   const dirty = statuses.some((st) => st !== "empty")
@@ -291,9 +302,11 @@ export function RivenDialog({
           </div>
 
           <DialogFooter className="items-center">
-            {anyIncomplete ? (
+            {anyIncomplete || anyOutOfRange ? (
               <p className="text-muted-foreground mr-auto text-xs">
-                Each stat needs both a name and a number.
+                {anyIncomplete
+                  ? "Each stat needs both a name and a number."
+                  : "A riven can't roll the highlighted values."}
               </p>
             ) : null}
             <Button
@@ -334,10 +347,7 @@ function StatRow({
 }) {
   const visible = options.filter((s) => s === row.stat || !allSelected.has(s))
   const invalid = rowStatus(row) === "incomplete"
-  const outOfRange =
-    range !== undefined &&
-    rowStatus(row) === "complete" &&
-    !isInRivenRange(range, parseStat(row.value))
+  const outOfRange = isOutOfRange(row, range)
   return (
     <div className="flex flex-col gap-1">
       <div className="flex gap-2">
@@ -347,7 +357,7 @@ function StatRow({
           inputMode="decimal"
           autoFocus={autoFocus}
           aria-label={`${label} value`}
-          aria-invalid={invalid || undefined}
+          aria-invalid={invalid || outOfRange || undefined}
           value={row.value}
           onChange={(e) => onChangeValue(e.target.value)}
           placeholder="0"
