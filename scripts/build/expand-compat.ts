@@ -19,10 +19,18 @@
  *      the same `/Lotus/Powersuits/<Family>/` directory. Covers Excalibur ↔
  *      ExcaliburPrime ↔ ExcaliburUmbra without depending on DE shipping the
  *      full chain. Frames carry no `family`, so they take this branch, not (1).
- *   3. A generic class anchor (e.g. `.../PlayerMeleeWeapon`) — returns `[]`;
- *      `modPools` already covers the equivalent routing and the caller strips
- *      the field.
+ *   3. The root weapon anchor `/Lotus/Types/Game/LotusWeapon` with the mod's
+ *      `compatibilityTags` — "any weapon carrying one of these tags". Only the
+ *      Sniper Ammo Mutation family uses it: its DE `compatName` "Sniper" would
+ *      otherwise hide it from the bows, launchers and spearguns that carry
+ *      SNIPER_AMMO (Kuva Bramma, Lenz, Torid, …). Expands to every catalog
+ *      item whose game tags include one of the mod's tags.
+ *   4. Any other generic class anchor (e.g. `.../PlayerMeleeWeapon`) — returns
+ *      `[]`; `modPools` already covers the equivalent routing and the caller
+ *      strips the field.
  */
+
+const ROOT_WEAPON_ANCHOR = "/Lotus/Types/Game/LotusWeapon"
 
 /** Path tokens that mark a frame/necramech "BaseSuit" anchor, each gated to a
  *  category so the path-prefix heuristic can't pull a same-directory exalted
@@ -73,15 +81,34 @@ export function buildFamilyIndex(
 export interface ExpandCompatDeps extends FamilyIndex {
   /** Every catalog item uniqueName → its browse category. */
   categoryByUniqueName: ReadonlyMap<string, string>
+  /** Item uniqueName → its game `compatibilityTags` (PE+), for case 3. */
+  tagsByUniqueName: ReadonlyMap<string, readonly string[]>
 }
 
 /** Build the `compat → uniqueName[]` expander bound to a catalog snapshot. */
 export function makeExpandCompat(
   deps: ExpandCompatDeps,
-): (compat: string) => string[] {
-  const { categoryByUniqueName, familyKeyByUniqueName, familyMembers } = deps
+): (compat: string, compatTags?: readonly string[]) => string[] {
+  const {
+    categoryByUniqueName,
+    familyKeyByUniqueName,
+    familyMembers,
+    tagsByUniqueName,
+  } = deps
 
-  return function expandCompat(compat: string): string[] {
+  return function expandCompat(
+    compat: string,
+    compatTags?: readonly string[],
+  ): string[] {
+    if (compat === ROOT_WEAPON_ANCHOR && compatTags?.length) {
+      const out: string[] = []
+      for (const un of categoryByUniqueName.keys()) {
+        if (tagsByUniqueName.get(un)?.some((t) => compatTags.includes(t))) {
+          out.push(un)
+        }
+      }
+      return out
+    }
     if (categoryByUniqueName.has(compat)) {
       // Direct hit on an item: fan out to its family (Prime/Wraith/… variants).
       const key = familyKeyByUniqueName.get(compat)

@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-02",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Sniper Ammo Mutation and Primed Sniper Ammo Mutation now show up for every weapon that uses sniper ammo in the game, not just sniper rifles: bows like the Kuva Bramma and Lenz, launchers like the Torid and Ogris, and spearguns like the Ferrox.",
+      },
+    ],
+  },
+  {
     date: "2026-11-29",
     changes: [
       {

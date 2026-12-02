@@ -38,6 +38,11 @@ const expandCompat = makeExpandCompat({
   categoryByUniqueName,
   familyKeyByUniqueName,
   familyMembers,
+  // Velox carries the tag; Furis doesn't; Excalibur isn't a weapon.
+  tagsByUniqueName: new Map([
+    [VELOX, ["SNIPER_AMMO", "PROJECTILE"]],
+    [FURIS, ["PROJECTILE"]],
+  ]),
 })
 
 describe("makeExpandCompat — weapon family fan-out", () => {
@@ -74,6 +79,14 @@ describe("makeExpandCompat — generic class anchors", () => {
     expect(
       expandCompat("/Lotus/Weapons/Tenno/Melee/PlayerMeleeWeapon"),
     ).toEqual([])
+  })
+
+  it("expands the root weapon anchor to every item with one of the mod's tags", () => {
+    const root = "/Lotus/Types/Game/LotusWeapon"
+    expect(expandCompat(root, ["SNIPER_AMMO", "LAUNCHER_AMMO"])).toEqual([
+      VELOX,
+    ])
+    expect(expandCompat(root)).toEqual([])
   })
 })
 
