@@ -16,7 +16,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "feat",
         description:
-          "The riven editor now shows the range each stat can roll on your weapon, and warns when a value is outside it. Builds whose riven was saved before Update 44.1.3 removed riven dispositions get a note that its numbers may no longer match the game.",
+          "The riven editor now shows the range each stat can roll on your weapon, and warns when a value is outside it. Builds made before Update 44.1.3 removed riven dispositions get a note that their riven's numbers may no longer match the game, until the riven is confirmed again in the editor.",
       },
     ],
   },

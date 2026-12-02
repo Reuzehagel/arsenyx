@@ -273,3 +273,32 @@ describe("decodeBuildDoc rejects / sanitizes crafted links", () => {
     expect(decoded!.variants[0].arcaneSlots.map((a) => a?.rank)).toEqual([5, 0])
   })
 })
+
+describe("riven marker", () => {
+  it("round-trips checkedAgainstRanges and leaves old rivens unmarked", () => {
+    const riven = (checked: boolean): ModSlot => ({
+      id: "normal-0",
+      type: "normal",
+      mod: {
+        uniqueName: "/riven",
+        name: "Riven Mod",
+        polarity: "madurai",
+        baseDrain: 18,
+        fusionLimit: 8,
+        rank: 8,
+        rarity: "Riven",
+        rivenStats: {
+          positives: [{ stat: "Multishot", value: 100 }],
+          negatives: [],
+          ...(checked ? { checkedAgainstRanges: true as const } : {}),
+        },
+      },
+    })
+    for (const checked of [true, false]) {
+      const doc = makeDoc([makeVariant({ normalSlots: [riven(checked)] })])
+      const decoded = decodeBuildDoc(encodeBuildDoc(doc))
+      const stats = decoded!.variants[0]!.normalSlots[0]!.mod!.rivenStats!
+      expect(stats.checkedAgainstRanges).toBe(checked ? true : undefined)
+    }
+  })
+})

@@ -69,6 +69,8 @@ interface EncodedMod {
     n: { s: string; v: number }[]
     d: number
     pol: string
+    /** RivenStats.checkedAgainstRanges */
+    ck?: 1
   }
 }
 
@@ -180,6 +182,7 @@ function encodeSlot(slot: ModSlot): EncodedSlot {
         d: slot.mod.baseDrain,
         pol: slot.mod.polarity,
       }
+      if (slot.mod.rivenStats.checkedAgainstRanges) m.rv.ck = 1
     }
     encoded.m = m
   }
@@ -216,6 +219,7 @@ function decodeSlot(
         positives: encoded.m.rv.p.map((s) => ({ stat: s.s, value: s.v })),
         negatives: encoded.m.rv.n.map((s) => ({ stat: s.s, value: s.v })),
       }
+      if (encoded.m.rv.ck === 1) mod.rivenStats.checkedAgainstRanges = true
     }
     slot.mod = mod
   }

@@ -48,9 +48,9 @@ interface BuildSurfaceProps {
   footer?: ReactNode
   /** When supplied, a banner warns about mutually exclusive mods. */
   conflicts?: ModConflictMap
-  /** The build's last save (ISO); flags rivens saved before dispositions
-   *  were removed. Omit for an unsaved build. */
-  savedAt?: string
+  /** When the build was created (ISO); an older build gets a notice on
+   *  rivens that may predate the disposition removal. Omit when unsaved. */
+  createdAt?: string
 }
 
 export function BuildSurface({
@@ -66,7 +66,7 @@ export function BuildSurface({
   edit,
   footer,
   conflicts,
-  savedAt,
+  createdAt,
 }: BuildSurfaceProps) {
   const sidebarProps: ItemSidebarProps = {
     ...sidebarBase,
@@ -171,12 +171,7 @@ export function BuildSurface({
           <ModConflictBanner placed={loadout.placed} conflicts={conflicts} />
         )}
         {!embed && (
-          <RivenNoticeBanner
-            placed={loadout.placed}
-            category={category}
-            displayClass={item.displayClass}
-            savedAt={savedAt}
-          />
+          <RivenNoticeBanner placed={loadout.placed} createdAt={createdAt} />
         )}
 
         <ModGrid

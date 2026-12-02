@@ -1,9 +1,10 @@
 import { clamp } from "@arsenyx/shared/util/math"
 import {
+  formatRivenRange,
   isInRivenRange,
-  rivenClassFor,
   rivenStatRange,
   type RivenRange,
+  type RivenSide,
 } from "@arsenyx/shared/warframe/riven-ranges"
 import {
   RIVEN_DEFAULT_DRAIN,
@@ -12,12 +13,9 @@ import {
   RIVEN_POLARITIES,
   getRivenStatsFor,
   isSplicedRivenStat,
+  type RivenClass,
 } from "@arsenyx/shared/warframe/rivens"
-import type {
-  BrowseCategory,
-  Polarity,
-  RivenStats,
-} from "@arsenyx/shared/warframe/types"
+import type { Polarity, RivenStats } from "@arsenyx/shared/warframe/types"
 import { useCallback, useMemo, useState } from "react"
 
 import { PolarityIcon } from "@/components/build-loadout/polarity"
@@ -40,6 +38,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { cn } from "@/lib/util/utils"
 
 interface StatRowState {
   stat: string | null
@@ -56,9 +55,7 @@ interface RivenDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: (values: RivenDialogValues) => void
-  category: BrowseCategory
-  /** The weapon's class (Bow, Shotgun, …): picks the riven's roll ranges. */
-  displayClass?: string
+  rivenClass: RivenClass
   initialValues?: Partial<RivenDialogValues>
 }
 
@@ -114,8 +111,7 @@ export function RivenDialog({
   open,
   onOpenChange,
   onConfirm,
-  category,
-  displayClass,
+  rivenClass,
   initialValues,
 }: RivenDialogProps) {
   const [polarity, setPolarity] = useState<Polarity>(
@@ -131,7 +127,7 @@ export function RivenDialog({
     emptyNegative(initialValues?.rivenStats),
   )
 
-  const statOptions = useMemo(() => getRivenStatsFor(category), [category])
+  const statOptions = useMemo(() => getRivenStatsFor(rivenClass), [rivenClass])
   const negativeOptions = useMemo(
     () => statOptions.filter((s) => !isSplicedRivenStat(s)),
     [statOptions],
@@ -155,16 +151,14 @@ export function RivenDialog({
     [],
   )
 
-  const rivenClass = rivenClassFor(category, displayClass)
-  // Until the rows are filled in, assume the smallest real riven (2 positives).
+  // Two positives and no negative may be a finished riven or one still being
+  // filled in, so only a third positive or a chosen negative pins the shape.
   const shape = {
-    positives: Math.max(2, positives.filter((r) => r.stat).length),
-    negatives: negative.stat ? 1 : 0,
+    positives: positives.every((r) => r.stat) ? (3 as const) : undefined,
+    negatives: negative.stat ? (1 as const) : undefined,
   }
-  const rangeFor = (stat: string | null, side: "positive" | "negative") =>
-    stat
-      ? rivenStatRange(rivenClass, stat, shape, side, displayClass)
-      : undefined
+  const rangeFor = (stat: string | null, side: RivenSide) =>
+    stat ? rivenStatRange(rivenClass, stat, shape, side) : undefined
 
   const statuses = [...positives, negative].map(rowStatus)
   const anyIncomplete = statuses.includes("incomplete")
@@ -192,6 +186,7 @@ export function RivenDialog({
               },
             ]
           : [],
+      checkedAgainstRanges: true,
     }
     onConfirm({ rivenStats: stats, drain: drainNum, polarity })
   }, [positives, negative, drain, polarity, onConfirm])
@@ -339,9 +334,6 @@ function StatRow({
 }) {
   const visible = options.filter((s) => s === row.stat || !allSelected.has(s))
   const invalid = rowStatus(row) === "incomplete"
-  const rangeText = range
-    ? `${formatRangeEnd(range.min)}–${formatRangeEnd(range.max)}`
-    : undefined
   const outOfRange =
     range !== undefined &&
     rowStatus(row) === "complete" &&
@@ -358,7 +350,7 @@ function StatRow({
           aria-invalid={invalid || undefined}
           value={row.value}
           onChange={(e) => onChangeValue(e.target.value)}
-          placeholder={rangeText ?? "0"}
+          placeholder="0"
           className="h-8 w-24 shrink-0"
         />
         <Combobox
@@ -385,15 +377,17 @@ function StatRow({
           </ComboboxContent>
         </Combobox>
       </div>
-      {outOfRange ? (
-        <p className="text-xs text-amber-400">
-          A riven can roll {rangeText} here.
+      {range ? (
+        <p
+          className={cn(
+            "text-xs",
+            outOfRange ? "text-amber-400" : "text-muted-foreground",
+          )}
+        >
+          {outOfRange ? "Outside what a riven rolls: " : "Rolls "}
+          {formatRivenRange(range)}
         </p>
       ) : null}
     </div>
   )
-}
-
-function formatRangeEnd(n: number): string {
-  return String(Math.round(n * 10) / 10)
 }

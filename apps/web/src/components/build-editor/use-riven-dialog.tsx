@@ -1,6 +1,9 @@
 import { normalSlotId, type SlotId } from "@arsenyx/shared/warframe/build-data"
-import { createSyntheticRiven } from "@arsenyx/shared/warframe/rivens"
-import type { Mod, BrowseCategory } from "@arsenyx/shared/warframe/types"
+import {
+  createSyntheticRiven,
+  type RivenClass,
+} from "@arsenyx/shared/warframe/rivens"
+import type { Mod } from "@arsenyx/shared/warframe/types"
 import { useState, type ReactElement } from "react"
 
 import { canPlaceIn, candidateSlots } from "@/lib/build/slot-kind"
@@ -21,13 +24,11 @@ interface RivenEditState {
 export function useRivenDialog({
   slots,
   normalSlotCount,
-  category,
-  displayClass,
+  rivenClass,
 }: {
   slots: BuildSlotsState
   normalSlotCount: number
-  category: BrowseCategory
-  displayClass?: string
+  rivenClass: RivenClass
 }): {
   /** False when there's no free slot for a Riven. */
   openForPlacement: () => boolean
@@ -84,8 +85,7 @@ export function useRivenDialog({
       onOpenChange={(o) => {
         if (!o) setRivenEdit(null)
       }}
-      category={category}
-      displayClass={displayClass}
+      rivenClass={rivenClass}
       initialValues={rivenEdit.initial}
       onConfirm={confirmRiven}
     />

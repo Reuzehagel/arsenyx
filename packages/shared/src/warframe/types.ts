@@ -388,6 +388,9 @@ export interface RivenStatEntry {
 export interface RivenStats {
   positives: RivenStatEntry[]
   negatives: RivenStatEntry[]
+  /** Confirmed in the riven dialog, which shows the post-disposition roll
+   *  ranges. Rivens without it may predate the disposition removal. */
+  checkedAgainstRanges?: true
 }
 
 export interface BuildStateMod {
