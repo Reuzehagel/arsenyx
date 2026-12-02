@@ -18,6 +18,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "The riven editor now shows the range each stat can roll on your weapon, and warns when a value is outside it. Builds made before Update 44.1.3 removed riven dispositions get a note that their riven's numbers may no longer match the game, until the riven is confirmed again in the editor.",
       },
+      {
+        type: "fix",
+        description:
+          "Sniper Ammo Mutation and Primed Sniper Ammo Mutation now show up for every weapon that uses sniper ammo in the game, not just sniper rifles: bows like the Kuva Bramma and Lenz, launchers like the Torid and Ogris, and spearguns like the Ferrox.",
+      },
     ],
   },
   {
