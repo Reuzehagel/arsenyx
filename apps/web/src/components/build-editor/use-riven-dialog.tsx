@@ -22,10 +22,12 @@ export function useRivenDialog({
   slots,
   normalSlotCount,
   category,
+  displayClass,
 }: {
   slots: BuildSlotsState
   normalSlotCount: number
   category: BrowseCategory
+  displayClass?: string
 }): {
   /** False when there's no free slot for a Riven. */
   openForPlacement: () => boolean
@@ -83,6 +85,7 @@ export function useRivenDialog({
         if (!o) setRivenEdit(null)
       }}
       category={category}
+      displayClass={displayClass}
       initialValues={rivenEdit.initial}
       onConfirm={confirmRiven}
     />

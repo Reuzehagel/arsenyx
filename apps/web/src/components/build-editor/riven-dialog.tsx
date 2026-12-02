@@ -1,5 +1,11 @@
 import { clamp } from "@arsenyx/shared/util/math"
 import {
+  isInRivenRange,
+  rivenClassFor,
+  rivenStatRange,
+  type RivenRange,
+} from "@arsenyx/shared/warframe/riven-ranges"
+import {
   RIVEN_DEFAULT_DRAIN,
   RIVEN_MAX_DRAIN,
   RIVEN_MIN_DRAIN,
@@ -51,6 +57,8 @@ interface RivenDialogProps {
   onOpenChange: (open: boolean) => void
   onConfirm: (values: RivenDialogValues) => void
   category: BrowseCategory
+  /** The weapon's class (Bow, Shotgun, …): picks the riven's roll ranges. */
+  displayClass?: string
   initialValues?: Partial<RivenDialogValues>
 }
 
@@ -107,6 +115,7 @@ export function RivenDialog({
   onOpenChange,
   onConfirm,
   category,
+  displayClass,
   initialValues,
 }: RivenDialogProps) {
   const [polarity, setPolarity] = useState<Polarity>(
@@ -145,6 +154,17 @@ export function RivenDialog({
     },
     [],
   )
+
+  const rivenClass = rivenClassFor(category, displayClass)
+  // Until the rows are filled in, assume the smallest real riven (2 positives).
+  const shape = {
+    positives: Math.max(2, positives.filter((r) => r.stat).length),
+    negatives: negative.stat ? 1 : 0,
+  }
+  const rangeFor = (stat: string | null, side: "positive" | "negative") =>
+    stat
+      ? rivenStatRange(rivenClass, stat, shape, side, displayClass)
+      : undefined
 
   const statuses = [...positives, negative].map(rowStatus)
   const anyIncomplete = statuses.includes("incomplete")
@@ -251,6 +271,7 @@ export function RivenDialog({
                     row={row}
                     options={statOptions}
                     allSelected={allSelected}
+                    range={rangeFor(row.stat, "positive")}
                     onChangeStat={(s) => updatePositive(i, { stat: s })}
                     onChangeValue={(v) => updatePositive(i, { value: v })}
                   />
@@ -267,6 +288,7 @@ export function RivenDialog({
                 row={negative}
                 options={negativeOptions}
                 allSelected={allSelected}
+                range={rangeFor(negative.stat, "negative")}
                 onChangeStat={(s) => setNegative((p) => ({ ...p, stat: s }))}
                 onChangeValue={(v) => setNegative((p) => ({ ...p, value: v }))}
               />
@@ -302,6 +324,7 @@ function StatRow({
   row,
   options,
   allSelected,
+  range,
   onChangeStat,
   onChangeValue,
 }: {
@@ -310,48 +333,67 @@ function StatRow({
   row: StatRowState
   options: readonly string[]
   allSelected: Set<string>
+  range?: RivenRange
   onChangeStat: (s: string | null) => void
   onChangeValue: (v: string) => void
 }) {
   const visible = options.filter((s) => s === row.stat || !allSelected.has(s))
   const invalid = rowStatus(row) === "incomplete"
+  const rangeText = range
+    ? `${formatRangeEnd(range.min)}–${formatRangeEnd(range.max)}`
+    : undefined
+  const outOfRange =
+    range !== undefined &&
+    rowStatus(row) === "complete" &&
+    !isInRivenRange(range, parseStat(row.value))
   return (
-    <div className="flex gap-2">
-      {/* Text, not number: a number input silently empties on "12,5". */}
-      <Input
-        type="text"
-        inputMode="decimal"
-        autoFocus={autoFocus}
-        aria-label={`${label} value`}
-        aria-invalid={invalid || undefined}
-        value={row.value}
-        onChange={(e) => onChangeValue(e.target.value)}
-        placeholder="0"
-        className="h-8 w-24 shrink-0"
-      />
-      <Combobox
-        items={visible}
-        value={row.stat}
-        onValueChange={(v) => onChangeStat((v as string | null) ?? null)}
-      >
-        <ComboboxInput
-          aria-label={`${label} stat`}
+    <div className="flex flex-col gap-1">
+      <div className="flex gap-2">
+        {/* Text, not number: a number input silently empties on "12,5". */}
+        <Input
+          type="text"
+          inputMode="decimal"
+          autoFocus={autoFocus}
+          aria-label={`${label} value`}
           aria-invalid={invalid || undefined}
-          placeholder="Select stat…"
-          className="h-8 flex-1"
-          showClear={!!row.stat}
+          value={row.value}
+          onChange={(e) => onChangeValue(e.target.value)}
+          placeholder={rangeText ?? "0"}
+          className="h-8 w-24 shrink-0"
         />
-        <ComboboxContent>
-          <ComboboxEmpty>No stats found</ComboboxEmpty>
-          <ComboboxList>
-            {(item: string) => (
-              <ComboboxItem key={item} value={item}>
-                {item}
-              </ComboboxItem>
-            )}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
+        <Combobox
+          items={visible}
+          value={row.stat}
+          onValueChange={(v) => onChangeStat((v as string | null) ?? null)}
+        >
+          <ComboboxInput
+            aria-label={`${label} stat`}
+            aria-invalid={invalid || undefined}
+            placeholder="Select stat…"
+            className="h-8 flex-1"
+            showClear={!!row.stat}
+          />
+          <ComboboxContent>
+            <ComboboxEmpty>No stats found</ComboboxEmpty>
+            <ComboboxList>
+              {(item: string) => (
+                <ComboboxItem key={item} value={item}>
+                  {item}
+                </ComboboxItem>
+              )}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+      </div>
+      {outOfRange ? (
+        <p className="text-xs text-amber-400">
+          A riven can roll {rangeText} here.
+        </p>
+      ) : null}
     </div>
   )
+}
+
+function formatRangeEnd(n: number): string {
+  return String(Math.round(n * 10) / 10)
 }

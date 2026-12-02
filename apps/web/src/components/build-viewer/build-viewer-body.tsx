@@ -236,6 +236,7 @@ function BuildViewerBodyInner({
           arcaneConfig={arcaneConfig}
           sidebarProps={sidebarProps}
           conflicts={conflictMap}
+          savedAt={build.updatedAt}
           topBarLayout={multiVariant ? "centered" : "popover-only"}
           topBar={
             multiVariant ? (

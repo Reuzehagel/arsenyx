@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-02",
+    changes: [
+      {
+        type: "feat",
+        description:
+          "The riven editor now shows the range each stat can roll on your weapon, and warns when a value is outside it. Builds whose riven was saved before Update 44.1.3 removed riven dispositions get a note that its numbers may no longer match the game.",
+      },
+    ],
+  },
+  {
     date: "2026-11-29",
     changes: [
       {

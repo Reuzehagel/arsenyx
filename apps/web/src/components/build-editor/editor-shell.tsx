@@ -250,7 +250,12 @@ export function EditorShell({
     existingBuild?.organization != null &&
     existingBuild.canDelete !== true
 
-  const riven = useRivenDialog({ slots, normalSlotCount, category })
+  const riven = useRivenDialog({
+    slots,
+    normalSlotCount,
+    category,
+    displayClass: item.displayClass,
+  })
 
   // Returns whether the pick landed, so the search keeps the query on a miss.
   const handleModSelect = (mod: Mod): boolean => {
@@ -423,6 +428,7 @@ export function EditorShell({
             }}
             footer={<KeyboardHintsStrip className="mt-auto" />}
             conflicts={conflictMap}
+            savedAt={existingBuild?.updatedAt}
           />
 
           <div
