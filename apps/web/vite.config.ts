@@ -51,7 +51,10 @@ function dataPreloads(): Record<string, string[]> {
   const urls = (...files: string[]) =>
     files.map((f) => versionedDataUrl(catalogUrl(f), v))
   return {
-    "/": urls(CATALOG_FILES.itemsIndex),
+    // Build cards (useItemImage) fetch image-map only after the build list
+    // arrives; preloading it removes that waterfall.
+    "/": urls(CATALOG_FILES.itemsIndex, CATALOG_FILES.imageMap),
+    "/builds": urls(CATALOG_FILES.imageMap),
     "/create": urls(
       CATALOG_FILES.mods,
       CATALOG_FILES.arcanes,
