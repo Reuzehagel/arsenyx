@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-04",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Pages no longer jump as they finish loading: the footer used to flash up the screen and get pushed down once the page arrived, most noticeably in the build editor. Build pictures on the home and Builds pages also show up sooner.",
+      },
+    ],
+  },
+  {
     date: "2026-12-02",
     changes: [
       {
