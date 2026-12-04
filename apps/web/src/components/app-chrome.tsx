@@ -11,7 +11,9 @@ export function AppChrome({ children }: { children: ReactNode }) {
   return (
     <div className="relative flex min-h-screen flex-col">
       <Header />
-      <main className="flex flex-1 flex-col">{children}</main>
+      {/* min-h-svh parks the footer below the fold while a route's loader is
+          pending on first load, so the page arriving doesn't shove it down (CLS). */}
+      <main className="flex min-h-svh flex-1 flex-col">{children}</main>
       <Footer />
       <FixtureToggle />
     </div>
