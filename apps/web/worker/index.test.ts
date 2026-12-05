@@ -101,7 +101,7 @@ describe("buildPageCacheKeyUrl", () => {
   })
 })
 
-// The two head layers must emit identical tags (apps/web/CLAUDE.md). Both read
+// The two head layers must emit identical tags. Both read
 // PAGE_META; this pins that each derives the same final values from it.
 describe("static page meta parity (worker vs client seo())", () => {
   const client = (head: ReturnType<typeof seo>) => {

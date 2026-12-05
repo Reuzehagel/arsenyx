@@ -100,6 +100,7 @@ check: gen && test
     bun run fmt:check
     bun run check:native-button
     bun run check:layering
+    bun run check:conventions
 
 # Auto-fix lint + format.
 fix:

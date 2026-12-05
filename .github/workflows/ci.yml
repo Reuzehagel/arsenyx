@@ -74,6 +74,10 @@ jobs:
         # Rules and reasons: scripts/lib/layering.ts.
         run: bun run check:layering
 
+      - name: Check repo conventions
+        # Rules and reasons: scripts/check-conventions.ts, scripts/lib/conventions.ts.
+        run: bun run check:conventions
+
       - name: Build (web)
         # Must run before typecheck — @tanstack/router-plugin generates
         # apps/web/src/routeTree.gen.ts during vite build, and tsgo fails

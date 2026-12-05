@@ -1,0 +1,86 @@
+/**
+ * CI guard for the repo rules that used to live only in CLAUDE.md:
+ * - pattern rules in scripts/lib/conventions.ts (each concern through its owner)
+ * - no npm/yarn/pnpm lockfile (Bun only)
+ * - no apps/api/.dev.vars (it silently overrides .env in wrangler dev)
+ * - index.html has no static <title>/<meta description> (Worker + route head own them)
+ * - vendored apps/web/src/components/ui/ files are never edited (override via className)
+ */
+
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { join, relative, resolve } from "node:path"
+
+import { CONVENTION_RULES, findConventionViolations } from "./lib/conventions"
+
+const REPO_ROOT = resolve(import.meta.dirname, "..")
+// ui/ is vendored shadcn; edits to it are caught by the git check below.
+const SKIP = new Set(["node_modules", "generated", "ui"])
+const errors: string[] = []
+
+function* sourceFiles(dir: string): Generator<string> {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP.has(e.name)) continue
+    const p = join(dir, e.name)
+    if (e.isDirectory()) yield* sourceFiles(p)
+    else if (/\.tsx?$/.test(e.name)) yield p
+  }
+}
+
+for (const root of new Set(CONVENTION_RULES.map((r) => r.root))) {
+  for (const abs of sourceFiles(resolve(REPO_ROOT, root))) {
+    const file = relative(REPO_ROOT, abs).replaceAll("\\", "/")
+    for (const v of findConventionViolations(file, readFileSync(abs, "utf8")))
+      errors.push(`${file}:${v.line}\n  ${v.rule.why}`)
+  }
+}
+
+for (const lock of ["package-lock.json", "yarn.lock", "pnpm-lock.yaml"])
+  if (existsSync(resolve(REPO_ROOT, lock)))
+    errors.push(
+      `${lock}\n  Bun workspaces only: use bun, never npm/npx/yarn/pnpm.`,
+    )
+
+if (existsSync(resolve(REPO_ROOT, "apps/api/.dev.vars")))
+  errors.push(
+    "apps/api/.dev.vars\n  Delete it: wrangler dev reads apps/api/.env, and a .dev.vars file suppresses it entirely.",
+  )
+
+const indexHtml = readFileSync(
+  resolve(REPO_ROOT, "apps/web/index.html"),
+  "utf8",
+).replace(/<!--[\s\S]*?-->/g, "")
+if (/<title>|<meta\s+name=["']description["']/i.test(indexHtml))
+  errors.push(
+    "apps/web/index.html\n  No static <title>/<meta description>: the Worker and each route's head() emit them, a third copy goes stale.",
+  )
+
+// Edits to vendored shadcn files, relative to where this branch left main.
+const base = Bun.spawnSync(["git", "merge-base", "origin/main", "HEAD"], {
+  cwd: REPO_ROOT,
+})
+if (base.exitCode === 0) {
+  const diff = Bun.spawnSync(
+    [
+      "git",
+      "diff",
+      "--name-only",
+      "--diff-filter=MR",
+      base.stdout.toString().trim(),
+      "--",
+      "apps/web/src/components/ui",
+    ],
+    { cwd: REPO_ROOT },
+  )
+  for (const f of diff.stdout.toString().split("\n").filter(Boolean))
+    errors.push(
+      `${f}\n  Don't edit vendored shadcn components: override with className at the call site.`,
+    )
+}
+
+if (errors.length > 0) {
+  for (const e of errors) console.error(`✗ ${e}`)
+  console.error(`\n${errors.length} repo convention violation(s).`)
+  process.exit(1)
+}
+
+console.log("✓ repo conventions hold")

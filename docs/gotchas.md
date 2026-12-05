@@ -4,7 +4,6 @@ Non-obvious pitfalls. Add to this file when you hit one.
 
 ## Build / tooling
 
-- **Dev servers hide type errors.** Vite and `bun --hot` skip strict TS checks, and so does `vite build` — a green build proves nothing about types. `just check` is the gate.
 - **`gh issue view N` can print nothing and still exit 0** on this machine. Read issues with `gh issue view N --json title,body,comments,state`.
 - **Git Bash rewrites arguments that start with `/`** into Windows paths (`/` → `C:/Program Files/Git/`), so `bun script.ts /builds/x` receives garbage. Prefix the command with `MSYS_NO_PATHCONV=1` when passing URL paths.
 - **PowerShell doesn't support `<` redirection** — wrap in `bash -c '...'` for Docker stdin (e.g. piping SQL into `psql`).
@@ -27,7 +26,6 @@ The CLI errors with `monorepo_root` unless pointed at the app: pass `-c apps/web
 
 - **Dep conflicts with our customised `button` / `input`:** `view` the component, write it manually into `apps/web/src/components/ui/`, rewrite `@/registry/base-nova/...` imports to `@/lib/util/utils` and `@/components/ui/...`.
 
-Never modify existing files in `apps/web/src/components/ui/` — override via `className`.
 
 ## Base UI (shadcn underneath)
 

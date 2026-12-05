@@ -1,5 +1,5 @@
 // Item-page meta description, shared by the web route head() and the edge
-// Worker so both head layers emit the identical string (see apps/web/CLAUDE.md).
+// Worker so both head layers emit the identical string.
 
 import { clampCodePoints, collapseWhitespace } from "./site"
 
