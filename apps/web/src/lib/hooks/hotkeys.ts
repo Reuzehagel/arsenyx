@@ -244,7 +244,7 @@ export function useHotkey(
   }, [])
 }
 
-function matches(matcher: Matcher, e: KeyboardEvent): boolean {
+export function matches(matcher: Matcher, e: KeyboardEvent): boolean {
   if (typeof matcher === "function") return matcher(e)
   const list = typeof matcher === "string" ? [matcher] : matcher
   return list.some((spec) => matchSpec(spec, e))

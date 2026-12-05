@@ -31,4 +31,4 @@ The full command list is in the [justfile](justfile); [docs/commands.md](docs/co
 
 ## Agent-assisted work
 
-Start with [CLAUDE.md](CLAUDE.md) — it points to the per-app guides in [`apps/web/CLAUDE.md`](apps/web/CLAUDE.md) and [`apps/api/CLAUDE.md`](apps/api/CLAUDE.md).
+Start with [CLAUDE.md](CLAUDE.md).
