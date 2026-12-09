@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-09",
+    changes: [
+      {
+        type: "fix",
+        description:
+          'Links to Arsenyx shared on Discord and other apps no longer say "Arsenyx" twice in the preview: the title is now just the build or page name.',
+      },
+    ],
+  },
+  {
     date: "2026-12-04",
     changes: [
       {

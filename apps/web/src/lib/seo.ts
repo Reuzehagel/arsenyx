@@ -13,6 +13,7 @@ import {
 import {
   absoluteImage,
   DEFAULT_DESCRIPTION,
+  DEFAULT_TITLE,
   PAGE_META,
   pageTitle,
   SITE_NAME,
@@ -23,7 +24,7 @@ import {
 type AnyMeta = Record<string, string | undefined>
 
 interface SeoOptions {
-  /** Page title without the site suffix; `seo()` appends " — Arsenyx". */
+  /** Page title without the site suffix; `seo()` adds it to `<title>` only. */
   title?: string
   description?: string
   /** Site-relative canonical path incl. leading slash (e.g. "/browse").
@@ -46,6 +47,8 @@ interface SeoOptions {
 
 export function seo(opts: SeoOptions = {}) {
   const title = pageTitle(opts.title)
+  // og:site_name already names the site, so unfurls would show it twice.
+  const ogTitle = opts.title ?? DEFAULT_TITLE
   const description = opts.description ?? DEFAULT_DESCRIPTION
   const canonical = opts.canonicalPath
     ? `${SITE_URL}${opts.canonicalPath}`
@@ -56,10 +59,10 @@ export function seo(opts: SeoOptions = {}) {
     { name: "description", content: description },
     { property: "og:site_name", content: SITE_NAME },
     { property: "og:type", content: opts.ogType ?? "website" },
-    { property: "og:title", content: title },
+    { property: "og:title", content: ogTitle },
     { property: "og:description", content: description },
     { name: "twitter:card", content: "summary" },
-    { name: "twitter:title", content: title },
+    { name: "twitter:title", content: ogTitle },
     { name: "twitter:description", content: description },
   ]
   if (canonical) meta.push({ property: "og:url", content: canonical })

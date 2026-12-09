@@ -5,6 +5,7 @@ import {
   DEFAULT_DESCRIPTION,
   DEFAULT_TITLE,
   PAGE_META,
+  pageTitle,
   RESERVED_BUILD_SUBPATHS,
   SITE_URL,
   type PagePath,
@@ -109,13 +110,15 @@ describe("static page meta parity (worker vs client seo())", () => {
       head.meta.find((m) => m[key] === value)?.content
     return {
       title: head.meta.find((m) => m.title)?.title,
+      ogTitle: get("property", "og:title"),
       description: get("name", "description"),
       canonical: head.links[0]?.href,
       noindex: get("name", "robots") === "noindex",
     }
   }
   const edge = (meta: Meta) => ({
-    title: meta.title ?? DEFAULT_TITLE,
+    title: pageTitle(meta.title),
+    ogTitle: meta.title ?? DEFAULT_TITLE,
     description: meta.description ?? DEFAULT_DESCRIPTION,
     canonical: meta.canonical,
     noindex: meta.noindex ?? false,

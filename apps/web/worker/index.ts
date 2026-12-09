@@ -319,7 +319,7 @@ export function buildMeta(
   const description = buildMetaDescription(b)
   const stats = `${formatCount(b.likeCount)} likes · ${formatCount(b.viewCount)} views`
   return {
-    title: pageTitle(buildMetaTitle(b)),
+    title: buildMetaTitle(b),
     description,
     ogDescription: `${description} · ${stats}`,
     canonical: `${SITE_URL}/builds/${slug}`,
@@ -375,7 +375,7 @@ async function handleItemPage(
   }
 
   return rewriteMeta(shellRes, {
-    title: pageTitle(itemMetaTitle(item.name)),
+    title: itemMetaTitle(item.name),
     description,
     canonical: `${SITE_URL}${getItemUrl(category, slug)}`,
     image: absoluteImage(item.imageName),
@@ -487,7 +487,7 @@ export function genericPageMeta(url: URL): Meta {
     // the client and edge canonicals agree for junk category values.
     const m = browseMeta(coerceBrowseCategory(url.searchParams.get("category")))
     return {
-      title: pageTitle(m.title),
+      title: m.title,
       description: m.description,
       canonical: `${SITE_URL}${m.canonicalPath}`,
     }
@@ -512,7 +512,7 @@ export function genericPageMeta(url: URL): Meta {
 // Mirrors the client's pageSeo(): self-canonical unless noindexed.
 function staticMeta(m: PageMeta, path: string): Meta {
   return {
-    title: pageTitle(m.title),
+    title: m.title,
     description: m.description,
     ...(m.noindex ? { noindex: true } : { canonical: `${SITE_URL}${path}` }),
   }
@@ -620,6 +620,7 @@ function formatCount(n: number): string {
 }
 
 export type Meta = {
+  /** Page title without the site suffix; `<title>` gets it via pageTitle(). */
   title?: string
   description?: string
   /** Defaults to `description`. */
@@ -635,7 +636,9 @@ export type Meta = {
 // index.html has no static <title>/<meta description>, so this always injects
 // both (site defaults when `meta` has none). Non-JS crawlers read only these.
 function rewriteMeta(res: Response, meta: Meta): Response {
-  const title = escapeAttr(meta.title ?? DEFAULT_TITLE)
+  const title = escapeAttr(pageTitle(meta.title))
+  // og:site_name already names the site, so unfurls would show it twice.
+  const ogTitle = escapeAttr(meta.title ?? DEFAULT_TITLE)
   const desc = escapeAttr(meta.description ?? DEFAULT_DESCRIPTION)
   const ogDesc = meta.ogDescription ? escapeAttr(meta.ogDescription) : desc
   const parts: string[] = [
@@ -643,10 +646,10 @@ function rewriteMeta(res: Response, meta: Meta): Response {
     `<meta name="description" content="${desc}" />`,
     `<meta property="og:site_name" content="${SITE_NAME}" />`,
     `<meta property="og:type" content="${meta.ogType ?? "website"}" />`,
-    `<meta property="og:title" content="${title}" />`,
+    `<meta property="og:title" content="${ogTitle}" />`,
     `<meta property="og:description" content="${ogDesc}" />`,
     `<meta name="twitter:card" content="summary" />`,
-    `<meta name="twitter:title" content="${title}" />`,
+    `<meta name="twitter:title" content="${ogTitle}" />`,
     `<meta name="twitter:description" content="${desc}" />`,
   ]
   if (meta.noindex) parts.push(`<meta name="robots" content="noindex" />`)
