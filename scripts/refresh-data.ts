@@ -64,8 +64,15 @@ const STEPS: ReadonlyArray<{
   },
   {
     label: "Mirror images to R2 + rewrite catalog",
-    script: "scripts/sync-images.ts",
-    args: ["--skip-if-no-creds"],
+    // Through pass-env, as `sync:images` runs it, so pass:// creds in .env resolve.
+    script: "scripts/pass-env.mjs",
+    args: [
+      ".env",
+      "bun",
+      "run",
+      "scripts/sync-images.ts",
+      "--skip-if-no-creds",
+    ],
     timeoutMs: 900_000,
   },
 ]
