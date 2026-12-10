@@ -205,10 +205,7 @@ model Build {
   formaCalcVersion Int     @default(0)
   catalogVersion   String?
 
-  // Maintained by the trigger in scripts/migrations/2026-08-04_build_search_vector.sql,
-  // with its GIN index. `prisma db push` drops both and search silently stops
-  // matching: re-apply that file (setup does), and check prod with
-  // scripts/dump-search-schema.sql after any schema change.
+  // Maintained by Postgres trigger, not Prisma
   searchVector Unsupported("tsvector")?
 
   likeCount     Int @default(0)

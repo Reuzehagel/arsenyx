@@ -214,7 +214,7 @@ async function main() {
   console.log("\n› prisma db push\n")
   await run(["bun", "run", "db:push"], API_DIR, { DATABASE_URL: dbUrl! })
 
-  // Search's trigger + GIN index live outside Prisma (see searchVector in schema.prisma). Idempotent.
+  // Search's trigger + GIN index live outside Prisma (see SEARCH_MIGRATION's header). Idempotent.
   console.log("\n› search migration\n")
   await run(
     ["bunx", "prisma", "db", "execute", "--file", SEARCH_MIGRATION],
