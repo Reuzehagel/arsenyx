@@ -150,15 +150,19 @@ export function buildDamageBlock(
 }
 
 // ---------------------------------------------------------------------------
-// Fallback: DE `damagePerShot[20]` → damage dict
+// Fallback: DE `damagePerShot` → damage dict
 // ---------------------------------------------------------------------------
 
 /**
- * DE's `damagePerShot` is a 20-element array indexed by an internal
+ * DE's `damagePerShot` is a 23-element array indexed by an internal
  * DT_* damage type enum. This table maps each index to the lowercase
  * element name the UI expects.
+ *
+ * DE grew the array from 20 to 23 in Dec 2026: 0–14 kept their slots and
+ * finisher moved from 19 to 22. Slots 15–21 had no damage in any weapon before or
+ * after, so their names can't be verified and stay unmapped.
  */
-const DT_INDEX: readonly string[] = [
+const DT_INDEX: readonly (string | undefined)[] = [
   "impact", // 0
   "puncture", // 1
   "slash", // 2
@@ -174,22 +178,38 @@ const DT_INDEX: readonly string[] = [
   "corrosive", // 12
   "void", // 13
   "tau", // 14
-  "cinematic", // 15
-  "shielddrain", // 16
-  "healthdrain", // 17
-  "energydrain", // 18
-  "finisher", // 19
+  undefined, // 15–21: unverified, see above
+  undefined,
+  undefined,
+  undefined,
+  undefined,
+  undefined,
+  undefined,
+  "finisher", // 22
 ]
 
-/** Convert DE damagePerShot[20] → lowercase damage dict (nonzero only). */
+/** Convert DE damagePerShot → lowercase damage dict (nonzero only). Throws
+ *  when DE puts damage on a slot we can't name, so the refresh fails
+ *  instead of shipping mislabeled or missing damage. */
 export function damageFromDePerShot(
   arr: readonly number[] | undefined,
 ): Record<string, number> | undefined {
   if (!arr || arr.length === 0) return undefined
-  const out: Record<string, number> = {}
-  for (let i = 0; i < arr.length && i < DT_INDEX.length; i++) {
-    const v = arr[i]!
-    if (v !== 0) out[DT_INDEX[i]!] = v
+  if (arr.length !== DT_INDEX.length) {
+    throw new Error(
+      `DE damagePerShot has ${arr.length} slots, DT_INDEX maps ${DT_INDEX.length}: DE changed its damage enum, update DT_INDEX in merge-damage.ts`,
+    )
   }
+  const out: Record<string, number> = {}
+  arr.forEach((v, i) => {
+    if (v === 0) return
+    const name = DT_INDEX[i]
+    if (!name) {
+      throw new Error(
+        `DE damagePerShot slot ${i} has damage (${v}) but DT_INDEX can't name it: update DT_INDEX in merge-damage.ts`,
+      )
+    }
+    out[name] = v
+  })
   return Object.keys(out).length > 0 ? out : undefined
 }
