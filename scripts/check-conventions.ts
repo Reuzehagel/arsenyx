@@ -77,8 +77,17 @@ if (base.exitCode === 0) {
       .stdout.toString()
       .trim()
   const migrations = "apps/api/scripts/migrations"
+  const schemaEdits = git([
+    "diff",
+    "-U0",
+    fork,
+    "--",
+    "apps/api/prisma/schema.prisma",
+  ])
+    .split("\n")
+    .filter((l) => /^[+-](?![+-])/.test(l) && !/^[+-]\s*(\/\/.*)?$/.test(l))
   if (
-    git(["diff", "--name-only", fork, "--", "apps/api/prisma/schema.prisma"]) &&
+    schemaEdits.length > 0 &&
     !git(["diff", "--name-only", "--diff-filter=AM", fork, "--", migrations]) &&
     !git(["ls-files", "--others", "--exclude-standard", migrations])
   )
