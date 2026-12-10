@@ -1,18 +1,18 @@
 {
-  "generatedAt": "2026-12-06T10:08:58.265Z",
-  "itemCount": 872,
-  "modCount": 1408,
+  "generatedAt": "2026-12-10T16:33:18.410Z",
+  "itemCount": 880,
+  "modCount": 1437,
   "arcaneCount": 166,
   "perCategory": {
     "archwing": 33,
-    "warframes": 119,
+    "warframes": 121,
     "necramechs": 2,
     "operators": 2,
     "secondary": 154,
-    "melee": 239,
-    "primary": 203,
+    "melee": 242,
+    "primary": 205,
     "companion-weapons": 41,
-    "exalted-weapons": 37,
+    "exalted-weapons": 38,
     "companions": 41,
     "railjack": 1
   }
