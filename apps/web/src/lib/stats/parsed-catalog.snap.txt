@@ -83,12 +83,14 @@ Flow | energy +100%
 Equilibrium | —
 Reflection | —
 Parry | —
+Evasive Recovery | armor +450 (conditional)
 Warm Coat | —
 Thief's Wit | —
 Sure Footed | —
 Handspring | —
 Rolling Guard | —
 Vigorous Swap | damage +165% (conditional)
+Regenerating Vitality | health +75%
 Vitality | health +100%
 Provoked | —
 Heavy Impact | —
@@ -162,10 +164,14 @@ Gleaming Blight | status_chance +100%
 Gilded Truth | fire_rate +80%
 Entropy Spike | —
 Toxic Sequence | status_duration +200%
+Point Attraction | —
+Death Sender | —
 Contagious Spread | toxin +90%
+Sensate Shell | tau +90%
 Shotgun Savvy | status_chance +90%
 Galvanized Savvy | status_chance +80%
-Shredder | slash +90%
+Shredder | slash +150%
+Overkill | toxin +60%
 Cleanse The Murmur | —
 Cleanse Infested | —
 Cleanse Grineer | —
@@ -179,21 +185,21 @@ Galvanized Acceleration | projectile_speed +30% | projectile_speed +30% (conditi
 Fatal Acceleration | projectile_speed +40%
 Lingering Torment | status_duration +90%
 Magnetic Welt | —
-Disruptor | impact +90%
+Disruptor | impact +150%
 Chilling Grasp | cold +90%
 Shotgun Barrage | fire_rate +90%
 Galvanized Hell | multishot +110% | multishot +30% (conditional ×4, On Kill)
 Hell's Chamber | multishot +120%
 Incendiary Coat | heat +90%
-Sweeping Serration | slash +120%
-Full Contact | impact +120%
-Breach Loader | puncture +120%
+Sweeping Serration | slash +180% | status_duration +45%
+Full Contact | impact +180% | damage +60%
+Breach Loader | puncture +180%
 Charged Shell | electricity +90%
 Point Blank | damage +90%
 Ravage | critical_multiplier +60%
 Blunderbuss | critical_chance +90%
 Ammo Stock | magazine_size +60%
-Flechette | puncture +90%
+Flechette | puncture +150%
 Shell Compression | ammo_max +90%
 Shotgun Elementalist | magazine_size +60%
 Semi-Shotgun Cannonade | damage +240% | punch_through +1.5
@@ -231,9 +237,10 @@ Frail Momentum | fire_rate +90% | damage -15%
 Vicious Spread | damage +90%
 Critical Deceleration | critical_chance +200% | fire_rate -20%
 Tainted Shell | fire_rate -55%
+Caustic Ravage | corrosive +60% | critical_multiplier +40%
 Chilling Reload | cold +60% | reload_speed +40%
 Blaze | damage +60% | heat +60%
-Accelerated Blast | fire_rate +60% | puncture +60%
+Accelerated Blast | fire_rate +60% | puncture +90%
 Vigilante Vigor | —
 Vigilante Pursuit | —
 Vigilante Supplies | —
@@ -285,26 +292,26 @@ Gladiator Aegis | armor +40%
 Gladiator Vice | fire_rate +30%
 Gladiator Rush | —
 Gladiator Might | critical_multiplier +60%
-Saxum Thorax | impact +90% | status_chance +60%
-Saxum Spittle | impact +90% | status_chance +60%
+Saxum Thorax | impact +120% | status_chance +60%
+Saxum Spittle | impact +120% | status_chance +60%
 Saxum Carapace | armor +55% | health +20%
 Boreal's Hatred | shield +65% | ability_efficiency +15%
 Boreal's Contempt | damage +90%
 Boreal's Anguish | —
-Jugulus Spines | puncture +90% | status_chance +60%
+Jugulus Spines | puncture +120% | status_chance +60%
 Jugulus Carapace | armor +55% | health +20%
-Jugulus Barbs | puncture +90% | status_chance +60%
+Jugulus Barbs | puncture +120% | status_chance +60%
 Augur Secrets | ability_strength +24%
 Augur Reach | ability_range +30%
 Augur Message | ability_duration +24%
 Augur Accord | shield +70%
 Augur Seeker | status_duration +90%
 Augur Pact | damage +90%
-Carnis Stinger | slash +90% | status_chance +60%
-Carnis Mandible | slash +90% | status_chance +60%
+Carnis Stinger | slash +120% | status_chance +60%
+Carnis Mandible | slash +120% | status_chance +60%
 Carnis Carapace | armor +55% | health +20%
 Amar's Hatred | armor +25% | ability_strength +15%
-Amar's Contempt | damage +90% | slash +30%
+Amar's Contempt | damage +90% | slash +60%
 Amar's Anguish | sprint_speed +15%
 Accelerated Deflection | —
 Calculated Redirection | shield +250%
@@ -317,6 +324,7 @@ Self Destruct | —
 Spare Parts | —
 Metal Fiber | armor +250%
 Hard Engage | —
+Sensate Claws | tau +90%
 Hastened Deflection | —
 Pack Leader | —
 Maul | damage +330%
@@ -334,6 +342,7 @@ Magnetic Claws | magnetic +60% | status_duration +40%
 Frost Jaw | cold +60% | status_chance +60%
 Flame Gland | heat +60% | status_chance +60%
 Shock Collar | electricity +60% | status_chance +60%
+Caustic Furor | corrosive +60% | fire_rate +10%
 Sepsis Claws | toxin +330% | status_chance +330%
 Burning Claws | heat +330% | status_chance +330%
 Shocking Claws | electricity +330% | status_chance +330%
@@ -348,13 +357,16 @@ Cull the Weak | damage +240%
 Brute Conditioning | damage +385%
 Medi-Pet Kit | —
 Eagle Eye | zoom +40%
+Exploitation | —
 Primary Acuity | —
 Infected Clip | toxin +90%
+Sensate Rounds | tau +90%
 Rifle Aptitude | status_chance +90%
 Galvanized Aptitude | status_chance +80%
 Shivering Contagion | —
 Sniper Ammo Mutation | —
-Sawtooth Clip | slash +90%
+Sawtooth Clip | slash +150%
+Focus Fire | electricity +60%
 Rifle Ammo Mutation | —
 Cautious Shot | —
 Fast Hands | reload_speed +30%
@@ -364,7 +376,7 @@ Terminal Velocity | projectile_speed +60%
 Continuous Misery | status_duration +100%
 Hush | —
 Firestorm | —
-Rupture | impact +90%
+Rupture | impact +150%
 Adhesive Blast | —
 Cryo Rounds | cold +90%
 Speed Trigger | fire_rate +60%
@@ -376,9 +388,9 @@ Bane of Infested | —
 Bane of Grineer | —
 Bane of Orokin | —
 Bane of Corpus | —
-Fanged Fusillade | slash +120%
-Crash Course | impact +120%
-Piercing Caliber | puncture +120%
+Fanged Fusillade | slash +180% | status_duration +45%
+Crash Course | impact +180% | damage +60%
+Piercing Caliber | puncture +180%
 Stormbringer | electricity +90%
 Serration | damage +165%
 Spectral Serration | —
@@ -389,7 +401,7 @@ Arrow Mutation | —
 Internal Bleeding | —
 Combustion Beam | —
 Sinister Reach | —
-Piercing Hit | puncture +90%
+Piercing Hit | puncture +150%
 Ammo Drum | ammo_max +90%
 Charged Chamber | —
 Target Acquired | —
@@ -422,17 +434,13 @@ Argon Scope | —
 Guided Ordnance | —
 Harkonar Scope | —
 Nightwatch Napalm | —
-Eximus Advantage | —
-Combat Reload | —
 Critical Precision | —
 Volatile Variant | status_chance +50%
 Overpressured Rounds | —
 Necrophagic Vigor | —
-Metamorphic Magazine | magazine_size +90% | ammo_max +90%
 Vile Discharge | —
 Sentient Barrage | —
 Dreadful Killshot | —
-Range Advantage | —
 Kinetic Ricochet | —
 Thermagnetic Shells | —
 Tether Grenades | —
@@ -460,6 +468,7 @@ Tainted Mag | magazine_size +66% | reload_speed -33%
 Vile Acceleration | fire_rate +90% | damage -15%
 Heavy Caliber | damage +165%
 Critical Delay | critical_chance +200% | fire_rate -20%
+Caustic Trigger | corrosive +60% | fire_rate +40%
 Anticipation | —
 Quick Charge | shield -20
 Armored Recovery | —
@@ -589,17 +598,20 @@ Heartseeker | —
 Mortal Conduct | —
 Impenetrable Offense | damage -10%
 Stand Ground | —
+Final Mercy | —
 Pistol Acuity | —
 Pathogen Rounds | toxin +90%
+Sensate Shot | tau +90%
 Sure Shot | status_chance +90%
 Galvanized Shot | status_chance +80%
-Razor Shot | slash +90%
+Razor Shot | slash +150%
 Quickdraw | reload_speed +48%
 Steady Hands | recoil -60%
 Seeker | punch_through +2.1
 Lethal Momentum | projectile_speed +40%
 Perpetual Agony | status_duration +90%
 Hawk Eye | zoom +80%
+Crack Shot | cold +60%
 Expel The Murmur | —
 Expel Infested | —
 Expel Grineer | —
@@ -607,15 +619,15 @@ Expel Orokin | —
 Expel Corpus | —
 Pistol Ammo Mutation | —
 Suppress | —
-Concussion Rounds | impact +90%
+Concussion Rounds | impact +150%
 Deep Freeze | cold +90%
 Gunslinger | fire_rate +72%
 Galvanized Diffusion | multishot +110% | multishot +30% (conditional ×4, On Kill)
 Barrel Diffusion | multishot +120%
 Heated Charge | heat +90%
-Maim | slash +120%
-Bore | puncture +120%
-Pummel | impact +120%
+Maim | slash +180% | status_duration +45%
+Bore | puncture +180%
+Pummel | impact +180% | damage +60%
 Convulsion | electricity +90%
 Hornet Strike | damage +220%
 Target Cracker | critical_multiplier +60%
@@ -623,7 +635,7 @@ Pistol Gambit | critical_chance +120%
 Slip Magazine | magazine_size +30%
 Hemorrhage | —
 Ruinous Extension | —
-No Return | puncture +90%
+No Return | puncture +150%
 Trick Mag | ammo_max +90%
 Concealed Explosives | —
 Pistol Elementalist | reload_speed +60%
@@ -671,6 +683,7 @@ Anemic Agility | fire_rate +90% | damage -15%
 Magnum Force | damage +165%
 Hollow Point | critical_multiplier +60% | damage -15%
 Creeping Bullseye | critical_chance +200% | fire_rate -20%
+Caustic Scope | corrosive +60% | critical_chance +40%
 Stealth Drift | —
 Speed Drift | sprint_speed +12%
 Power Drift | ability_strength +15%
@@ -714,8 +727,9 @@ Necramech Stretch | ability_range +45%
 Necramech Streamline | ability_efficiency +30%
 Necramech Continuity | ability_duration +30%
 Fever Strike | toxin +90%
+Sensate Strike | tau +90%
 Melee Prowess | status_chance +90%
-Jagged Edge | slash +90%
+Jagged Edge | slash +150%
 Lasting Sting | status_duration +110%
 Energy Channel | —
 Covert Lethality | finisher_damage +100%
@@ -732,7 +746,7 @@ Pressure Point | damage +120%
 Relentless Combination | —
 Reflex Coil | —
 Shattering Impact | —
-Heavy Trauma | impact +90%
+Heavy Trauma | impact +150%
 Healing Return | —
 Whirlwind | projectile_speed +180%
 Combo Killer | —
@@ -746,16 +760,16 @@ Volatile Quick Return | —
 North Wind | cold +90%
 Fury | fire_rate +30%
 Molten Impact | heat +90%
-Buzz Kill | slash +120%
-Auger Strike | puncture +120%
-Collision Force | impact +120%
+Buzz Kill | slash +180% | status_duration +45%
+Auger Strike | puncture +180%
+Collision Force | impact +180% | damage +60%
 Shocking Touch | electricity +90%
 Condition Overload | —
 Berserker Fury | fire_rate +35% (conditional ×2)
 Organ Shatter | critical_multiplier +90%
 True Steel | critical_chance +120%
 Guardian Derision | —
-Sundering Strike | puncture +90%
+Sundering Strike | puncture +150%
 Dispatch Overdrive | —
 Melee Elementalist | —
 Primed Fever Strike | toxin +165%
@@ -767,7 +781,7 @@ Primed Smite Grineer | —
 Primed Smite Orokin | —
 Primed Smite Corpus | —
 Primed Pressure Point | damage +165%
-Primed Heavy Trauma | impact +165%
+Primed Heavy Trauma | impact +275%
 Galvanized Reflex | —
 Primed Fury | fire_rate +55%
 Galvanized Steel | critical_chance +110% | critical_multiplier +30% (conditional ×4)
@@ -782,7 +796,7 @@ Electromagnetic Shielding | —
 Sentient Incision | —
 Burning Hate | —
 Static Discharge | —
-Rending Strike | slash +60% | puncture +80%
+Rending Strike | slash +90% | puncture +110%
 Focus Radon | radiation +60%
 Virulent Scourge | toxin +60% | status_chance +60%
 Magnetic Rush | magnetic +60% | fire_rate +20%
@@ -792,6 +806,7 @@ Volcanic Edge | heat +60% | status_chance +60%
 Voltaic Strike | electricity +60% | status_chance +60%
 Corrupt Charge | combo_duration -50%
 Spoiled Strike | damage +100% | fire_rate -20%
+Caustic Reach | corrosive +60% | range +1
 Drifting Contact | status_chance +40%
 Life Strike | —
 Enduring Strike | —
@@ -868,6 +883,8 @@ Blood For Energy | —
 Power Drain | ability_strength +50%
 Out of Sight | —
 Blood For Ammo | —
+Detonation Injector | —
+Essence Siphon | —
 Unseen Dread | —
 Swift Momentum | —
 Aerodynamic | —
@@ -876,6 +893,7 @@ Combat Discipline | —
 Melee Guidance | —
 EMP Aura | —
 Worthy Comradery | —
+Elemental Focus | status_chance +12%
 Sprint Boost | sprint_speed +15%
 Dead Eye | damage +52.5%
 Sniper Scavenger | —
@@ -886,6 +904,7 @@ Rifle Scavenger | —
 Toxin Resistance | toxin +15%
 Pistol Amp | damage +27%
 Pistol Scavenger | —
+Sentient Training | —
 Ready Steel | —
 Steel Charge | damage +60%
 Loot Detector | —
@@ -918,6 +937,7 @@ Kinetic Diversion | —
 Primed Dual Rounds | multishot +110%
 Primed Deadly Efficiency | damage +220% (conditional)
 Venomous Clip | toxin +120%
+Sensate Barrel | tau +120%
 Polar Magazine | cold +120%
 Combustion Rounds | heat +120%
 Electrified Barrel | electricity +120%
@@ -941,15 +961,18 @@ Containment Breach | radiation +60% | multishot +30%
 Magnetized Cycle | magnetic +60% | fire_rate +30%
 Magma Chamber | heat +60% | status_chance +60%
 Charged Bullets | electricity +60% | status_chance +60%
+Caustic Ammo Chain | corrosive +60% | ammo_max +40%
 Hypothermic Shell | cold +60% | status_chance +60%
-Zodiac Shred | slash +90%
-Quasar Drill | puncture +90%
-Comet Blast | impact +90%
+Zodiac Shred | slash +150%
+Quasar Drill | puncture +150%
+Comet Blast | impact +150%
 Deadly Efficiency | damage +120% (conditional)
 Resolute Focus | —
 Primed Venomous Clip | toxin +187%
+Primed Combustion Rounds | heat +187%
 Primed Rubedo-Lined Barrel | damage +187%
 Poisonous Sting | toxin +120%
+Sensate Edge | tau +120%
 Glacial Edge | cold +120%
 Blazing Steel | heat +120%
 Conductive Blade | electricity +120%
@@ -965,10 +988,11 @@ Critical Meltdown | radiation +60% | critical_chance +60%
 Magnetized Core | magnetic +60% | critical_multiplier +40%
 Searing Steel | heat +60% | status_chance +60%
 Ion Infusion | electricity +60% | status_chance +60%
+Caustic Edge | corrosive +60% | damage +40%
 Cryo Coating | cold +60% | status_chance +60%
-Astral Slash | slash +90%
-Nebula Bore | puncture +90%
-Meteor Crash | impact +90%
+Astral Slash | slash +150%
+Nebula Bore | puncture +150%
+Meteor Crash | impact +150%
 Primed Morphic Transformer | ability_strength +55%
 Ubri-Kaneph | —
 Sey-Taph | —
@@ -1161,9 +1185,11 @@ Revealing Spores | —
 Venom Dose | —
 Negation Armor | —
 Elemental Sandstorm | —
+Undying Rampage | —
 Desiccation's Curse | —
 Thermal Transfer | —
 Mach Crash | —
+Redline Barrage | —
 Reinforcing Stomp | —
 Ironclad Charge | —
 Piercing Roar | —
@@ -1303,6 +1329,7 @@ Gourmand | —
 Hearty Nourishment | —
 Catapult | —
 Infernum | —
+Rakhali's Charge | —
 Spectral Spirit | —
 Muzzle Flash | —
 Staggering Shield | —
@@ -1311,6 +1338,7 @@ Ballistic Bullseye | —
 Wrecking Wall | —
 Fused Crucible | —
 Jade's Judgment | —
+Blazing Glory | —
 Vampiric Grasp | —
 The Relentless Lost | —
 Untime Rift | —
@@ -1345,13 +1373,14 @@ Lingering Transmutation | —
 Valence Formation | —
 Mentor's Legacy | —
 Primed Ammo Chain | ammo_max +165%
-Primed Combustion Rounds | heat +187%
 Primed Polar Magazine | cold +187%
 Fizzbang Flourish | —
 Necramech Stamina | —
 Air Martial | channeling -100%
 Harrowed Hook | —
 Helminth Ferocity | finisher_damage +120%
+Kinbound Hornet Strike | damage +220%
+Kinbound Gunslinger | fire_rate +132%
 Soaring Truth | critical_chance +200%
 Transmute Core | —
 Health Conversion | —
