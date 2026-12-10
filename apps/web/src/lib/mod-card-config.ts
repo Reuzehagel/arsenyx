@@ -152,7 +152,8 @@ export function getSlotBadgeUrl(kind: SlotBadgeKind): string {
  * The internal `modSet` codename (from `getModSetCode`) IS the filename
  * stem (`Augur` → `AugurHeader.png`); the one alias is the Sacrificial
  * set, which appears in mod data under both `Sacrifice` and `Umbra` but
- * only ships as `UmbraHeader.png` upstream. */
+ * only ships as `UmbraHeader.png` upstream. A new set or codename: rerun
+ * `scripts/tint-set-crests.py`. */
 const SET_CODE_ALIASES: Record<string, string> = {
   Sacrifice: "Umbra",
 }

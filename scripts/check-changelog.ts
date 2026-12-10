@@ -18,7 +18,9 @@ const BASE = explicitBase ?? "origin/main"
 const CHANGELOG = "apps/web/src/data/changelog.ts"
 
 if (process.env.SKIP_CHANGELOG === "true") {
-  console.log("✓ check:changelog — skipped by the no-changelog label.")
+  console.log(
+    "✓ check:changelog — skipped (SKIP_CHANGELOG / no-changelog label).",
+  )
   process.exit(0)
 }
 
@@ -94,7 +96,7 @@ if (changed.includes(CHANGELOG)) {
 console.error(
   `✗ check:changelog — this PR changes the web app but not ${CHANGELOG}:\n` +
     appChanges.map((f) => `    ${f}`).join("\n") +
-    `\n  Add an entry at the top (plain, player-facing wording), or label the ` +
-    `PR no-changelog if players can't see the change.`,
+    `\n  Add an entry at the top (plain, player-facing wording). If players ` +
+    `can't see the change, run with SKIP_CHANGELOG=true and label the PR no-changelog.`,
 )
 process.exit(1)

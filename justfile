@@ -101,6 +101,8 @@ check: gen && test
     bun run check:native-button
     bun run check:layering
     bun run check:conventions
+    bun run check:data-version
+    bun run check:changelog
 
 # Auto-fix lint + format.
 fix:

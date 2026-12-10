@@ -6,7 +6,7 @@ import { getSession } from "./session"
 // Best-effort edge caching for anonymous public reads, using the Cloudflare
 // Cache API (`caches.default`). A cache HIT never runs the handler, so it
 // constructs no PrismaClient and opens no Postgres connection — the bulk of a
-// miss's Worker CPU (docs/usage-analytics.md) — and skips the DB round-trip.
+// miss's Worker CPU — and skips the DB round-trip.
 //
 // Correctness invariant — we ONLY cache responses for requests with no VALID
 // session. Authenticated detail/list responses are personalized (isOwner /

@@ -1,7 +1,7 @@
 /**
  * Cloudflare usage report: where the Workers CPU-ms go. `bun run cf:usage`
- * (`--daily` splits the per-Worker table by day). Background and gotchas live in
- * docs/usage-analytics.md.
+ * (`--daily` splits the per-Worker table by day). GraphQL analytics are sampled:
+ * the Billing page is the source of truth for cost; use these for comparisons.
  *
  * Three tables:
  *   1. CPU + requests per Worker, current billing cycle (GraphQL analytics)
