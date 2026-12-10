@@ -959,7 +959,7 @@ builds.post("/:slug/bookmark", rateLimitUser("social"), async (c) => {
     return c.json({ error: "not_found" }, 404)
   }
   // No self-bookmark guard: bookmarking your own Build to save it for later is
-  // allowed (GLOSSARY.md — Bookmark, unlike Like, has no "not your own" rule).
+  // allowed (unlike Like and Dislike, which refuse your own Build).
 
   const bookmarkCount = await toggleBookmark(
     "add",

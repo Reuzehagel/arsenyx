@@ -115,8 +115,8 @@ afterwards to verify the migration still matches production.
 
 `bun run cf:usage` (`--daily` to split by day): CPU per Worker, the API
 edge-cache hit rate, and API CPU per route. Rising `msPerReq` is a per-request
-regression; flat `msPerReq` with rising `requests` is plain traffic growth. Auth,
-gotchas and baselines are in [docs/usage-analytics.md](usage-analytics.md).
+regression; flat `msPerReq` with rising `requests` is plain traffic growth. Auth
+and flags are in the header of [scripts/cf-usage.ts](../scripts/cf-usage.ts).
 
 ## Data pipeline
 

@@ -1,7 +1,6 @@
 /**
  * What every page downloads before first render, and which packages fill it.
- * `bun run bundle:report`. Background and the current baseline live in
- * docs/web-perf.md.
+ * `bun run bundle:report`.
  *
  * Builds apps/web with sourcemaps into a temp dir, takes the eager set from the
  * built index.html (entry script + modulepreloads + stylesheet), and prints each

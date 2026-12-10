@@ -18,7 +18,9 @@ const BASE = explicitBase ?? "origin/main"
 const CHANGELOG = "apps/web/src/data/changelog.ts"
 
 if (process.env.SKIP_CHANGELOG === "true") {
-  console.log("✓ check:changelog — skipped by the no-changelog label.")
+  console.log(
+    "✓ check:changelog — skipped (SKIP_CHANGELOG / no-changelog label).",
+  )
   process.exit(0)
 }
 
@@ -91,12 +93,10 @@ if (changed.includes(CHANGELOG)) {
   process.exit(1)
 }
 
-// Locally (just check) only a warning: whether players can see the change is
-// decided by the PR's no-changelog label, which CI reads.
 console.error(
-  `${explicitBase ? "✗" : "⚠"} check:changelog — this PR changes the web app but not ${CHANGELOG}:\n` +
+  `✗ check:changelog — this PR changes the web app but not ${CHANGELOG}:\n` +
     appChanges.map((f) => `    ${f}`).join("\n") +
-    `\n  Add an entry at the top (plain, player-facing wording), or label the ` +
-    `PR no-changelog if players can't see the change.`,
+    `\n  Add an entry at the top (plain, player-facing wording). If players ` +
+    `can't see the change, run with SKIP_CHANGELOG=true and label the PR no-changelog.`,
 )
-process.exit(explicitBase ? 1 : 0)
+process.exit(1)
