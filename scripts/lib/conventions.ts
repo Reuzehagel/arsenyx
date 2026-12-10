@@ -13,7 +13,26 @@ export type ConventionRule = {
   why: string
 }
 
+// A module-scope declaration (column 0 after oxfmt) holding I/O state: a
+// promise, a DB client, or the result of awaiting/fetching at import time.
+const MODULE_SCOPE_IO =
+  /^(export\s+)?(const|let|var)\s+\w+[^=]*(=\s*(await\b|new\s+(PrismaClient|Pool|Client)\b|.*\bfetch\(|.*\.connect\()|:[^=]*\b(Promise|PrismaClient|Pool)\b)/
+const MODULE_SCOPE_WHY =
+  "Module scope holds settled values only: Workers ties I/O to the request that started it, so a promise or DB client shared across requests hangs. Create it per request."
+
 export const CONVENTION_RULES: readonly ConventionRule[] = [
+  {
+    root: "apps/api/src/",
+    pattern: MODULE_SCOPE_IO,
+    allow: [],
+    why: MODULE_SCOPE_WHY,
+  },
+  {
+    root: "apps/web/worker/",
+    pattern: MODULE_SCOPE_IO,
+    allow: [],
+    why: MODULE_SCOPE_WHY,
+  },
   {
     root: "apps/api/src/",
     pattern: /\bc\.req\.json\(/,

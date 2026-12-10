@@ -5,6 +5,8 @@
  * - no apps/api/.dev.vars (it silently overrides .env in wrangler dev)
  * - index.html has no static <title>/<meta description> (Worker + route head own them)
  * - vendored apps/web/src/components/ui/ files are never edited (override via className)
+ * - a schema.prisma change ships a migration SQL file
+ * - every file rendering a <SelectValue> passes `items` to its <Select>
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs"
@@ -34,6 +36,16 @@ for (const root of new Set(CONVENTION_RULES.map((r) => r.root))) {
   }
 }
 
+// Base UI's SelectValue shows the raw value ("null", "__none__") unless the
+// Select gets items={[{ value, label }]}.
+for (const abs of sourceFiles(resolve(REPO_ROOT, "apps/web/src"))) {
+  const src = readFileSync(abs, "utf8")
+  if (src.includes("<SelectValue") && !/\bitems=/.test(src))
+    errors.push(
+      `${relative(REPO_ROOT, abs)}\n  Pass items={[{ value, label }]} to <Select>: without it SelectValue renders the raw value.`,
+    )
+}
+
 for (const lock of ["package-lock.json", "yarn.lock", "pnpm-lock.yaml"])
   if (existsSync(resolve(REPO_ROOT, lock)))
     errors.push(
@@ -59,6 +71,21 @@ const base = Bun.spawnSync(["git", "merge-base", "origin/main", "HEAD"], {
   cwd: REPO_ROOT,
 })
 if (base.exitCode === 0) {
+  const fork = base.stdout.toString().trim()
+  const git = (args: string[]) =>
+    Bun.spawnSync(["git", ...args], { cwd: REPO_ROOT })
+      .stdout.toString()
+      .trim()
+  const migrations = "apps/api/scripts/migrations"
+  if (
+    git(["diff", "--name-only", fork, "--", "apps/api/prisma/schema.prisma"]) &&
+    !git(["diff", "--name-only", "--diff-filter=AM", fork, "--", migrations]) &&
+    !git(["ls-files", "--others", "--exclude-standard", migrations])
+  )
+    errors.push(
+      `apps/api/prisma/schema.prisma\n  A schema change ships an idempotent SQL file in ${migrations}/: prod is migrated by hand before merge, and \`prisma db push\` alone drops the search trigger.`,
+    )
+
   const diff = Bun.spawnSync(
     [
       "git",

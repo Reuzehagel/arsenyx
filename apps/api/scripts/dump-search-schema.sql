@@ -4,7 +4,7 @@
 -- `builds`, its GIN index, and the trigger that populates it are not in
 -- prisma/schema.prisma and not in any migration. They were applied by hand.
 -- That means a routine `prisma db push` silently drops them, search stops
--- matching, and nothing errors -- see docs/search.md.
+-- matching, and nothing errors.
 --
 -- Run this against the live database (PlanetScale dashboard SQL console is the
 -- easiest route -- it needs no local psql or DATABASE_URL), then commit the real

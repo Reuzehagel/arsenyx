@@ -1,14 +1,8 @@
 # Commands
 
-## Dev
+Every recipe, with its reason, is in the [justfile](../justfile); every script in the root `package.json`.
 
-```bash
-just dev                # web + api together (default)
-just web                # Vite SPA only (http://localhost:5173)
-just api                # Hono API only (http://localhost:8787)
-just stop               # kill dev servers on :5173 / :5174 / :8787
-just setup              # first-run wizard — see CONTRIBUTING.md
-```
+## Dev
 
 ### Ports taken by another worktree
 
@@ -29,14 +23,6 @@ requests split between them, so you see the other checkout's DB errors. Pick
 ports nobody holds — check with `netstat -ano | grep LISTEN`.
 
 ## Build / verify
-
-```bash
-just check                        # THE gate before claiming done — gen + typecheck + oxlint + oxfmt --check + check:native-button + check:layering + tests
-just fix                          # oxlint --fix + oxfmt --write
-just test                         # = `bun run test` (CI runs the same): vitest across apps/web, apps/api, packages/shared + bun test scripts/
-just gen                          # generate apps/web/src/routeTree.gen.ts only (no-op if present)
-bun --cwd apps/web run build      # Vite production build (does NOT typecheck — `just check` is the gate)
-```
 
 Reading a PR's code: the generated catalog (`apps/web/public/data/`, `data/curated/wiki-image-urls.json`) can make `gh pr diff` hundreds of KB. Check out the branch and diff without it; read the data side separately when the PR is a data fix:
 
@@ -120,8 +106,7 @@ Destructive/manual migrations live in `apps/api/scripts/migrations/` as dated
 
 [apps/api/scripts/dump-search-schema.sql](../apps/api/scripts/dump-search-schema.sql)
 dumps the full-text-search objects (the `searchVector` column, its GIN index, and
-whichever mechanism populates it) that exist **only in the live database** — see
-[docs/search.md](search.md).
+whichever mechanism populates it) that exist **only in the live database**.
 Read-only; run it in PlanetScale's SQL console (needs no local `psql` or
 `DATABASE_URL`). Use it to capture those definitions as a migration, and
 afterwards to verify the migration still matches production.
@@ -260,12 +245,3 @@ Occasional dev tools (run by path, not aliased):
 bun run scripts/diff-index.ts <golden-dir> <new-dir>    # regression-diff two catalog snapshots
 uv run --with pillow python scripts/tint-set-crests.py  # regenerate bronze/gold mod-set crests
 ```
-
-## Shadcn (apps/web)
-
-```bash
-cd apps/web && bunx shadcn@latest view <name>      # inspect
-cd apps/web && bunx shadcn@latest add <name> -c .  # add to apps/web
-```
-
-See [gotchas.md](gotchas.md#shadcn-in-the-monorepo) for the monorepo workaround.

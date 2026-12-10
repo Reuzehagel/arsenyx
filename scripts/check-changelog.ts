@@ -91,10 +91,12 @@ if (changed.includes(CHANGELOG)) {
   process.exit(1)
 }
 
+// Locally (just check) only a warning: whether players can see the change is
+// decided by the PR's no-changelog label, which CI reads.
 console.error(
-  `✗ check:changelog — this PR changes the web app but not ${CHANGELOG}:\n` +
+  `${explicitBase ? "✗" : "⚠"} check:changelog — this PR changes the web app but not ${CHANGELOG}:\n` +
     appChanges.map((f) => `    ${f}`).join("\n") +
     `\n  Add an entry at the top (plain, player-facing wording), or label the ` +
     `PR no-changelog if players can't see the change.`,
 )
-process.exit(1)
+process.exit(explicitBase ? 1 : 0)

@@ -55,6 +55,10 @@ if (dupes.length > 0) {
     console.error(`✗ ${dep} resolves to ${dirs.size} copies:`)
     for (const d of dirs) console.error(`    ${d}`)
   }
-  console.error("\nStale install. Run `bun install --force`.")
+  console.error(
+    "\nStale install: run `bun install --force`. Still failing? bun.lock " +
+      "holds a nested copy (`bun update` only touches the cwd workspace): " +
+      'delete its `"<parent>/<pkg>": [` lines, remove node_modules, `bun install`.',
+  )
   process.exit(1)
 }

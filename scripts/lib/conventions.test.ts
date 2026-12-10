@@ -8,7 +8,7 @@ const lines = (file: string, src: string) =>
 describe("findConventionViolations", () => {
   it("flags a pattern outside its owner", () => {
     expect(
-      lines("apps/api/src/routes/x.ts", "const b = await c.req.json()"),
+      lines("apps/api/src/routes/x.ts", "  const b = await c.req.json()"),
     ).toEqual([1])
     expect(
       lines("apps/web/src/a.tsx", 'x\nlocalStorage.setItem("k", v)'),
@@ -29,6 +29,21 @@ describe("findConventionViolations", () => {
     ).toEqual([])
     expect(
       lines("apps/web/src/a.ts", "queryKey: [...orgKeys.all, id]"),
+    ).toEqual([])
+  })
+
+  it("flags I/O state at module scope in Workers code only", () => {
+    const api = "apps/api/src/a.ts"
+    expect(lines(api, "let client: Promise<Pg> | null = null")).toEqual([1])
+    expect(
+      lines("apps/web/worker/a.ts", "const db = new PrismaClient()"),
+    ).toEqual([1])
+    expect(lines(api, "export const cfg = await fetch(u)")).toEqual([1])
+    // Settled values, per-request clients and non-Worker code are fine.
+    expect(lines(api, "const salted = new Map<string, X>()")).toEqual([])
+    expect(lines(api, "  const db = new PrismaClient({ adapter })")).toEqual([])
+    expect(
+      lines("apps/web/src/a.ts", "let p: Promise<X> | null = null"),
     ).toEqual([])
   })
 })
