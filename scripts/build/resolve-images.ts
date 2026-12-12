@@ -11,14 +11,14 @@
  */
 
 import { ARCANE_INTERNALNAME_FIXES } from "../../data/curated/arcane-internalname-fixes"
-import type { DeManifestEntry } from "./de-types"
+import type { DeManifestEntry, DeUpgrade } from "./de-types"
 import {
   buildDeImageLookup,
   readWikiImageCache,
   resolveWikiImageUrls,
   writeWikiImageCache,
 } from "./images"
-import { iterWikiImageEntries, iterWikiRecords } from "./read-wiki"
+import { iterWikiImageEntries, walkWikiRecords } from "./read-wiki"
 
 /**
  * Synthetic uniqueName for an exalted-stance card image (Serene Storm, Primal
@@ -52,6 +52,8 @@ export async function resolveImages(opts: {
   wikiWeaponsByName: Map<string, Record<string, unknown>>
   wikiModsBlob: unknown
   wikiArcanesBlob: unknown
+  /** DE arcane records, to key wiki arcane rows that lack an InternalName. */
+  deArcanes: readonly DeUpgrade[]
   /** curated.exaltedStances — only `wikiImage` is read here. */
   exaltedStances: Record<string, { wikiImage: string }>
   /** uniqueName → wiki Image filename for records the wiki ships with an
@@ -69,6 +71,7 @@ export async function resolveImages(opts: {
     wikiWeaponsByName,
     wikiModsBlob,
     wikiArcanesBlob,
+    deArcanes,
     exaltedStances,
     operatorWikiImages,
     cachePath,
@@ -124,15 +127,29 @@ export async function resolveImages(opts: {
   const arcaneWikiImageFile = new Map<string, string>()
   const wikiArcaneNames = new Set<string>()
   const arcaneSlotByUniqueName = new Map<string, string>()
-  for (const { internalName, record } of iterWikiRecords(wikiArcanesBlob)) {
+  // DE name → uniqueName, only for names DE ships once (per-ability-slot dupes
+  // like Arcane Steadfast share a name, so a name can't pick between them).
+  const deArcaneByName = new Map<string, string | null>()
+  for (const a of deArcanes) {
+    if (!a.name || !a.uniqueName.includes("/CosmeticEnhancers/")) continue
+    deArcaneByName.set(a.name, deArcaneByName.has(a.name) ? null : a.uniqueName)
+  }
+  for (const record of walkWikiRecords(
+    wikiArcanesBlob,
+    (r) => typeof r["Name"] === "string",
+  )) {
     // The wiki module sometimes mislabels a row's InternalName with a
     // neighbour's uniqueName (a shifted column), landing the art on the wrong
     // arcane. Correct the join key by the stable `Name` field — see
-    // data/curated/arcane-internalname-fixes.ts.
-    const name = record["Name"]
+    // data/curated/arcane-internalname-fixes.ts. New-update rows often ship
+    // with no InternalName yet; join those by Name against DE.
+    const name = record["Name"] as string
+    const internalName = record["InternalName"]
     const un =
-      (typeof name === "string" && ARCANE_INTERNALNAME_FIXES[name]) ||
-      internalName
+      ARCANE_INTERNALNAME_FIXES[name] ||
+      (typeof internalName === "string" && internalName) ||
+      deArcaneByName.get(name)
+    if (!un) continue
     const image = record["Image"]
     if (typeof image === "string" && image.length > 0) {
       arcaneWikiImageFile.set(un, image)

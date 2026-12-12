@@ -321,6 +321,18 @@ async function main() {
     )
   }
 
+  const deArcanes = readDeArcanes()
+  // Backfill the Tektolyst Artifact arcanes DE's export never shipped.
+  const missingArcanes = injectMissingDeMods(
+    deArcanes.ExportRelicArcane ?? [],
+    DE_MISSING_ARCANES,
+  )
+  if (missingArcanes.resurfaced.length > 0) {
+    console.warn(
+      `  WARN de-missing-arcanes.ts: DE ships these again — delete the curated entries: ${missingArcanes.resurfaced.join(", ")}`,
+    )
+  }
+
   // ---------- 5. Image lookup ----------
   const {
     imageByUniqueName,
@@ -334,6 +346,7 @@ async function main() {
     wikiWeaponsByName,
     wikiModsBlob,
     wikiArcanesBlob,
+    deArcanes: missingArcanes.upgrades,
     exaltedStances: EXALTED_STANCES,
     operatorWikiImages: new Map(
       operators.flatMap((o) => {
@@ -407,17 +420,6 @@ async function main() {
   stats.mods.de = modCounts.total
   stats.mods.kept = modCounts.kept
 
-  const deArcanes = readDeArcanes()
-  // Backfill the Tektolyst Artifact arcanes DE's export never shipped.
-  const missingArcanes = injectMissingDeMods(
-    deArcanes.ExportRelicArcane ?? [],
-    DE_MISSING_ARCANES,
-  )
-  if (missingArcanes.resurfaced.length > 0) {
-    console.warn(
-      `  WARN de-missing-arcanes.ts: DE ships these again — delete the curated entries: ${missingArcanes.resurfaced.join(", ")}`,
-    )
-  }
   const allMergedArcanes = mergeArcanes(missingArcanes.upgrades)
   // DE ships per-ability-slot copies of some arcanes (Arcane Steadfast has
   // 5 records — one per ability + on-cast) and a handful of cut entries

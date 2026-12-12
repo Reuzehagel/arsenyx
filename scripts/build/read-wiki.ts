@@ -82,7 +82,7 @@ export function readWikiWeaponSubpages(): Record<string, unknown>[] {
  *  descending into it. Tables nest arbitrarily (Mods_data has a top-level
  *  `DefaultUpgrades` subtable; Warframes_data has Warframes / Archwings /
  *  Necramechs / Operators; per-slot Weapons_data_* are flat). */
-function* walkWikiRecords(
+export function* walkWikiRecords(
   obj: unknown,
   isRecord: (rec: Record<string, unknown>) => boolean,
 ): Generator<Record<string, unknown>> {
