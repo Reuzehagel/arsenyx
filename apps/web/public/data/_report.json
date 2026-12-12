@@ -4,7 +4,7 @@
       "de": 847,
       "merged": 898,
       "emitted": 708,
-      "unmatched": 4
+      "unmatched": 3
     },
     "frames": {
       "de": 129,
@@ -37,23 +37,20 @@
   "weaponsUnmatched": [
     "Corecracker",
     "Dabormu",
-    "Rain & Shine",
-    "Vondar"
+    "Rain & Shine"
   ],
   "framesUnmatched": [
     "Orion & Sirius"
   ],
-  "frameRankUpDrift": [],
+  "frameRankUpDrift": [
+    "Kullervo Prime health: wiki implies +200 at rank 30, rank-up table applies +100",
+    "Kullervo Prime armor: wiki implies +100 at rank 30, rank-up table applies +0"
+  ],
   "companionsUnmatched": [],
   "companionsUnknownType": [],
   "modsUnmatched": [
     "Air Martial (/Lotus/Upgrades/Mods/PvPMods/Melee/AirborneMeleeAutoTargetBonus)",
     "Blazing Glory (/Lotus/Powersuits/Choir/ChoirEruptAugmentCard)",
-    "Caustic Ammo Chain (/Lotus/Upgrades/Mods/Archwing/Rifle/ArchwingEventCorrosiveAmmoMaxRifleMod)",
-    "Caustic Edge (/Lotus/Upgrades/Mods/Archwing/Melee/ArchwingEventCorrosiveMeleeDamageMeleeMod)",
-    "Caustic Furor (/Lotus/Upgrades/Mods/Sentinel/Kubrow/DualStat/KubrowCorrosiveEventMeleeMod)",
-    "Caustic Reach (/Lotus/Upgrades/Mods/Melee/DualStat/CorrosiveRangeMeleeMod)",
-    "Caustic Scope (/Lotus/Upgrades/Mods/Pistol/DualStat/CorrosiveCritChancePistolMod)",
     "Crack Shot (/Lotus/Upgrades/Mods/Pistol/WeaponPistolWeakpointDamageMod)",
     "Death Sender (/Lotus/Upgrades/Mods/Shotgun/WeaponWeakpointMercyKillShotgunMod)",
     "Detonation Injector (/Lotus/Upgrades/Mods/DataSpike/Assassin/ExplodeOnExecutionMod)",
@@ -72,7 +69,6 @@
     "Necramech Stamina (/Lotus/Upgrades/Mods/Necromech/NecromechSprintEfficiencyMod)",
     "Overkill (/Lotus/Upgrades/Mods/Shotgun/WeaponShotgunWeakpointDamageMod)",
     "Point Attraction (/Lotus/Upgrades/Mods/Shotgun/WeaponWeakpointVoidStatusShotgunMod)",
-    "Rakhali's Charge (/Lotus/Powersuits/Dagath/DagathHorseAugmentCard)",
     "Redline Barrage (/Lotus/Powersuits/Runner/RunnerRedlineAugmentCard)",
     "Regenerating Vitality (/Lotus/Upgrades/Mods/Warframe/AvatarHealthRegenMaxMod)",
     "Sensate Barrel (/Lotus/Upgrades/Mods/Archwing/Rifle/ArchwingWeaponTauDamageMod)",
