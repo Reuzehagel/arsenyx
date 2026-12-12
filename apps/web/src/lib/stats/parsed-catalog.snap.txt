@@ -237,7 +237,7 @@ Frail Momentum | fire_rate +90% | damage -15%
 Vicious Spread | damage +90%
 Critical Deceleration | critical_chance +200% | fire_rate -20%
 Tainted Shell | fire_rate -55%
-Caustic Ravage | corrosive +60% | critical_multiplier +40%
+Caustic Ruinate | corrosive +60% | critical_multiplier +40%
 Chilling Reload | cold +60% | reload_speed +40%
 Blaze | damage +60% | heat +60%
 Accelerated Blast | fire_rate +60% | puncture +90%
@@ -342,7 +342,7 @@ Magnetic Claws | magnetic +60% | status_duration +40%
 Frost Jaw | cold +60% | status_chance +60%
 Flame Gland | heat +60% | status_chance +60%
 Shock Collar | electricity +60% | status_chance +60%
-Caustic Furor | corrosive +60% | fire_rate +10%
+Caustic Bloodlust | corrosive +60% | fire_rate +10%
 Sepsis Claws | toxin +330% | status_chance +330%
 Burning Claws | heat +330% | status_chance +330%
 Shocking Claws | electricity +330% | status_chance +330%
@@ -468,7 +468,7 @@ Tainted Mag | magazine_size +66% | reload_speed -33%
 Vile Acceleration | fire_rate +90% | damage -15%
 Heavy Caliber | damage +165%
 Critical Delay | critical_chance +200% | fire_rate -20%
-Caustic Trigger | corrosive +60% | fire_rate +40%
+Caustic Induction | corrosive +60% | fire_rate +40%
 Anticipation | —
 Quick Charge | shield -20
 Armored Recovery | —
@@ -683,7 +683,7 @@ Anemic Agility | fire_rate +90% | damage -15%
 Magnum Force | damage +165%
 Hollow Point | critical_multiplier +60% | damage -15%
 Creeping Bullseye | critical_chance +200% | fire_rate -20%
-Caustic Scope | corrosive +60% | critical_chance +40%
+Caustic Fortuity | corrosive +60% | critical_chance +40%
 Stealth Drift | —
 Speed Drift | sprint_speed +12%
 Power Drift | ability_strength +15%
@@ -806,7 +806,7 @@ Volcanic Edge | heat +60% | status_chance +60%
 Voltaic Strike | electricity +60% | status_chance +60%
 Corrupt Charge | combo_duration -50%
 Spoiled Strike | damage +100% | fire_rate -20%
-Caustic Reach | corrosive +60% | range +1
+Caustic Span | corrosive +60% | range +1
 Drifting Contact | status_chance +40%
 Life Strike | —
 Enduring Strike | —
@@ -961,7 +961,7 @@ Containment Breach | radiation +60% | multishot +30%
 Magnetized Cycle | magnetic +60% | fire_rate +30%
 Magma Chamber | heat +60% | status_chance +60%
 Charged Bullets | electricity +60% | status_chance +60%
-Caustic Ammo Chain | corrosive +60% | ammo_max +40%
+Caustic Barillet | corrosive +60% | ammo_max +40%
 Hypothermic Shell | cold +60% | status_chance +60%
 Zodiac Shred | slash +150%
 Quasar Drill | puncture +150%
@@ -988,7 +988,7 @@ Critical Meltdown | radiation +60% | critical_chance +60%
 Magnetized Core | magnetic +60% | critical_multiplier +40%
 Searing Steel | heat +60% | status_chance +60%
 Ion Infusion | electricity +60% | status_chance +60%
-Caustic Edge | corrosive +60% | damage +40%
+Caustic Severity | corrosive +60% | damage +40%
 Cryo Coating | cold +60% | status_chance +60%
 Astral Slash | slash +150%
 Nebula Bore | puncture +150%
@@ -1440,6 +1440,7 @@ Void Cloak | —
 # Arcanes
 Arcane Guardian | armor +900 (conditional)
 Arcane Avenger | critical_chance +45% (conditional)
+Arcane Barricade | —
 Arcane Double Back | —
 Arcane Resistance | —
 Arcane Ice | —
@@ -1453,6 +1454,7 @@ Arcane Nullifier | —
 Arcane Persistence | —
 Arcane Truculence | —
 Arcane Healing | —
+Secondary Targe | —
 Arcane Expertise | —
 Arcane Deflection | —
 Arcane Agility | —
@@ -1469,11 +1471,14 @@ Arcane Tanker | —
 Melee Fortification | armor +210 (conditional)
 Secondary Surge | —
 Exodia Brave | —
+Arcane Rapport | —
 Theorem Infection | —
+Secondary Dauntless | —
 Melee Exposure | —
 Exodia Valor | —
 Melee Doughty | —
 Primary Bulwark | —
+Primary Darkshot | —
 Melee Afflictions | —
 Pax Soar | —
 Exodia Might | —
@@ -1485,6 +1490,7 @@ Arcane Tempo | —
 Arcane Momentum | —
 Exodia Hunt | —
 Arcane Bodyguard | —
+Arcane Excision | —
 Arcane Victory | —
 Melee Assimilation | —
 Melee Animosity | —
@@ -1501,10 +1507,12 @@ Melee Influence | —
 Arcane Strike | —
 Secondary Outburst | —
 Primary Overcharge | —
+Arcane Glacier | —
 Magus Aggress | —
 Theorem Contagion | —
 Secondary Fortifier | —
 Melee Crescendo | —
+Arcane Thermodynamic | cold +24% (conditional ×10) | heat +24% (conditional ×10)
 Molt Augmented | ability_strength +0.24% (conditional ×250, On Kill)
 Primary Frostbite | critical_multiplier +3% (conditional ×40) | multishot +2.25% (conditional ×40)
 Primary Merciless | damage +30% (conditional ×12, On Kill) | reload_speed +30%
@@ -1517,6 +1525,7 @@ Primary Blight | critical_multiplier +3.6% (conditional ×40) | multishot +1.8% 
 Primary Obstruct | —
 Melee Vortex | —
 Secondary Irradiate | —
+Melee Scourge | —
 Melee Duplicate | —
 Secondary Cryogenic | —
 Secondary Kinship | —
@@ -1528,6 +1537,7 @@ Secondary Deadhead | damage +120% (conditional ×3) | recoil -50%
 Secondary Shiver | —
 Conjunction Voltage | reload_speed +1.5% (conditional ×40) | multishot +3% (conditional ×40)
 Pax Seeker | —
+Shotgun Chipflip | —
 Shotgun Vendetta | multishot +180% (conditional) | reload_speed +75% (conditional)
 Primary Debilitate | —
 Primary Crux | status_chance +30% (conditional ×10)
@@ -1563,6 +1573,7 @@ Magus Revert | —
 Magus Overload | —
 Magus Cadence | sprint_speed +90% (conditional)
 Magus Lockdown | —
+Magus Phase | —
 Arcane Concentration | ability_duration +60% (conditional)
 Arcane Sculptor | ability_efficiency +175% (conditional)
 Arcane Universal Fallout | —
@@ -1571,7 +1582,9 @@ Arcane Crepuscular | ability_strength +30% (conditional)
 Pax Charge | —
 Residual Boils | —
 Primary Compression | —
+Arcane Transposition | —
 Pax Bolt | ability_efficiency +30% (conditional)
+Arcane Investment | —
 Secondary Encumber | —
 Melee Careen | —
 Arcane Consequence | —
