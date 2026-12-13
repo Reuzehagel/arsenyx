@@ -3,6 +3,7 @@ import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
 import { Link as RouterLink } from "@tanstack/react-router"
 import { ArrowRight } from "lucide-react"
 
+import { openReportDialog } from "@/components/report-dialog"
 import { StatText } from "@/components/stat-text"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -178,6 +179,18 @@ function ItemMeta({ item }: { item: DetailItem }) {
           </span>
         </span>
       )}
+      <button
+        type="button"
+        className="hover:text-foreground underline underline-offset-2 transition-colors"
+        onClick={() =>
+          openReportDialog({
+            kind: "data",
+            title: `Wrong data for ${item.name}`,
+          })
+        }
+      >
+        Something wrong? Report it
+      </button>
     </div>
   )
 }

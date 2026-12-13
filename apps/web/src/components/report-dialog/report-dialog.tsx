@@ -49,6 +49,8 @@ import { myReportsQuery, useSubmitReport } from "@/lib/queries/report-query"
 import { EXTERNAL_LINKS } from "@/lib/util/constants"
 import { relativeTime } from "@/lib/util/relative-time"
 
+import type { ReportPrefill } from "./index"
+
 const KIND_ITEMS = Object.entries(ISSUE_REPORT_KINDS).map(([value, k]) => ({
   value,
   label: k.label,
@@ -79,10 +81,12 @@ export function ReportDialog({
   open,
   onOpenChange,
   pageUrl,
+  prefill,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   pageUrl: string
+  prefill: ReportPrefill
 }) {
   const { data: session, isPending } = authClient.useSession()
 
@@ -97,7 +101,11 @@ export function ReportDialog({
           </DialogDescription>
         </DialogHeader>
         {isPending ? null : session?.user ? (
-          <SignedIn pageUrl={pageUrl} onDone={() => onOpenChange(false)} />
+          <SignedIn
+            pageUrl={pageUrl}
+            prefill={prefill}
+            onDone={() => onOpenChange(false)}
+          />
         ) : (
           <SignedOut pageUrl={pageUrl} />
         )}
@@ -147,9 +155,11 @@ function SignedOut({ pageUrl }: { pageUrl: string }) {
 
 function SignedIn({
   pageUrl,
+  prefill,
   onDone,
 }: {
   pageUrl: string
+  prefill: ReportPrefill
   onDone: () => void
 }) {
   const { data, error } = useQuery(myReportsQuery)
@@ -172,7 +182,12 @@ function SignedIn({
   return (
     <>
       {data.available ? (
-        <ReportForm initialPageUrl={pageUrl} onDone={onDone} recent={recent} />
+        <ReportForm
+          initialPageUrl={pageUrl}
+          prefill={prefill}
+          onDone={onDone}
+          recent={recent}
+        />
       ) : (
         <>
           <Alert>
@@ -190,18 +205,20 @@ function SignedIn({
 
 function ReportForm({
   initialPageUrl,
+  prefill,
   onDone,
   recent,
 }: {
   initialPageUrl: string
+  prefill: ReportPrefill
   onDone: () => void
   /** Past reports, listed above the footer (DialogFooter is the last band). */
   recent: React.ReactNode
 }) {
   const submit = useSubmitReport()
 
-  const [kind, setKind] = useState<IssueReportKind>("bug")
-  const [title, setTitle] = useState("")
+  const [kind, setKind] = useState<IssueReportKind>(prefill.kind ?? "bug")
+  const [title, setTitle] = useState(prefill.title ?? "")
   const [description, setDescription] = useState("")
   const [pageUrl, setPageUrl] = useState(initialPageUrl)
 

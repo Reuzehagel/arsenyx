@@ -70,7 +70,7 @@ export function Footer() {
             <li>
               <button
                 type="button"
-                onClick={openReportDialog}
+                onClick={() => openReportDialog()}
                 className="text-muted-foreground hover:text-foreground text-sm transition-colors"
               >
                 Report an Issue

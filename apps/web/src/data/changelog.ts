@@ -14,6 +14,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-13",
     changes: [
       {
+        type: "feat",
+        description:
+          "Reporting a problem is easier to find. Item pages, a build's ⋯ menu and your account menu now have a report link. When a mod search finds nothing, it offers to report the missing mod. Reports from an item page or a mod search come with the type and title filled in.",
+      },
+      {
         type: "fix",
         description:
           "Corecracker, Brysko's exalted revolver, now takes Pistol mods and secondary arcanes. Before, its mod list was empty and its arcane slot offered melee arcanes.",

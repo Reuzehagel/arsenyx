@@ -16,6 +16,7 @@ import {
 import { BUILD_SLOT_ATTR } from "@/components/build-loadout/dom-attrs"
 import { useStartDrag } from "@/components/build-loadout/drag-controller"
 import { ModCard } from "@/components/build-loadout/mod-card"
+import { openReportDialog } from "@/components/report-dialog"
 import {
   InputGroup,
   InputGroupAddon,
@@ -598,7 +599,24 @@ export function ModSearchGrid({
                 Reset filters
               </button>
             </>
-          ) : null}
+          ) : (
+            <>
+              {" "}
+              Should it be here?{" "}
+              <button
+                type="button"
+                className="text-foreground underline underline-offset-2"
+                onClick={() =>
+                  openReportDialog({
+                    kind: "data",
+                    title: `Can't find “${deferredQuery.trim()}” in mod search`,
+                  })
+                }
+              >
+                Report it
+              </button>
+            </>
+          )}
         </p>
       ) : null}
 
