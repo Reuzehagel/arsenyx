@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-12T11:33:51.627Z",
-  "itemCount": 880,
+  "generatedAt": "2026-12-13T15:48:22.430Z",
+  "itemCount": 882,
   "modCount": 1437,
   "arcaneCount": 179,
   "perCategory": {
@@ -11,9 +11,9 @@
     "secondary": 154,
     "melee": 242,
     "primary": 205,
-    "companion-weapons": 41,
+    "companion-weapons": 42,
     "exalted-weapons": 38,
-    "companions": 41,
+    "companions": 42,
     "railjack": 1
   }
 }
