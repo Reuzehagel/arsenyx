@@ -1,6 +1,7 @@
 import type { BuildVisibility } from "@arsenyx/shared/api/build-dto"
 import { useNavigate } from "@tanstack/react-router"
 import {
+  Bug,
   Code2,
   Eye,
   GitFork,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 
+import { openReportDialog } from "@/components/report-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -139,6 +141,11 @@ export function BuildActionsMenu({
           <DropdownMenuItem onClick={onFork} disabled={fork.isPending}>
             <GitFork />
             {fork.isPending ? "Forking…" : "Fork"}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => openReportDialog()}>
+            <Bug />
+            Report a problem
           </DropdownMenuItem>
           {canDelete ? (
             <>

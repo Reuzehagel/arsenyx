@@ -1,3 +1,4 @@
+import type { IssueReportKind } from "@arsenyx/shared/api/issue-reports"
 import { lazy, Suspense, useEffect, useState } from "react"
 
 const ReportDialog = lazy(() =>
@@ -5,6 +6,9 @@ const ReportDialog = lazy(() =>
 )
 
 const OPEN_EVENT = "arsenyx:open-report-dialog"
+
+/** Starting values for the form when it's opened from a specific spot. */
+export type ReportPrefill = { kind?: IssueReportKind; title?: string }
 
 /**
  * The "Report an issue" dialog, mounted once at the root so the footer, the
@@ -14,17 +18,23 @@ const OPEN_EVENT = "arsenyx:open-report-dialog"
  */
 export function ReportDialogHost() {
   // `pageUrl` is captured when the dialog opens, so it names the page the
-  // user was on, and a new open starts a fresh form (the key remounts it).
-  const [state, setState] = useState<{ open: boolean; pageUrl: string }>({
-    open: false,
-    pageUrl: "",
-  })
+  // user was on. A new page or prefill starts a fresh form (the key remounts
+  // it); reopening the same way keeps the draft.
+  const [state, setState] = useState<{
+    open: boolean
+    pageUrl: string
+    prefill: ReportPrefill
+  }>({ open: false, pageUrl: "", prefill: {} })
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
-    const onOpen = () => {
+    const onOpen = (e: Event) => {
       setLoaded(true)
-      setState({ open: true, pageUrl: currentPageUrl() })
+      setState({
+        open: true,
+        pageUrl: currentPageUrl(),
+        prefill: (e as CustomEvent<ReportPrefill | undefined>).detail ?? {},
+      })
     }
     window.addEventListener(OPEN_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_EVENT, onOpen)
@@ -34,9 +44,10 @@ export function ReportDialogHost() {
   return (
     <Suspense fallback={null}>
       <ReportDialog
-        key={state.pageUrl}
+        key={`${state.pageUrl}|${state.prefill.kind}|${state.prefill.title}`}
         open={state.open}
         pageUrl={state.pageUrl}
+        prefill={state.prefill}
         onOpenChange={(open) => setState((s) => ({ ...s, open }))}
       />
     </Suspense>
@@ -50,6 +61,6 @@ function currentPageUrl(): string {
 }
 
 /** Open the report dialog from anywhere, with the current page pre-filled. */
-export function openReportDialog() {
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT))
+export function openReportDialog(prefill?: ReportPrefill) {
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: prefill }))
 }

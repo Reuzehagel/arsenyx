@@ -4,6 +4,7 @@ import { LogIn } from "lucide-react"
 import { useState } from "react"
 
 import { Link } from "@/components/link"
+import { openReportDialog } from "@/components/report-dialog"
 import { SettingsDialog } from "@/components/settings-dialog"
 import { Button } from "@/components/ui/button"
 import {
@@ -101,6 +102,9 @@ export function UserMenu() {
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
             Settings
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => openReportDialog()}>
+            Report an issue
           </DropdownMenuItem>
           <UserMenuOrgs />
           {isAdmin ? (
