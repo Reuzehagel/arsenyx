@@ -2,9 +2,9 @@
   "stats": {
     "weapons": {
       "de": 847,
-      "merged": 898,
-      "emitted": 708,
-      "unmatched": 3
+      "merged": 899,
+      "emitted": 709,
+      "unmatched": 0
     },
     "frames": {
       "de": 129,
@@ -13,7 +13,7 @@
       "operators": 2
     },
     "companions": {
-      "wiki": 41,
+      "wiki": 42,
       "deOnly": 0
     },
     "mods": {
@@ -28,17 +28,13 @@
       "secondary": 154,
       "melee": 242,
       "primary": 205,
-      "companion-weapons": 41,
+      "companion-weapons": 42,
       "exalted-weapons": 38,
-      "companions": 41,
+      "companions": 42,
       "railjack": 1
     }
   },
-  "weaponsUnmatched": [
-    "Corecracker",
-    "Dabormu",
-    "Rain & Shine"
-  ],
+  "weaponsUnmatched": [],
   "framesUnmatched": [
     "Orion & Sirius"
   ],
@@ -50,27 +46,11 @@
   "companionsUnknownType": [],
   "modsUnmatched": [
     "Air Martial (/Lotus/Upgrades/Mods/PvPMods/Melee/AirborneMeleeAutoTargetBonus)",
-    "Blazing Glory (/Lotus/Powersuits/Choir/ChoirEruptAugmentCard)",
-    "Crack Shot (/Lotus/Upgrades/Mods/Pistol/WeaponPistolWeakpointDamageMod)",
-    "Death Sender (/Lotus/Upgrades/Mods/Shotgun/WeaponWeakpointMercyKillShotgunMod)",
-    "Detonation Injector (/Lotus/Upgrades/Mods/DataSpike/Assassin/ExplodeOnExecutionMod)",
-    "Elemental Focus (/Lotus/Upgrades/Mods/Aura/PlayerStatusChanceAuraMod)",
-    "Essence Siphon (/Lotus/Upgrades/Mods/DataSpike/Assassin/ElementalAmmoOnEximusExecutionMod)",
-    "Evasive Recovery (/Lotus/Upgrades/Mods/Warframe/AvatarParkourArmorRegenMod)",
-    "Exploitation (/Lotus/Upgrades/Mods/Rifle/WeaponWeakpointMercyKillRifleMod)",
-    "Final Mercy (/Lotus/Upgrades/Mods/Pistol/WeaponWeakpointMercyKillPistolMod)",
     "Fizzbang Flourish (/Lotus/Upgrades/Mods/Hoverboard/HBFireWorksMod)",
-    "Focus Fire (/Lotus/Upgrades/Mods/Rifle/WeaponRifleWeakpointDamageMod)",
     "Harrowed Hook (/Lotus/Upgrades/Mods/PvPMods/Melee/GroundingMeleeMod)",
     "Health Conversion (/Lotus/Upgrades/Tau/HealthPickupGivesArmourMax)",
     "Helminth Ferocity (/Lotus/Upgrades/Mods/Sentinel/Kubrow/ChargerFinisherMod)",
-    "Kinbound Gunslinger (/Lotus/Upgrades/Mods/Sets/Alliance/PistolAllianceModB)",
-    "Kinbound Hornet Strike (/Lotus/Upgrades/Mods/Sets/Alliance/PistolAllianceModA)",
     "Necramech Stamina (/Lotus/Upgrades/Mods/Necromech/NecromechSprintEfficiencyMod)",
-    "Overkill (/Lotus/Upgrades/Mods/Shotgun/WeaponShotgunWeakpointDamageMod)",
-    "Point Attraction (/Lotus/Upgrades/Mods/Shotgun/WeaponWeakpointVoidStatusShotgunMod)",
-    "Redline Barrage (/Lotus/Powersuits/Runner/RunnerRedlineAugmentCard)",
-    "Regenerating Vitality (/Lotus/Upgrades/Mods/Warframe/AvatarHealthRegenMaxMod)",
     "Sensate Barrel (/Lotus/Upgrades/Mods/Archwing/Rifle/ArchwingWeaponTauDamageMod)",
     "Sensate Claws (/Lotus/Upgrades/Mods/Sentinel/Kubrow/KubrowTauMod)",
     "Sensate Edge (/Lotus/Upgrades/Mods/Archwing/Melee/ArchwingWeaponTauDamageMod)",
@@ -78,10 +58,8 @@
     "Sensate Shell (/Lotus/Upgrades/Mods/Shotgun/WeaponTauDamageMod)",
     "Sensate Shot (/Lotus/Upgrades/Mods/Pistol/WeaponTauDamageMod)",
     "Sensate Strike (/Lotus/Upgrades/Mods/Melee/WeaponTauDamageMod)",
-    "Sentient Training (/Lotus/Upgrades/Mods/Aura/PlayerOvershieldMaxAuraMod)",
     "Soaring Truth (/Lotus/Upgrades/Mods/Syndicate/BallisticaMod)",
-    "Transmute Core (/Lotus/Upgrades/Mods/TransmuteCores/BaseTransmuteCore)",
-    "Undying Rampage (/Lotus/Powersuits/Sandman/SandmanPassiveAugmentCard)"
+    "Transmute Core (/Lotus/Upgrades/Mods/TransmuteCores/BaseTransmuteCore)"
   ],
   "abilityStatsUnhandled": [],
   "skippedModularComponents": [
