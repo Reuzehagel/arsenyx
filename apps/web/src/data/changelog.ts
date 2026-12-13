@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-13",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Corecracker, Brysko's exalted revolver, now takes Pistol mods and secondary arcanes. Before, its mod list was empty and its arcane slot offered melee arcanes.",
+      },
+    ],
+  },
+  {
     date: "2026-12-09",
     changes: [
       {

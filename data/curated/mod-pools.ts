@@ -73,9 +73,10 @@ export const MOD_POOL_OVERRIDES: Record<string, readonly string[]> = {
   Glory: ["Pistol"],
   Lizzie: ["Rifle"],
   // Exalted ranged weapons that route to the Pistol pool: Balefire
-  // (Hildryn), Dex Pixia (Titania), Regulators (Mesa).
+  // (Hildryn), Corecracker (Brysko), Dex Pixia (Titania), Regulators (Mesa).
   "Balefire Charger": ["Pistol"],
   "Balefire Charger Prime": ["Pistol"],
+  Corecracker: ["Pistol"],
   "Dex Pixia": ["Pistol"],
   "Dex Pixia Prime": ["Pistol"],
   Regulators: ["Pistol"],
