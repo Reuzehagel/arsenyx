@@ -11,6 +11,7 @@
  */
 
 import { ARCANE_INTERNALNAME_FIXES } from "../../data/curated/arcane-internalname-fixes"
+import { IMAGE_FALLBACKS } from "../../data/curated/image-fallbacks"
 import type { DeManifestEntry, DeUpgrade } from "./de-types"
 import {
   buildDeImageLookup,
@@ -195,6 +196,10 @@ export async function resolveImages(opts: {
   for (const [un, fn] of wikiImageFileByUniqueName) {
     const url = wikiCache.urls[fn]
     if (url) imageByUniqueName.set(un, url)
+  }
+  for (const [un, from] of Object.entries(IMAGE_FALLBACKS)) {
+    const url = imageByUniqueName.get(from)
+    if (url && !imageByUniqueName.has(un)) imageByUniqueName.set(un, url)
   }
 
   // Pre-resolve arcane full-art URLs so callers don't need the raw cache.
