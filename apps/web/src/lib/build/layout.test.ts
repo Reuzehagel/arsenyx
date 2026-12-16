@@ -12,6 +12,7 @@ import {
   itemHasExilusSlot,
   hasLockedStance,
   itemHasStanceSlot,
+  isLichWeapon,
   resolveInitialArcanes,
 } from "./layout"
 
@@ -477,5 +478,21 @@ describe("Operator arcane routing", () => {
     expect(
       resolveInitialArcanes(operator, "operators", [null, null, lost]),
     ).toEqual([null, null, lost, null, null])
+  })
+})
+
+describe("isLichWeapon", () => {
+  const lich = (name: string, maxLevelCap?: number) =>
+    isLichWeapon({ name, maxLevelCap })
+
+  it("matches Kuva/Tenet/Coda names, including Dual Coda Torxica (#524)", () => {
+    expect(lich("Kuva Bramma", 40)).toBe(true)
+    expect(lich("Coda Hema", 40)).toBe(true)
+    expect(lich("Dual Coda Torxica", 40)).toBe(true)
+  })
+
+  it("excludes Paracesis and normal-rank weapons", () => {
+    expect(lich("Paracesis", 40)).toBe(false)
+    expect(lich("Dual Toxocyst")).toBe(false)
   })
 })
