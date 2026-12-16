@@ -367,7 +367,9 @@ export function isLichWeapon(
   item: Pick<DetailItem, "name" | "maxLevelCap">,
 ): boolean {
   if (item.maxLevelCap !== 40) return false
-  return LICH_PREFIXES.some((p) => item.name.startsWith(p))
+  // "Dual Coda Torxica" puts the prefix after "Dual ".
+  const name = item.name.replace(/^Dual /, "")
+  return LICH_PREFIXES.some((p) => name.startsWith(p))
 }
 
 /** Pure per-(item, category) slot layout shared by the editor and viewer. */

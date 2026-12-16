@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-16",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Dual Coda Torxica now has a bonus element slot, like the other Coda weapons.",
+      },
+    ],
+  },
+  {
     date: "2026-12-13",
     changes: [
       {
