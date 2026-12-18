@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-18",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Riven values outside what a max-rank riven rolls can be saved again. The range under each stat still flags them.",
+      },
+    ],
+  },
+  {
     date: "2026-12-16",
     changes: [
       {

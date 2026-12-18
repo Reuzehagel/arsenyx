@@ -171,10 +171,9 @@ export function RivenDialog({
   const statuses = [...positives, negative].map(rowStatus)
   const anyIncomplete = statuses.includes("incomplete")
   const anyComplete = statuses.includes("complete")
-  const anyOutOfRange =
-    positives.some((r) => isOutOfRange(r, rangeFor(r.stat, "positive"))) ||
-    isOutOfRange(negative, rangeFor(negative.stat, "negative"))
-  const canConfirm = anyComplete && !anyIncomplete && !anyOutOfRange
+  // Out-of-range values only warn (the row's amber note): the editor is a
+  // sandbox, and an unranked riven rolls below the max-rank range.
+  const canConfirm = anyComplete && !anyIncomplete
   // Once something's typed, a stray click outside mustn't throw it away
   // (Escape and Cancel still close).
   const dirty = statuses.some((st) => st !== "empty")
@@ -302,11 +301,9 @@ export function RivenDialog({
           </div>
 
           <DialogFooter className="items-center">
-            {anyIncomplete || anyOutOfRange ? (
+            {anyIncomplete ? (
               <p className="text-muted-foreground mr-auto text-xs">
-                {anyIncomplete
-                  ? "Each stat needs both a name and a number."
-                  : "A riven can't roll the highlighted values."}
+                Each stat needs both a name and a number.
               </p>
             ) : null}
             <Button
@@ -357,7 +354,7 @@ function StatRow({
           inputMode="decimal"
           autoFocus={autoFocus}
           aria-label={`${label} value`}
-          aria-invalid={invalid || outOfRange || undefined}
+          aria-invalid={invalid || undefined}
           value={row.value}
           onChange={(e) => onChangeValue(e.target.value)}
           placeholder="0"
