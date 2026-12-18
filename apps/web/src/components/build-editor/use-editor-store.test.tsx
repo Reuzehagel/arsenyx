@@ -309,3 +309,116 @@ describe("build editor session", () => {
     expect(loadEditorDraft(replacedDraftKey(STORE_KEY))).toBeNull()
   })
 })
+
+// Random sessions against a model of what the stored draft should hold, to
+// cover interleavings the examples above don't (an edit, a save and a leave
+// landing inside one 600ms autosave window). Seeded: a failure names its seed
+// and the steps that led there.
+describe("draft lifecycle model", () => {
+  const AUTOSAVE_MS = 600
+  // performance.now() is faked too: the hook and clearEditorDraft compare its
+  // stamps. A fake clock restarts at 0, but the clear stamps in lib/drafts
+  // outlive a test, so each seed first moves past every earlier one.
+  let clockStart = 0
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["setTimeout", "clearTimeout", "Date", "performance"],
+    })
+    clockStart += 1_000_000
+    vi.advanceTimersByTime(clockStart)
+  })
+  afterEach(() => vi.useRealTimers())
+
+  function rng(seed: number) {
+    let s = seed >>> 0
+    return () => {
+      s = (s + 0x6d2b79f5) >>> 0
+      let t = Math.imul(s ^ (s >>> 15), s | 1)
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+      return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
+    }
+  }
+
+  it("a save inside the autosave window isn't undone by the pending write", () => {
+    const editor = openEditor()
+    act(() => store.slots.placeAt("normal-0", mod("Serration")))
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+    clearEditorDraft(STORE_KEY) // what a successful save does before navigating
+    act(() => {
+      vi.advanceTimersByTime(AUTOSAVE_MS)
+    })
+    expect(loadEditorDraft(STORE_KEY)).toBeNull()
+    editor.unmount()
+  })
+
+  type Step = "edit" | "wait" | "save" | "reopen"
+  const STEPS: Step[] = ["edit", "edit", "wait", "save", "reopen"]
+
+  for (let seed = 1; seed <= 40; seed++) {
+    it(`seed ${seed}`, () => {
+      const rand = rng(seed)
+      const log: string[] = []
+      // The spec: what the editor shows, what the stored draft holds, and when
+      // the write waiting on the debounce was scheduled.
+      let shown: string | null = null
+      let stored: string | null = null
+      let pendingSince: number | null = null
+      let clearedAt = -Infinity
+      let edits = 0
+      const writePending = () => {
+        // A write scheduled before a clear (a save, a discard) never lands.
+        if (pendingSince !== null && clearedAt <= pendingSince) stored = shown
+        pendingSince = null
+      }
+      const tick = (ms: number) =>
+        act(() => {
+          vi.advanceTimersByTime(ms)
+        })
+
+      let editor = openEditor()
+      for (let i = 0; i < 14; i++) {
+        tick(1) // distinct stamps between steps
+        if (
+          pendingSince !== null &&
+          performance.now() >= pendingSince + AUTOSAVE_MS
+        )
+          writePending()
+        const step = STEPS[Math.floor(rand() * STEPS.length)]
+        if (step === "edit") {
+          shown = `M${++edits}`
+          act(() => store.slots.placeAt("normal-0", mod(shown!)))
+          pendingSince = performance.now()
+          log.push(`edit ${shown}`)
+        } else if (step === "wait") {
+          const ms = [100, 300, 700, 1500][Math.floor(rand() * 4)]
+          tick(ms)
+          if (
+            pendingSince !== null &&
+            performance.now() >= pendingSince + AUTOSAVE_MS
+          )
+            writePending()
+          log.push(`wait ${ms}`)
+        } else if (step === "save") {
+          clearEditorDraft(STORE_KEY)
+          clearedAt = performance.now()
+          stored = null
+          log.push("save")
+        } else {
+          editor.unmount()
+          writePending()
+          editor = openEditor()
+          shown = stored
+          log.push("reopen")
+          expect(modIn(store.slots.placed) ?? null, log.join(" → ")).toBe(shown)
+        }
+        const actual =
+          modIn(loadEditorDraft(STORE_KEY)?.buildData.slots) ?? null
+        expect(actual, log.join(" → ")).toBe(stored)
+      }
+      editor.unmount()
+      clearEditorDraft(STORE_KEY)
+    })
+  }
+})
