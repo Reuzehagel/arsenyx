@@ -52,6 +52,12 @@ const MAX_MOD_RANK = 10
 /** Max arcane rank in arcanes-all.json (levelStats length 6). */
 const MAX_ARCANE_RANK = 5
 
+/** A link's rank as a whole number in [0, max]. Anything that isn't a number
+ *  (a crafted `"r": "x"`) is 0, not NaN, so it can't reach capacity math. */
+function parseRank(raw: unknown, max: number): number {
+  return clamp(Math.floor(Number(raw)) || 0, 0, max)
+}
+
 // =============================================================================
 // Wire shapes
 // =============================================================================
@@ -211,7 +217,7 @@ function decodeSlot(
       // non-rivens at decode time (we don't have the mod's data here), so it
       // can't gate the rank — a crafted link must not be able to inject an
       // arbitrary rank into capacity / endo math downstream.
-      rank: clamp(Math.floor(encoded.m.r ?? 0), 0, MAX_MOD_RANK),
+      rank: parseRank(encoded.m.r, MAX_MOD_RANK),
       rarity: riven?.rarity ?? "",
     }
     if (encoded.m.rv) {
@@ -321,7 +327,7 @@ function decodeSlotGroup(g: EncodedSlotGroup): SlotGroupSource {
         ? g.ar.map((a) => ({
             uniqueName: a.u,
             name: "",
-            rank: clamp(Math.floor(a.r ?? 0), 0, MAX_ARCANE_RANK),
+            rank: parseRank(a.r, MAX_ARCANE_RANK),
           }))
         : [],
   }
