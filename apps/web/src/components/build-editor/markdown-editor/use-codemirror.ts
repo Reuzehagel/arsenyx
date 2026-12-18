@@ -8,7 +8,7 @@ import { markdown, markdownLanguage } from "@codemirror/lang-markdown"
 import { indentUnit } from "@codemirror/language"
 import { EditorState, Prec } from "@codemirror/state"
 import { EditorView, keymap, placeholder } from "@codemirror/view"
-import { useEffect, useRef } from "react"
+import { useEffect, useEffectEvent, useRef } from "react"
 
 import { arsenyxEditorTheme } from "./codemirror-theme"
 import { markdownFormatKeymap, pasteLinkHandler } from "./markdown-commands"
@@ -54,7 +54,9 @@ export function useCodeMirror(opts: {
   const getRefCandidatesRef = useRef(opts.getRefCandidates)
   getRefCandidatesRef.current = opts.getRefCandidates
 
-  useEffect(() => {
+  // Create once. value/autoFocus/ph are read at mount; later `value` changes
+  // are handled by the sync effect below.
+  const createView = useEffectEvent(() => {
     const parent = containerRef.current
     if (!parent) return
 
@@ -98,10 +100,8 @@ export function useCodeMirror(opts: {
       view.destroy()
       viewRef.current = null
     }
-    // Create once. value/autoFocus/ph are read at mount; later `value` changes
-    // are handled by the sync effect below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  })
+  useEffect(() => createView(), [])
 
   useEffect(() => {
     const view = viewRef.current
@@ -111,8 +111,7 @@ export function useCodeMirror(opts: {
     view.dispatch({
       changes: { from: 0, to: current.length, insert: value },
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value])
+  }, [value, viewRef])
 
   return containerRef
 }

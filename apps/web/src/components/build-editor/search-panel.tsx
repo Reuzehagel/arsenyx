@@ -13,7 +13,7 @@ import {
 } from "@arsenyx/shared/warframe/rivens"
 import type { Mod, BrowseCategory } from "@arsenyx/shared/warframe/types"
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -67,13 +67,14 @@ export function SearchPanel({
   const [plexusTab, setPlexusTab] = useState<PlexusSlotKind>(
     plexus?.group ?? "integrated",
   )
-  useEffect(() => {
-    // Depend on the slot id (not the derived group) so that re-selecting
-    // a different slot in the same group after a manual tab override
-    // still re-syncs the tab.
+  // Re-sync on the slot id (not the derived group), so selecting another slot
+  // in the same group after a manual tab override still moves the tab.
+  const slotKey = `${category}:${selectedSlot}`
+  const [syncedSlotKey, setSyncedSlotKey] = useState(slotKey)
+  if (syncedSlotKey !== slotKey) {
+    setSyncedSlotKey(slotKey)
     if (plexus?.group) setPlexusTab(plexus.group)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [category, selectedSlot])
+  }
 
   const compatible = useMemo(() => {
     const base = getModsForItem(

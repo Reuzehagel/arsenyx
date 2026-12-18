@@ -31,7 +31,10 @@ export function TabScroller({
   const wrapperRef = useRef<HTMLDivElement>(null)
   const [edge, setEdge] = useState<Edge>("none")
 
+  const scrolledToKey = useRef<string | null>(null)
   useEffect(() => {
+    if (scrolledToKey.current === activeKey) return
+    scrolledToKey.current = activeKey
     // `aria-selected="true"` is what Base UI's Tabs primitive sets on the
     // active tab; `[data-state="active"]` covers the Radix-style convention
     // in case the underlying primitive swaps. If neither attribute is

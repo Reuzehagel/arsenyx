@@ -500,45 +500,35 @@ export function ModCard({
         setIsHovered(false)
       }
     }
+    // Close when the card's layout shifts (e.g. mod search filters reorder
+    // the grid): pointermove alone doesn't fire if the user types without
+    // moving the cursor. Half a card width: only a genuine grid reorder
+    // shifts this much, not scrollbar gutters or font-load reflow.
+    const shiftThreshold = DISPLAY_SIZE.compact.width / 2
+    const start = compactRef.current?.getBoundingClientRect()
+    let frame = 0
+    const checkShift = () => {
+      const r = compactRef.current?.getBoundingClientRect()
+      if (
+        start &&
+        r &&
+        (Math.abs(start.left - r.left) > shiftThreshold ||
+          Math.abs(start.top - r.top) > shiftThreshold)
+      ) {
+        setIsHovered(false)
+        return
+      }
+      frame = requestAnimationFrame(checkShift)
+    }
+    frame = requestAnimationFrame(checkShift)
     window.addEventListener("scroll", close, { capture: true, passive: true })
     window.addEventListener("pointermove", checkPointer, { passive: true })
     return () => {
+      cancelAnimationFrame(frame)
       window.removeEventListener("scroll", close, { capture: true })
       window.removeEventListener("pointermove", checkPointer)
     }
   }, [isHovered])
-
-  // Close when the card's layout shifts (e.g. mod search filters reorder
-  // the grid) — pointermove alone doesn't fire if the user types without
-  // moving the cursor.
-  const lastHoveredRect = useRef<DOMRect | null>(null)
-  // No dep array on purpose: this must re-measure after every render to catch
-  // grid reorders that don't change isHovered. setIsHovered(false) fires only
-  // on a large shift, and the !isHovered guard below early-returns next run, so
-  // there's no update loop.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    if (!isHovered) {
-      lastHoveredRect.current = null
-      return
-    }
-    const r = compactRef.current?.getBoundingClientRect()
-    if (!r) return
-    const prev = lastHoveredRect.current
-    // Threshold of half a card width — only a genuine grid reorder will
-    // ever shift by this much. Smaller wobbles from scrollbar gutters,
-    // sibling state changes, or font-load reflow shouldn't dismiss hover.
-    const shiftThreshold = DISPLAY_SIZE.compact.width / 2
-    if (
-      prev &&
-      (Math.abs(prev.left - r.left) > shiftThreshold ||
-        Math.abs(prev.top - r.top) > shiftThreshold)
-    ) {
-      setIsHovered(false)
-      return
-    }
-    lastHoveredRect.current = r
-  })
 
   // alwaysExpanded skips all the hover machinery.
   if (alwaysExpanded) {

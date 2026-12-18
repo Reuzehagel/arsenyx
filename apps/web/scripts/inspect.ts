@@ -58,8 +58,8 @@ import { CATALOG_DIR, REPO_ROOT } from "../../../scripts/build/paths"
 import { itemHasWeaponData } from "../src/components/build-loadout/use-loadout-stats"
 
 const DATA_DIR = resolve(REPO_ROOT, CATALOG_DIR)
-const readJson = <T>(file: string): T =>
-  JSON.parse(readFileSync(resolve(DATA_DIR, file), "utf8")) as T
+const readJson = (file: string): unknown =>
+  JSON.parse(readFileSync(resolve(DATA_DIR, file), "utf8"))
 
 export interface InspectOptions {
   query: string
@@ -70,7 +70,7 @@ export interface InspectOptions {
 }
 
 function findItem(query: string, category?: string) {
-  const index = readJson<ItemsIndex>(CATALOG_FILES.itemsIndex)
+  const index = readJson(CATALOG_FILES.itemsIndex) as ItemsIndex
   const q = query.toLowerCase()
   const hits = Object.entries(index).flatMap(([cat, items]) =>
     (items ?? [])
@@ -85,9 +85,9 @@ function findItem(query: string, category?: string) {
     throw new Error(`"${query}" matches ${where}; pass --category`)
   }
   const hit = hits[0]
-  const item = readJson<DetailItem>(
+  const item = readJson(
     `${ITEM_DETAIL_DIR}/${hit.category}/${hit.slug}.json`,
-  )
+  ) as DetailItem
   return { item, category: hit.category, slug: hit.slug }
 }
 
@@ -117,7 +117,7 @@ export function inspect(opts: InspectOptions): string {
 
   const placed: Mod[] = []
   if (opts.mods?.length) {
-    const all = readJson<Mod[]>(CATALOG_FILES.mods)
+    const all = readJson(CATALOG_FILES.mods) as Mod[]
     const fits = new Set(getModsForItem(item, all).map((m) => m.uniqueName))
     out.push("", "mods")
     for (const name of opts.mods) {

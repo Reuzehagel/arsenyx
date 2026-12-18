@@ -12,22 +12,10 @@
  * callers to bridge callbacks → promises every time. One place to fix.
  */
 
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore — `lzma` ships no .d.ts; index.js exports { compress, decompress, LZMA }
-import lzmaPkg from "lzma"
+/// <reference path="./lzma.d.ts" />
+import lzma from "lzma"
 
 type DecompressResult = Uint8Array | string
-type OnFinish = (result: DecompressResult, err?: Error | null) => void
-
-interface LzmaModule {
-  decompress(
-    bytes: Uint8Array | number[],
-    onFinish: OnFinish,
-    onProgress?: (percent: number) => void,
-  ): void
-}
-
-const lzma = lzmaPkg as unknown as LzmaModule
 
 /** Decompress LZMA1 bytes. Throws on decode failure. Returns a string when
  *  the payload decodes as valid UTF-8 (the common case for DE's exports),

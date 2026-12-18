@@ -4,7 +4,7 @@ import type {
   SlotId,
 } from "@arsenyx/shared/warframe/build-data"
 import type { Polarity } from "@arsenyx/shared/warframe/types"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
 import type { ExtrasState } from "@/lib/build/extras"
 import { HOTKEYS, useHotkey } from "@/lib/hooks/hotkeys"
@@ -47,12 +47,15 @@ export function useEditorUndo({
   extras: ExtrasState
   setExtras: (next: ExtrasState) => void
 }) {
-  const capture = (): EditorHistorySnapshot => ({
-    placed: slots.placed,
-    formaPolarities: slots.formaPolarities,
-    arcanes: arcanes.placed,
-    extras,
-  })
+  const snapshot = useMemo(
+    (): EditorHistorySnapshot => ({
+      placed: slots.placed,
+      formaPolarities: slots.formaPolarities,
+      arcanes: arcanes.placed,
+      extras,
+    }),
+    [slots.placed, slots.formaPolarities, arcanes.placed, extras],
+  )
 
   const apply = (s: EditorHistorySnapshot) => {
     slots.setPlaced(s.placed)
@@ -61,22 +64,24 @@ export function useEditorUndo({
     setExtras(s.extras)
   }
 
-  const [historyInitial] = useState(capture)
+  const [historyInitial] = useState(snapshot)
   const history = useEditorHistory(historyInitial, apply, snapshotsEqual)
 
+  // An undo/redo apply lands here too — consume it so it isn't re-recorded.
+  const consumeApply = useEffectEvent((s: EditorHistorySnapshot) =>
+    history.consumeApply(s),
+  )
+  const commit = useEffectEvent((s: EditorHistorySnapshot) => history.commit(s))
   const historyInitializedRef = useRef(false)
   useEffect(() => {
     if (!historyInitializedRef.current) {
       historyInitializedRef.current = true
       return
     }
-    const snapshot = capture()
-    // An undo/redo apply lands here too — consume it so it isn't re-recorded.
-    if (history.consumeApply(snapshot)) return
-    const handle = window.setTimeout(() => history.commit(snapshot), 500)
+    if (consumeApply(snapshot)) return
+    const handle = window.setTimeout(() => commit(snapshot), 500)
     return () => window.clearTimeout(handle)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slots.placed, slots.formaPolarities, arcanes.placed, extras])
+  }, [snapshot])
 
   // Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z (or Ctrl+Y on Windows) redoes — only
   // outside text fields, so the name and guide inputs keep native undo.
