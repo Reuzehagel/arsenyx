@@ -7,6 +7,7 @@
  * - vendored apps/web/src/components/ui/ files are never edited (override via className)
  * - a schema.prisma change ships a migration SQL file
  * - every file rendering a <SelectValue> passes `items` to its <Select>
+ * - no disable comment for a React hook dependency rule in apps/web/src
  */
 
 import { existsSync, readdirSync, readFileSync } from "node:fs"
@@ -44,6 +45,22 @@ for (const abs of sourceFiles(resolve(REPO_ROOT, "apps/web/src"))) {
     errors.push(
       `${relative(REPO_ROOT, abs)}\n  Pass items={[{ value, label }]} to <Select>: without it SelectValue renders the raw value.`,
     )
+}
+
+// A silenced hook-deps rule hides a stale closure. Restructure instead:
+// useEffectEvent for mount-once or latest-value reads, or adjust state during
+// render (https://react.dev/learn/you-might-not-need-an-effect).
+const HOOK_DEPS_DISABLE =
+  /(eslint|oxlint)-disable.*\b(exhaustive-deps|exhaustive-effect-dependencies|memo-dependencies)\b/
+for (const abs of sourceFiles(resolve(REPO_ROOT, "apps/web/src"))) {
+  readFileSync(abs, "utf8")
+    .split("\n")
+    .forEach((line, i) => {
+      if (HOOK_DEPS_DISABLE.test(line))
+        errors.push(
+          `${relative(REPO_ROOT, abs)}:${i + 1}\n  Don't silence hook dependency rules: use useEffectEvent for a value the effect reads but shouldn't re-run on, or adjust state during render instead of in an effect.`,
+        )
+    })
 }
 
 for (const lock of ["package-lock.json", "yarn.lock", "pnpm-lock.yaml"])

@@ -85,8 +85,7 @@ function ImportPage() {
         // No clipboard permission without a gesture.
       }
     })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [isPasteMode])
 
   const matchedItem = useMemo(
     () => (result ? matchOverframeItem(result, items) : null),

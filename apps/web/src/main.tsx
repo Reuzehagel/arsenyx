@@ -58,7 +58,6 @@ function setupCssStudio() {
   if (storageGet(STORAGE_KEYS.cssStudio) === "1") {
     void import("cssstudio").then(({ startStudio }) => startStudio())
   } else {
-    // eslint-disable-next-line no-console
     console.info(
       "cssstudio is OFF. Append ?cssstudio=1 to the URL to enable, ?cssstudio=0 to disable.",
     )

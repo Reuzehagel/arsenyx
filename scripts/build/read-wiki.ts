@@ -26,7 +26,6 @@ import { RAW_WIKI_DIR } from "./paths"
 // `luaparse` types are loose: every node carries arbitrary fields and the
 // shape depends on the node `type`. We type the few we care about at use
 // sites; treating the AST as `any` here keeps the file readable.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Node = any
 
 /** Modules sync-wiki.ts mirrors. `Module:Weapons/data/{primary,...}` are the

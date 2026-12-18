@@ -158,9 +158,11 @@ export function MarkdownEditor({
   valueRef.current = value
   // Flush the preview immediately on a scope switch (docKey change) so it never
   // renders the previous scope's guide during the debounce window.
-  useEffect(() => {
-    setPreviewSource(valueRef.current)
-  }, [docKey])
+  const [previewDocKey, setPreviewDocKey] = useState(docKey)
+  if (previewDocKey !== docKey) {
+    setPreviewDocKey(docKey)
+    setPreviewSource(value)
+  }
   const getView = useCallback(() => viewRef.current, [])
   const getValue = useCallback(() => valueRef.current, [])
 

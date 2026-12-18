@@ -1,6 +1,14 @@
 import { GUIDE_SUMMARY_EDITOR_MAX } from "@arsenyx/shared/api/limits"
 import { ChevronDown, Link2, TriangleAlert } from "lucide-react"
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 
 import {
   VARIANT_TRACK,
@@ -68,7 +76,7 @@ export function GuideEditor({
   // Initial auto-on path: if the editor mounts with per-variant enabled but
   // the active scope still says `build`, route to the first variant so a
   // chip is selected. Without this the chip row renders with nothing active.
-  useEffect(() => {
+  const pickInitialVariant = useEffectEvent(() => {
     if (
       perVariantEnabled &&
       hasMultipleVariants &&
@@ -77,8 +85,8 @@ export function GuideEditor({
       const idx = Math.min(lastVariantIndex, scopes.length - 1)
       onScopeChange({ kind: "variant", index: Math.max(0, idx) })
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  })
+  useEffect(() => pickInitialVariant(), [])
 
   return (
     <div className="flex flex-col gap-6" onFocus={() => setGuideFocused(true)}>

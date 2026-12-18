@@ -34,7 +34,7 @@
     "test": "bun --filter=arsenyx-web --filter=arsenyx-api --filter=@arsenyx/shared run test && bun test scripts/",
     "typecheck": "bun run --filter '*' typecheck && bun run typecheck:scripts",
     "typecheck:scripts": "bun run --cwd=apps/web tsgo --noEmit -p ../../scripts/tsconfig.json && bun run --cwd=apps/web tsgo --noEmit -p scripts/tsconfig.json && bun run --cwd=apps/web tsgo --noEmit -p ../api/scripts/tsconfig.json",
-    "lint": "oxlint apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated",
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated",
     "lint:fix": "oxlint --fix apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated",
     "fmt": "oxfmt --write apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated '!**/generated/**' '!**/*.gen.ts' '!**/components/ui/**' '!data/curated/*.json' '!data/curated/*.md'",
     "fmt:check": "oxfmt --check apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated '!**/generated/**' '!**/*.gen.ts' '!**/components/ui/**' '!data/curated/*.json' '!data/curated/*.md'"

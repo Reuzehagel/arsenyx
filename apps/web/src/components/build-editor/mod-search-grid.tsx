@@ -233,10 +233,10 @@ export function ModSearchGrid({
   const searchRef = useRef<HTMLInputElement>(null)
   const cardRefs = useRef<Map<string, HTMLDivElement | null>>(new Map())
 
-  const focusInput = () => {
+  const focusInput = useCallback(() => {
     searchRef.current?.focus()
     searchRef.current?.select()
-  }
+  }, [])
 
   useHotkey(HOTKEYS.modSearch, focusInput)
 
@@ -466,7 +466,7 @@ export function ModSearchGrid({
           break
       }
     },
-    [moveFromDisplayedIndex, focusDisplayedIndex],
+    [moveFromDisplayedIndex, focusDisplayedIndex, focusInput],
   )
 
   return (

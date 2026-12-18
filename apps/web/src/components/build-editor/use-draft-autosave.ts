@@ -2,7 +2,7 @@ import type {
   SavedVariant,
   VariantMode,
 } from "@arsenyx/shared/warframe/build-data"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import type { ExtrasState } from "@/lib/build/extras"
@@ -86,43 +86,56 @@ export function useDraftAutosave({
   // Re-run on any edit. captureBuildData reads the values below; listing them
   // keeps the snapshot current without re-binding the helper in deps. A new
   // value read by captureBuildData (editor-capture.ts) must be added here.
-  const deps = [
-    buildName,
-    guide.buildSummary,
-    guide.buildDescription,
-    slots.placed,
-    slots.formaPolarities,
-    arcanes.placed,
-    extras,
-    variants,
-    clampedActiveIndex,
-    variantMode,
-  ]
-  // Write only when a dep actually changed since the last run. A "skip the
+  const tracked = useMemo(
+    () => [
+      buildName,
+      guide.buildSummary,
+      guide.buildDescription,
+      slots.placed,
+      slots.formaPolarities,
+      arcanes.placed,
+      extras,
+      variants,
+      clampedActiveIndex,
+      variantMode,
+    ],
+    [
+      buildName,
+      guide.buildSummary,
+      guide.buildDescription,
+      slots.placed,
+      slots.formaPolarities,
+      arcanes.placed,
+      extras,
+      variants,
+      clampedActiveIndex,
+      variantMode,
+    ],
+  )
+  // Write only when a tracked value changed since the last run. A "skip the
   // first run" flag isn't enough: StrictMode re-runs mount effects with the ref
   // already set, which saved a draft for an untouched editor.
-  const lastDepsRef = useRef(deps)
+  const lastTrackedRef = useRef(tracked)
   // For the leave flush below: the latest snapshot, and when the write still
   // waiting on the debounce was scheduled (null when none is).
   const snapshotRef = useRef(snapshot)
   snapshotRef.current = snapshot
   const pendingSinceRef = useRef<number | null>(null)
 
+  // Capture + serialize inside the debounce so a burst of edits costs one
+  // snapshot per idle window, not one per keystroke.
+  const writeDraft = useEffectEvent(() => {
+    pendingSinceRef.current = null
+    saveEditorDraft(storeKey, snapshot())
+    setHasDraft(true)
+  })
   useEffect(() => {
-    const changed = deps.some((d, i) => !Object.is(d, lastDepsRef.current[i]))
-    lastDepsRef.current = deps
-    if (!changed) return
+    if (Object.is(tracked, lastTrackedRef.current)) return
+    lastTrackedRef.current = tracked
     pendingSinceRef.current = performance.now()
-    const handle = window.setTimeout(() => {
-      // Capture + serialize inside the debounce so a burst of edits costs one
-      // snapshot per idle window, not one per keystroke.
-      pendingSinceRef.current = null
-      saveEditorDraft(storeKey, snapshot())
-      setHasDraft(true)
-    }, 600)
+    const handle = window.setTimeout(writeDraft, 600)
     return () => window.clearTimeout(handle)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
+  }, [tracked])
 
   // Leaving inside the 600ms window (a nav link, Cancel, closing the tab)
   // would drop the last edits, so write the pending draft right away — unless
@@ -153,7 +166,7 @@ export function useDraftAutosave({
 
   // Tell the user once, on the mount where we actually restored a draft, that
   // their unsaved edits came back — with a one-click bail-out.
-  useEffect(() => {
+  const announceRestore = useEffectEvent(() => {
     if (localDraft === null) return
     toast("Draft restored", {
       // Stable id dedupes StrictMode's double-invoked mount effect into a
@@ -165,9 +178,9 @@ export function useDraftAutosave({
         onClick: resetToSaved,
       },
     })
-    // Fire once, for the restoring mount only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  })
+  // Once, for the restoring mount only.
+  useEffect(() => announceRestore(), [])
 
   // The replaced draft lives in its own slot, not just the toast, so a missed
   // toast doesn't lose it: every later mount of this item offers it again until
@@ -175,7 +188,7 @@ export function useDraftAutosave({
   // overwritten. shortcut: a second adoption keeps the oldest draft, not the
   // first share's edits; track adopted-vs-own drafts if users hit that.
   const backupKey = replacedDraftKey(storeKey)
-  useEffect(() => {
+  const adoptOnMount = useEffectEvent(() => {
     if (adoption) {
       saveEditorDraft(storeKey, snapshot())
       if (adoption.importId) clearImportDraft(adoption.importId)
@@ -202,9 +215,8 @@ export function useDraftAutosave({
       },
       cancel: { label: "Discard", onClick: () => clearEditorDraft(backupKey) },
     })
-    // Once per mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  })
+  useEffect(() => adoptOnMount(), [])
 
   return { hasDraft, resetToSaved }
 }
