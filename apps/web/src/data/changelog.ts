@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Saving right after an edit no longer leaves an unsaved draft behind, so reopening the editor doesn't offer to restore a build you already saved.",
+      },
+      {
+        type: "fix",
+        description:
           "Riven values outside what a max-rank riven rolls can be saved again. The range under each stat still flags them.",
       },
     ],

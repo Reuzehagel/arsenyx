@@ -125,7 +125,12 @@ export function useDraftAutosave({
   // Capture + serialize inside the debounce so a burst of edits costs one
   // snapshot per idle window, not one per keystroke.
   const writeDraft = useEffectEvent(() => {
+    const since = pendingSinceRef.current
     pendingSinceRef.current = null
+    // Saved or discarded since this write was scheduled: the clear wins, as in
+    // the leave flush below. A save clears, then navigates away; this timer
+    // can fire in between.
+    if (since !== null && editorDraftClearedAt(storeKey) > since) return
     saveEditorDraft(storeKey, snapshot())
     setHasDraft(true)
   })
