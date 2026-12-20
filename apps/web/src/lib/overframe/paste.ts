@@ -46,6 +46,18 @@ export function parsePastedOverframe(text: string): {
   return { nextData: obj }
 }
 
+/** Whether clipboard text is what the bookmarklet copied, so the import page
+ *  doesn't pre-fill whatever else was on the clipboard. */
+export function isBookmarkletPayload(text: string): boolean {
+  try {
+    return (
+      (JSON.parse(text) as PastedOverframe)?.source === OVERFRAME_PASTE_SOURCE
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Parse pasted text and have the API scrape it; errors are user-facing. */
 export async function importPastedOverframe(
   text: string,
@@ -70,10 +82,22 @@ export async function importPastedOverframe(
  * The bookmarklet: reads __NEXT_DATA__ off the (already challenge-cleared)
  * Overframe tab, copies it to the clipboard, and opens our import page with
  * `?paste=1`. Built from the live origin so the dev build points at itself.
+ * The build reaches the import page by postMessage once it says it's ready
+ * (OVERFRAME_READY): Chrome refuses clipboard writes when it deems the page
+ * unfocused, as it can after a bookmark click. The best-effort copy stays as
+ * the fallback for a browser that severs the opener.
  */
 export function buildBookmarklet(origin: string): string {
-  return `javascript:(function(){try{var e=document.getElementById('__NEXT_DATA__');if(!e){alert('Arsenyx: open an Overframe build page first — no build data found here.');return;}var p=JSON.stringify({source:${JSON.stringify(OVERFRAME_PASTE_SOURCE)},url:location.href,nextData:JSON.parse(e.textContent)});navigator.clipboard.writeText(p).then(function(){window.open(${JSON.stringify(`${origin}/import?paste=1`)},'_blank');},function(){alert('Arsenyx: the browser blocked clipboard access. Try clicking the bookmark again.');});}catch(x){alert('Arsenyx import failed: '+(x&&x.message?x.message:x));}})();`
+  return `javascript:(function(){try{var e=document.getElementById('__NEXT_DATA__');if(!e){alert('Arsenyx: open an Overframe build page first — no build data found here.');return;}var p=JSON.stringify({source:${JSON.stringify(OVERFRAME_PASTE_SOURCE)},url:location.href,nextData:JSON.parse(e.textContent)});var O=${JSON.stringify(origin)};var t=document.createElement('textarea');t.value=p;t.style.position='fixed';t.style.opacity='0';document.body.appendChild(t);t.focus();t.select();try{document.execCommand('copy');}catch(_){}t.remove();var w=window.open(O+'/import?paste=1','_blank');if(!w){alert('Arsenyx: allow pop-ups for this site, then click the bookmark again.');return;}var h=function(m){if(m.origin===O&&m.source===w&&m.data===${JSON.stringify(OVERFRAME_READY)}){w.postMessage(p,O);window.removeEventListener('message',h);}};window.addEventListener('message',h);}catch(x){alert('Arsenyx import failed: '+(x&&x.message?x.message:x));}})();`
 }
+
+/** What the import page posts to its opener to ask for the build. */
+export const OVERFRAME_READY = "arsenyx-overframe-ready"
+
+/** Whether a message comes from an Overframe page, the only sender the import
+ *  page takes a build from. */
+export const isOverframeOrigin = (origin: string) =>
+  origin === "https://overframe.gg" || origin === "https://www.overframe.gg"
 
 /**
  * Compact payload for the "Copy debug JSON" button. The raw scrape/applied

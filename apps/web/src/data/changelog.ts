@@ -11,6 +11,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-20",
+    changes: [
+      {
+        type: "feat",
+        description:
+          "Overframe imports can update a variant of one of your existing builds instead of making a new one. Pick the build and variant once and it stays linked, so each Overframe build can keep its own variant up to date. The name, shards and other variants stay as they are, and the guide too unless you choose to replace it.",
+      },
+      {
+        type: "fix",
+        description:
+          "The Overframe bookmarklet works again when the browser blocks clipboard access, and Arcane Thermodynamic now imports.",
+      },
+      {
+        type: "fix",
+        description:
+          "With a separate guide per variant, a variant you haven't written a guide for no longer shows the build-wide guide.",
+      },
+    ],
+  },
+  {
     date: "2026-12-18",
     changes: [
       {

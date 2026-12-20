@@ -14,10 +14,10 @@ datasource db {
 // =============================================================================
 
 model User {
-  id            String   @id @default(cuid())
+  id            String  @id @default(cuid())
   name          String
-  email         String   @unique
-  emailVerified Boolean  @default(false)
+  email         String  @unique
+  emailVerified Boolean @default(false)
   image         String?
 
   username        String? @unique
@@ -44,6 +44,7 @@ model User {
   rateLimitWindows        UserRateLimitWindow[]
   issueReports            IssueReport[]
   buildRevisions          BuildRevision[]
+  overframeLinks          OverframeLink[]
 
   @@map("users")
 }
@@ -165,8 +166,8 @@ model Build {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  organizationId String?
-  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  organizationId    String?
+  organization      Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   // When the build was last put under its current org (create or PATCH), null
   // when it has none or was tagged before this was recorded. For an hour after,
   // its author may still delete it or move it out (ORG_GRACE_MS in
@@ -220,32 +221,33 @@ model Build {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  likes         BuildLike[]
-  bookmarks     BuildBookmark[]
-  viewDays      BuildViewDay[]
-  linkedFrom    BuildLink[]     @relation("LinkedFromBuild")
-  linkedTo      BuildLink[]     @relation("LinkedToBuild")
+  likes           BuildLike[]
+  bookmarks       BuildBookmark[]
+  viewDays        BuildViewDay[]
+  linkedFrom      BuildLink[]     @relation("LinkedFromBuild")
+  linkedTo        BuildLink[]     @relation("LinkedToBuild")
   // Symmetric self-M:N. Prisma requires declaring both sides of a self
   // relation; the app maintains symmetry by writing both directions on
   // every connect / disconnect (see partner routes in builds.ts), so
   // `partneredBy` is intentionally unused at the query layer.
-  partnerBuilds Build[]         @relation("PartnerBuilds")
-  partneredBy   Build[]         @relation("PartnerBuilds")
+  partnerBuilds   Build[]         @relation("PartnerBuilds")
+  partneredBy     Build[]         @relation("PartnerBuilds")
   // Per-owner display order for this build's partner strip, as an ordered
   // list of partner Build ids. One-sided (unlike the symmetric relation
   // above): each build orders its own strip. Ids not present here sort last
   // (newly linked partners append); stale ids (unlinked) are ignored on read.
-  partnerOrder  String[]        @default([])
+  partnerOrder    String[]        @default([])
   // Per-owner variant targets for this build's partner strip: a map of
   // partner Build id -> variant index to open on THAT partner build
   // (`?v=` on the viewer). One-sided like `partnerOrder` — the symmetric
   // implicit M:N above can't carry per-link data, and the target variant is
   // directional anyway. Absent or 0 = default variant; stale ids (unlinked
   // partners) are ignored on read and swept on unlink.
-  partnerVariants Json          @default("{}")
+  partnerVariants Json            @default("{}")
 
-  buildGuide BuildGuide?
-  revisions  BuildRevision[]
+  buildGuide     BuildGuide?
+  revisions      BuildRevision[]
+  overframeLinks OverframeLink[]
 
   @@index([userId])
   @@index([itemUniqueName])
@@ -426,7 +428,6 @@ model BuildBookmark {
   @@map("build_bookmarks")
 }
 
-
 // Per-user rate-limit windows for cookie-session mutations. Bucketed by action
 // kind ("mutate", "social", "import") so different tiers share one table.
 // Pruned opportunistically by the limiter middleware (see rate-limit.ts).
@@ -461,4 +462,26 @@ model IssueReport {
 
   @@index([userId, createdAt])
   @@map("issue_reports")
+}
+
+// Which variant of which of a user's builds an Overframe build re-syncs into
+// from the import page (routes/imports.ts). A pointer only: nothing fetches
+// Overframe. One per user per Overframe build; a build may hold several, one
+// per variant.
+model OverframeLink {
+  id               String   @id @default(cuid())
+  userId           String
+  // Digits from overframe.gg/build/<id>.
+  overframeBuildId String
+  buildId          String
+  // SavedVariant.id, so reordering variants doesn't move the link.
+  variantId        String
+  createdAt        DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  build Build @relation(fields: [buildId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, overframeBuildId])
+  @@index([buildId])
+  @@map("overframe_links")
 }

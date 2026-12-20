@@ -1,5 +1,6 @@
 import { Hono } from "hono"
 
+import { prisma } from "../db"
 import { scrapeOverframeFromNextData } from "../lib/overframe/import"
 import { requireUser } from "../lib/session"
 import { parseJsonBody } from "../lib/validate"
@@ -36,4 +37,66 @@ imports.post("/overframe/raw", rateLimitUser("import"), async (c) => {
     console.error("overframe raw import failed:", err)
     return c.json({ error: "scrape_failed" }, 500)
   }
+})
+
+const OVERFRAME_ID = /^\d{1,12}$/
+
+// The caller's builds of the imported item (`?item=` uniqueName) that an
+// import of Overframe build `:id` can update, with the variant it's linked to
+// on the linked one. Unlinked ones are listed so a build made before linking
+// can be picked once.
+imports.get("/overframe/:id/targets", async (c) => {
+  const user = await requireUser(c)
+  const id = c.req.param("id")
+  if (!OVERFRAME_ID.test(id)) return c.json({ error: "invalid_id" }, 400)
+  const item = c.req.query("item")
+  if (!item) return c.json({ error: "missing_item" }, 400)
+  const [rows, link] = await Promise.all([
+    prisma.build.findMany({
+      where: { userId: user.id, itemUniqueName: item },
+      select: { id: true, slug: true, name: true },
+      orderBy: { updatedAt: "desc" },
+      take: 50,
+    }),
+    prisma.overframeLink.findUnique({
+      where: {
+        userId_overframeBuildId: { userId: user.id, overframeBuildId: id },
+      },
+      select: { buildId: true, variantId: true },
+    }),
+  ])
+  return c.json({
+    builds: rows.map((r) => ({
+      slug: r.slug,
+      name: r.name,
+      linkedVariantId: link?.buildId === r.id ? link.variantId : null,
+    })),
+  })
+})
+
+// Point Overframe build `:id` at a variant of one of the caller's builds,
+// replacing where it pointed before so a re-import finds exactly one.
+imports.put("/overframe/:id/link", rateLimitUser("mutate"), async (c) => {
+  const user = await requireUser(c)
+  const id = c.req.param("id")
+  if (!OVERFRAME_ID.test(id)) return c.json({ error: "invalid_id" }, 400)
+  const { slug, variantId } = await parseJsonBody(c, { maxBytes: 1024 })
+  if (typeof slug !== "string") return c.json({ error: "missing_slug" }, 400)
+  if (typeof variantId !== "string" || !variantId || variantId.length > 64)
+    return c.json({ error: "invalid_variant" }, 400)
+  const build = await prisma.build.findUnique({
+    where: { slug },
+    select: { id: true, userId: true },
+  })
+  if (!build) return c.json({ error: "not_found" }, 404)
+  if (build.userId !== user.id) return c.json({ error: "forbidden" }, 403)
+  const target = { buildId: build.id, variantId }
+  await prisma.overframeLink.upsert({
+    where: {
+      userId_overframeBuildId: { userId: user.id, overframeBuildId: id },
+    },
+    create: { userId: user.id, overframeBuildId: id, ...target },
+    update: target,
+  })
+  return c.body(null, 204)
 })

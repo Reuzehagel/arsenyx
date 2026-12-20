@@ -50,6 +50,8 @@ export const buildKeys = {
     params,
   ],
   partnerSearch: (q: string) => ["builds", "search", "mine", q] as const,
+  overframeTargets: (overframeId: string, itemUniqueName: string) =>
+    ["builds", "overframe-targets", overframeId, itemUniqueName] as const,
 }
 
 const buildPath = (slug: string) => `/builds/${encodeURIComponent(slug)}`

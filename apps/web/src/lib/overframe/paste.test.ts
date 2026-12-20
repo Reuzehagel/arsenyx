@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest"
 
-import { buildBookmarklet, parsePastedOverframe } from "./paste"
+import {
+  buildBookmarklet,
+  isBookmarkletPayload,
+  parsePastedOverframe,
+} from "./paste"
+
+describe("isBookmarkletPayload", () => {
+  it("accepts only the bookmarklet's tagged payload", () => {
+    expect(
+      isBookmarkletPayload('{"source":"arsenyx-overframe","nextData":{}}'),
+    ).toBe(true)
+    expect(isBookmarkletPayload("https://overframe.gg/build/1/")).toBe(false)
+    expect(isBookmarkletPayload('{"props":1}')).toBe(false)
+    expect(isBookmarkletPayload("null")).toBe(false)
+  })
+})
 
 describe("parsePastedOverframe", () => {
   it("unwraps the bookmarklet payload", () => {
