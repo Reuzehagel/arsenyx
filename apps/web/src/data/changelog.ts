@@ -14,6 +14,11 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-20",
     changes: [
       {
+        type: "fix",
+        description:
+          "Overframe imports recognize the mods and arcanes added in Updates 44 and 45, such as the Sensate mods and Shotgun Chipflip.",
+      },
+      {
         type: "feat",
         description:
           "Overframe imports can update a variant of one of your existing builds instead of making a new one. Pick the build and variant once and it stays linked, so each Overframe build can keep its own variant up to date. The name, shards and other variants stay as they are, and the guide too unless you choose to replace it.",
