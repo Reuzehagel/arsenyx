@@ -1,29 +1,44 @@
 import { SITE_URL } from "@arsenyx/shared/seo/site"
+import type { SavedBuildData } from "@arsenyx/shared/warframe/build-data"
 import type { OverframeScrapeResponse } from "@arsenyx/shared/warframe/overframe-wire"
 import type { BrowseCategory, BrowseItem } from "@arsenyx/shared/warframe/types"
-import { useMutation, useSuspenseQuery } from "@tanstack/react-query"
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { ClipboardPaste, Copy, UploadCloud } from "lucide-react"
 import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { requireUser } from "@/lib/auth-guards"
 import { computeFormaCount } from "@/lib/build/forma-count"
+import { getVariants, loadBuildData } from "@/lib/codec/build-codec-adapter"
 import { saveImportDraft } from "@/lib/drafts"
 import { applyOverframeScrape, matchOverframeItem } from "@/lib/overframe"
 import {
   buildBookmarklet,
   buildImportDebug,
   importPastedOverframe,
+  isBookmarkletPayload,
+  isOverframeOrigin,
+  OVERFRAME_READY,
 } from "@/lib/overframe/paste"
+import { mergeImportIntoBuild, variantOwnsGuide } from "@/lib/overframe/resync"
 import { arcanesQuery } from "@/lib/queries/arcanes-query"
+import { buildKeys, editedBuildQuery } from "@/lib/queries/build-query"
 import { helminthQuery } from "@/lib/queries/helminth-query"
 import { itemQuery } from "@/lib/queries/item-query"
 import { itemsIndexQuery } from "@/lib/queries/items-index-query"
 import { modsQuery } from "@/lib/queries/mods-query"
 import { pageSeo } from "@/lib/seo"
+import { apiCall } from "@/lib/util/api-client"
 import { copyToClipboard } from "@/lib/util/clipboard"
 import { cn } from "@/lib/util/utils"
 
@@ -74,17 +89,39 @@ function ImportPage() {
   // auto-submit — POSTing whatever is on the clipboard on page load would be a
   // surprising side effect; the explicit click is the confirm. Clipboard read
   // can be blocked without a gesture; manual paste (Ctrl/Cmd+V) still works.
+  // The bookmarklet's Overframe tab also posts the build once asked, which
+  // wins over the clipboard (that may hold something older).
   useEffect(() => {
     if (!isPasteMode) return
     pasteRef.current?.focus()
+    // `done` also stops a clipboard read that resolves after cleanup (Strict
+    // Mode's second run) from overwriting the posted build.
+    let done = false
+    const onMessage = (m: MessageEvent) => {
+      if (
+        m.source !== window.opener ||
+        !isOverframeOrigin(m.origin) ||
+        typeof m.data !== "string"
+      )
+        return
+      done = true
+      setPasteText(m.data)
+    }
+    window.addEventListener("message", onMessage)
+    // Not a secret: the ready ping carries no data, so any origin may see it.
+    ;(window.opener as Window | null)?.postMessage(OVERFRAME_READY, "*")
     void (async () => {
       try {
         const text = await navigator.clipboard.readText()
-        if (text.trim()) setPasteText(text)
+        if (!done && isBookmarkletPayload(text)) setPasteText(text)
       } catch {
         // No clipboard permission without a gesture.
       }
     })()
+    return () => {
+      done = true
+      window.removeEventListener("message", onMessage)
+    }
   }, [isPasteMode])
 
   const matchedItem = useMemo(
@@ -241,6 +278,62 @@ function ImportResult({
     [result, matchedItem, detailItem, mods, arcanes, helminthAbilities],
   )
 
+  const queryClient = useQueryClient()
+  const overframeId = result.source.buildId
+
+  // Re-sync, step 1: the target build's saved data, to pick a variant from.
+  const loadSaved = async (slug: string) => {
+    const build = await queryClient.fetchQuery({
+      ...editedBuildQuery(slug),
+      staleTime: 0,
+    })
+    if (!build) throw new Error("Build not found")
+    return loadBuildData(build.buildData, {
+      mods,
+      arcanes,
+      helminth: helminthAbilities,
+    })
+  }
+
+  // Step 2: link this Overframe build to the variant, merge the import into
+  // it, and open the editor on it to review before saving.
+  const onUpdateBuild = async (
+    target: ResyncTarget,
+    saved: SavedBuildData,
+    index: number,
+    replaceGuide: boolean,
+  ) => {
+    const variantId = getVariants(saved)[index].id
+    if (target.linkedVariantId !== variantId) {
+      await apiCall(`/imports/overframe/${overframeId}/link`, {
+        method: "PUT",
+        json: { slug: target.slug, variantId },
+        codes: { default: "Couldn't link the build" },
+      })
+    }
+    const guide = replaceGuide ? applied.guideDescription : undefined
+    const onVariant = variantOwnsGuide(saved, index)
+    const id = saveImportDraft({
+      data: mergeImportIntoBuild(
+        saved,
+        applied.data,
+        index,
+        onVariant ? guide : undefined,
+      ),
+      ...(guide && !onVariant && { guideDescription: guide }),
+    })
+    void navigate({
+      to: "/create",
+      search: {
+        item: matchedItem.item.slug,
+        category: matchedItem.category,
+        build: target.slug,
+        draft: id,
+        ...(index > 0 && { v: index }),
+      },
+    })
+  }
+
   const onOpenInEditor = () => {
     const id = saveImportDraft({
       data: applied.data,
@@ -318,6 +411,15 @@ function ImportResult({
           <Button onClick={onOpenInEditor}>Open in editor</Button>
         </div>
       </div>
+      {overframeId && (
+        <ResyncTargets
+          overframeId={overframeId}
+          itemUniqueName={matchedItem.item.uniqueName}
+          hasGuide={!!applied.guideDescription}
+          loadSaved={loadSaved}
+          onUpdate={onUpdateBuild}
+        />
+      )}
       <details className="bg-card rounded-md border p-4 text-sm">
         <summary className="cursor-pointer font-medium">
           Raw Overframe slots (debug)
@@ -348,6 +450,124 @@ function ImportResult({
         </table>
       </details>
     </>
+  )
+}
+
+type ResyncTarget = {
+  slug: string
+  name: string
+  linkedVariantId: string | null
+}
+
+/** The caller's builds of this item that the import can update, linked first.
+ *  A build with several variants asks which one to update. */
+function ResyncTargets({
+  overframeId,
+  itemUniqueName,
+  hasGuide,
+  loadSaved,
+  onUpdate,
+}: {
+  overframeId: string
+  itemUniqueName: string
+  hasGuide: boolean
+  loadSaved: (slug: string) => Promise<SavedBuildData>
+  onUpdate: (
+    target: ResyncTarget,
+    saved: SavedBuildData,
+    index: number,
+    replaceGuide: boolean,
+  ) => Promise<void>
+}) {
+  const [replaceGuide, setReplaceGuide] = useState(false)
+  const { data } = useQuery({
+    queryKey: buildKeys.overframeTargets(overframeId, itemUniqueName),
+    queryFn: () =>
+      apiCall<{ builds: ResyncTarget[] }>(
+        `/imports/overframe/${overframeId}/targets?item=${encodeURIComponent(itemUniqueName)}`,
+      ),
+  })
+  const [picking, setPicking] = useState<{
+    slug: string
+    saved: SavedBuildData
+  } | null>(null)
+  const update = useMutation({
+    mutationFn: async ({
+      target,
+      index,
+    }: {
+      target: ResyncTarget
+      index?: number
+    }) => {
+      if (index !== undefined && picking?.slug === target.slug)
+        return onUpdate(target, picking.saved, index, replaceGuide)
+      const saved = await loadSaved(target.slug)
+      if (getVariants(saved).length === 1)
+        return onUpdate(target, saved, 0, replaceGuide)
+      setPicking({ slug: target.slug, saved })
+    },
+  })
+  if (!data?.builds.length) return null
+  const builds = [...data.builds].sort(
+    (a, b) => Number(!!b.linkedVariantId) - Number(!!a.linkedVariantId),
+  )
+
+  return (
+    <section className="bg-card rounded-md border p-4 text-sm">
+      <h2 className="text-lg font-semibold">Update an existing build</h2>
+      <p className="text-muted-foreground mt-1 mb-3">
+        Replaces one variant&apos;s mods, arcanes, forma and Helminth. The name,
+        shards and other variants stay. You review it in the editor before
+        saving.
+      </p>
+      {hasGuide && (
+        <label className="mb-3 flex cursor-pointer items-center gap-2">
+          <Checkbox
+            checked={replaceGuide}
+            onCheckedChange={(v) => setReplaceGuide(v === true)}
+          />
+          Replace the guide too
+        </label>
+      )}
+      <ul className="flex flex-col gap-2">
+        {builds.map((b) => (
+          <li key={b.slug} className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <span className="truncate">{b.name}</span>
+              {b.linkedVariantId && <Badge variant="secondary">Linked</Badge>}
+              <Button
+                size="sm"
+                variant={b.linkedVariantId ? "default" : "outline"}
+                className="ml-auto"
+                disabled={update.isPending || picking?.slug === b.slug}
+                onClick={() => update.mutate({ target: b })}
+              >
+                Update
+              </Button>
+            </div>
+            {picking?.slug === b.slug && (
+              <div className="flex flex-wrap items-center gap-2 pl-4">
+                <span className="text-muted-foreground">Which variant?</span>
+                {getVariants(picking.saved).map((v, i) => (
+                  <Button
+                    key={v.id}
+                    size="sm"
+                    variant={v.id === b.linkedVariantId ? "default" : "outline"}
+                    disabled={update.isPending}
+                    onClick={() => update.mutate({ target: b, index: i })}
+                  >
+                    {v.label}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      {update.isError && (
+        <p className="text-destructive mt-2">{update.error.message}</p>
+      )}
+    </section>
   )
 }
 

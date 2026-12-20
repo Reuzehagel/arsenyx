@@ -136,7 +136,7 @@ function BuildViewerBodyInner({
   // Reserve height for the guide's lazy chunk only when GuideDisplay will
   // render something (else the reservation leaves an empty gap).
   const activeVariant = variants[activeIndex]
-  const hasGuide = hasGuideContent(build, activeVariant)
+  const hasGuide = hasGuideContent(build, variants, activeVariant)
 
   const {
     isTwin,
@@ -269,6 +269,7 @@ function BuildViewerBodyInner({
           <Suspense fallback={hasGuide ? <div className="min-h-40" /> : null}>
             <GuideDisplay
               build={build}
+              variants={variants}
               activeVariant={activeVariant}
               resolveGuideRef={resolveGuideRef}
             />
