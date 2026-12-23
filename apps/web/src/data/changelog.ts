@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Zaw stats now match the wiki: grip damage and speed, the crit or status penalty on Vargeet and Ekwana links, and two-handed damage. Korb is a one-handed grip.",
+      },
+      {
+        type: "fix",
+        description:
           "Deleting every variant except Main no longer loses the guide written for Main.",
       },
       {

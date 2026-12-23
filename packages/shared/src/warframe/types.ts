@@ -225,10 +225,9 @@ export interface ModularKitguns {
   loaders: Record<string, ModularKitgunLoader>
 }
 
-/** Zaw modifier tables, staged from the same wiki module for a future
- *  migration off the hand-maintained `zaw-data.ts` tables. Not yet consumed
- *  by the stat panel — the field semantics (esp. the two-handed multiplier)
- *  still need reconciling against the current zaw model before cutover. */
+/** A Zaw's stats are strike + grip + link: a grip's `speed` is the weapon's
+ *  base attack speed, a strike's and a link's are added to it. Crit and status
+ *  are ratios (0.18 = 18%). */
 export interface ModularZawStrike {
   critChance: number
   critMultiplier: number
@@ -237,6 +236,8 @@ export interface ModularZawStrike {
   damage: DamageTypes
   oneHanded: string
   twoHanded: string
+  /** Scales the summed damage when the grip is two-handed. */
+  twoHandedMultiplier: number
 }
 
 export interface ModularZawGrip {

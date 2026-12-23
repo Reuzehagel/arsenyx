@@ -53,7 +53,23 @@ const MODULAR = {
     },
     Loader: {},
   },
-  Zaw: { Strike: {}, Grip: {}, Link: {} },
+  Zaw: {
+    Strike: {
+      Dokrahm: {
+        CritChance: 0.18,
+        CritMultiplier: 2,
+        Damage: { Impact: 46.4, Puncture: 108.1, Slash: 154.5 },
+        Multi: { OneHanded: { Base: 1 }, TwoHanded: { Base: 0.93 } },
+        Speed: 0.083,
+        StatusChance: 0.18,
+        Type: { OneHanded: "Scythe", TwoHanded: "Heavy Blade" },
+      },
+    },
+    Grip: { Jayap: { Damage: 0, Speed: 0.917, Type: "TwoHanded" } },
+    Link: {
+      Jai: { CritChance: 0, Damage: -4, Speed: 0.083, StatusChance: 0 },
+    },
+  },
 }
 
 // Catalog weapon entries carry the attack-mode structure (zeroed damage, but
@@ -132,6 +148,17 @@ describe("mergeModular", () => {
   it("throws when a kitgun class table is missing", () => {
     const { KitgunSecondary: _, ...rest } = MODULAR
     expect(() => mergeModular(rest, WIKI)).toThrow(/KitgunSecondary/)
+  })
+
+  it("carries each zaw strike's two-handed damage multiplier", () => {
+    expect(data.zaw.strikes.Dokrahm!.twoHandedMultiplier).toBe(0.93)
+  })
+
+  it("throws when a zaw table is missing", () => {
+    const { Grip: _, ...zaw } = MODULAR.Zaw
+    expect(() => mergeModular({ ...MODULAR, Zaw: zaw }, WIKI)).toThrow(
+      /Zaw\.Grip/,
+    )
   })
 
   it("emits loaders with additive modifiers and magazine tier", () => {

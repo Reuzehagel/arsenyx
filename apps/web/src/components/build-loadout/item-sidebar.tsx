@@ -176,11 +176,11 @@ export function ItemSidebar({
     set({ operatorAmp: next.join("-") })
   }
 
-  // Kitgun chambers ship zero-stat; reconstruct from the selected grip+loader
-  // using the wiki-sourced modifier tables. Only fetched for kitgun items.
+  // Kitgun and zaw stats depend on the selected parts; the wiki-sourced part
+  // tables are only fetched for those items.
   const { data: modular } = useQuery({
     ...modularQuery,
-    enabled: isKitgunItem,
+    enabled: isKitgunItem || isZawItem,
   })
 
   const incarnonActive = showIncarnon && incarnonEnabled
@@ -229,7 +229,7 @@ export function ItemSidebar({
         showMaxStacks,
         extras,
         incarnonStats,
-        modular: modular?.kitgun,
+        modular,
       }),
     [
       item,

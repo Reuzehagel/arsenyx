@@ -185,6 +185,13 @@ function buildLoaders(
 }
 
 function buildZaws(zaw: Raw | undefined): ModularZaws {
+  for (const table of ["Strike", "Grip", "Link"]) {
+    if (Object.keys((zaw?.[table] as Raw | undefined) ?? {}).length === 0) {
+      throw new Error(
+        `[merge-modular] Module:Modular/data has no Zaw.${table} entries — did the wiki rename the table?`,
+      )
+    }
+  }
   const strikes: ModularZaws["strikes"] = {}
   const grips: ModularZaws["grips"] = {}
   const links: ModularZaws["links"] = {}
@@ -192,6 +199,13 @@ function buildZaws(zaw: Raw | undefined): ModularZaws {
     for (const [name, s] of Object.entries(
       (zaw.Strike as Record<string, Raw>) ?? {},
     )) {
+      const multi = s.Multi as { TwoHanded?: { Base?: number } } | undefined
+      const twoHandedMultiplier = multi?.TwoHanded?.Base
+      if (twoHandedMultiplier === undefined) {
+        throw new Error(
+          `[merge-modular] Zaw strike "${name}" has no Multi.TwoHanded.Base — did the wiki rename it?`,
+        )
+      }
       const type = (s.Type as { OneHanded?: string; TwoHanded?: string }) ?? {}
       strikes[name] = {
         critChance: (s.CritChance as number) ?? 0,
@@ -201,6 +215,7 @@ function buildZaws(zaw: Raw | undefined): ModularZaws {
         damage: lowerDamage(s.Damage as Record<string, unknown>),
         oneHanded: type.OneHanded ?? "",
         twoHanded: type.TwoHanded ?? "",
+        twoHandedMultiplier,
       }
     }
     for (const [name, g] of Object.entries(
