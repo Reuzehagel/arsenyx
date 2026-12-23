@@ -2,12 +2,22 @@ import type { SavedVariant } from "@arsenyx/shared/warframe/build-data"
 import type { VariantMode } from "@arsenyx/shared/warframe/build-data"
 import { MAX_VARIANTS } from "@arsenyx/shared/warframe/build-doc"
 
+import type { BuildWideExtras } from "@/lib/build/extras"
+import {
+  isBlankBuild,
+  variantRoom,
+  withDistinctLabels,
+} from "@/lib/build/merge-builds"
 import type { SetVariants } from "@/lib/build/variants"
-import { newVariantSeed } from "@/lib/codec/build-codec-adapter"
+import { linkVariants, newVariantSeed } from "@/lib/codec/build-codec-adapter"
 
 interface VariantActions {
   switchVariant: (i: number) => void
   addVariant: () => void
+  /** Take in variants of other builds, then show the first of them. An empty
+   *  build is replaced, build-wide settings (`extras`) included; otherwise, in
+   *  linked mode, they take this build's forma and shards. */
+  addVariants: (incoming: SavedVariant[], extras: BuildWideExtras) => void
   duplicateActive: (label?: string) => void
   deleteActive: () => void
   renameActive: (label: string) => void
@@ -30,7 +40,11 @@ export function useVariantActions(opts: {
   /** `variants` with the active variant's live edits folded in (and, in
    *  linked mode, its shards and form's forma copied onto the others). */
   captureVariants: () => SavedVariant[]
-  activate: (next: SavedVariant[], index: number) => void
+  activate: (
+    next: SavedVariant[],
+    index: number,
+    buildWide?: BuildWideExtras,
+  ) => void
   /** Twin-frames: the form whose variants are currently shown. Variant CRUD
    *  is scoped to this form (its own MAX_VARIANTS budget). 0 for normal
    *  frames (all variants share form 0). */
@@ -89,6 +103,37 @@ export function useVariantActions(opts: {
       seeded,
     )
     activate([...seeded, blank], seeded.length)
+  }
+
+  const addVariants = (incoming: SavedVariant[], extras: BuildWideExtras) => {
+    const captured = captureVariants()
+    const blank = isBlankBuild(captured)
+    // A twin-frame keeps its empty variant for any form nothing arrives for.
+    const kept = blank
+      ? captured.filter((v) => !incoming.some((n) => formOf(n) === formOf(v)))
+      : captured
+    const added: SavedVariant[] = []
+    for (const v of incoming)
+      if (variantRoom([...kept, ...added])(formOf(v)) > 0)
+        added.push({ ...v, id: newVariantId() })
+    if (added.length === 0) return
+    let next = [
+      ...kept,
+      ...withDistinctLabels(
+        kept.map((v) => v.label),
+        added,
+      ),
+    ]
+    if (variantMode === "linked") {
+      // Give each form one forma set: the one it had, or its first arrival's.
+      next = next.map((v) => ({
+        ...v,
+        formaPolarities: next.find((o) => formOf(o) === formOf(v))
+          ?.formaPolarities,
+      }))
+      next = linkVariants(next, blank ? kept.length : clampedActiveIndex)
+    }
+    activate(next, kept.length, blank ? extras : undefined)
   }
 
   const duplicateActive = (label?: string) => {
@@ -150,6 +195,7 @@ export function useVariantActions(opts: {
   return {
     switchVariant,
     addVariant,
+    addVariants,
     duplicateActive,
     deleteActive,
     renameActive,

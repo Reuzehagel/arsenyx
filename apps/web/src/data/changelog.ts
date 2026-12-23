@@ -16,6 +16,16 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "feat",
         description:
+          "Add variants from other builds of the same item: paste their links in the editor and pick the variants you want. It points out settings that differ, like the bonus element.",
+      },
+      {
+        type: "feat",
+        description:
+          "Once a build fits its capacity, Reduce forma looks for a plan that needs fewer forma. It re-plans the polarities for all variants together and keeps shared mods in the same slots where it can.",
+      },
+      {
+        type: "feat",
+        description:
           "A Polarities button above the mod grid shows every slot's polarity without the mods, on builds and in the editor.",
       },
       {

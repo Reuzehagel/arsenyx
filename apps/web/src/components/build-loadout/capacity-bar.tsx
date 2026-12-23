@@ -1,3 +1,5 @@
+import type { ReactNode } from "react"
+
 import { cn } from "@/lib/util/utils"
 
 export function CapacityBar({
@@ -6,6 +8,7 @@ export function CapacityBar({
   autoFormaCount,
   autoFormaNoFix,
   onAutoForma,
+  onReduceForma,
 }: {
   used: number
   max: number
@@ -16,6 +19,8 @@ export function CapacityBar({
    * "No fix found" state so the user sees something happen. */
   autoFormaNoFix?: boolean
   onAutoForma?: () => void
+  /** Offered once the build fits: look for a plan with fewer forma. */
+  onReduceForma?: () => void
 }) {
   const pctVal = max > 0 ? Math.min(100, (used / max) * 100) : 0
   const over = used > max
@@ -70,16 +75,41 @@ export function CapacityBar({
           style={{ transform: `scaleX(${pctVal / 100})` }}
         />
       </div>
-      {showAutoForma && (
-        <button
-          type="button"
-          onClick={onAutoForma}
-          title={buttonTitle}
-          className="text-muted-foreground hover:bg-accent/40 hover:text-foreground mt-1 inline-flex items-center justify-center rounded-md border px-2 py-1 text-xs transition-colors"
-        >
+      {showAutoForma ? (
+        <PlannerButton onClick={onAutoForma} title={buttonTitle}>
           {buttonLabel}
-        </button>
+        </PlannerButton>
+      ) : (
+        onReduceForma && (
+          <PlannerButton
+            onClick={onReduceForma}
+            title="Re-plan every slot's polarity to fit all variants with fewer forma"
+          >
+            {autoFormaNoFix ? "No cheaper plan found" : "Reduce forma…"}
+          </PlannerButton>
+        )
       )}
     </div>
+  )
+}
+
+function PlannerButton({
+  onClick,
+  title,
+  children,
+}: {
+  onClick: () => void
+  title: string
+  children: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={title}
+      className="text-muted-foreground hover:bg-accent/40 hover:text-foreground mt-1 inline-flex items-center justify-center rounded-md border px-2 py-1 text-xs transition-colors"
+    >
+      {children}
+    </button>
   )
 }

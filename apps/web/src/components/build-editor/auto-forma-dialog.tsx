@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { FullAutoFormaPlan } from "@/lib/build/auto-forma"
+import type { FewestFormaPlan, FullAutoFormaPlan } from "@/lib/build/auto-forma"
 import { slotIndex, slotKind } from "@/lib/build/slot-id"
 import { capitalize } from "@/lib/util/utils"
 
@@ -63,11 +63,27 @@ function diffArrangement(
   return moves
 }
 
+function fewestBlurb(plan: FewestFormaPlan): string {
+  const parts = [
+    `Fits every variant with ${plan.formaAfter} forma instead of ${plan.formaBefore}, by planning all polarities again. Elemental combinations stay the same.`,
+  ]
+  if (plan.maxRank > 30)
+    parts.push(
+      `That forma raises the max rank to ${plan.maxRank}, and the plan fits the capacity it gives.`,
+    )
+  if (plan.formaForRank > 0)
+    parts.push(
+      `${plan.formaForRank} of them can go on any slot, just for the ranks.`,
+    )
+  parts.push("Forma you've already used in-game can't be refunded.")
+  return parts.join(" ")
+}
+
 interface AutoFormaDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Ways to fit the build, best first. Never empty. */
-  plans: FullAutoFormaPlan[]
+  plans: (FullAutoFormaPlan | FewestFormaPlan)[]
   /** Variant labels by index, for display. */
   variantLabels: string[]
   /** Original placed maps by variant index, used to diff against the plan's
@@ -100,8 +116,10 @@ export function AutoFormaDialog({
     }))
     .filter((m) => m.moves.length > 0)
 
-  const stageBlurb =
-    plan.stage === 2
+  const fewest = "formaBefore" in plan ? plan : null
+  const stageBlurb = fewest
+    ? fewestBlurb(fewest)
+    : plan.stage === 2
       ? "Regular forma fits every variant once some mods swap slots. Elemental combinations stay the same."
       : plan.rearrangements.length > 0
         ? "Fitting every variant takes both Omni Forma and swapping some mods. Elemental combinations stay the same."
@@ -111,7 +129,9 @@ export function AutoFormaDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Auto-forma plan</DialogTitle>
+          <DialogTitle>
+            {fewest ? "Plan with fewer forma" : "Auto-forma plan"}
+          </DialogTitle>
           <DialogDescription>{stageBlurb}</DialogDescription>
         </DialogHeader>
 
@@ -130,11 +150,11 @@ export function AutoFormaDialog({
           </Tabs>
         )}
 
-        <div className="flex flex-col gap-4 text-sm">
+        <div className="flex max-h-[50vh] flex-col gap-4 overflow-y-auto text-sm">
           {regularFormas.length > 0 && (
             <section className="flex flex-col gap-1.5">
               <h4 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                Forma ({regularFormas.length})
+                {fewest ? "Polarized slots" : `Forma (${regularFormas.length})`}
               </h4>
               <ul className="flex flex-col gap-1">
                 {regularFormas.map((step) => (

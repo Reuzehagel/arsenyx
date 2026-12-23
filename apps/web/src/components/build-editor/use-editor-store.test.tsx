@@ -123,6 +123,64 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe("adding variants from other builds", () => {
+  const incoming = (label: string, name: string): SavedVariant => ({
+    id: "v0",
+    label,
+    slots: { "normal-0": { mod: mod(name), rank: 0 } },
+    arcanes: [],
+    shards: [],
+    formaPolarities: { "normal-0": "naramon" },
+  })
+  const extras = {
+    hasReactor: false,
+    zawComponents: undefined,
+    kitgunComponents: undefined,
+    lichBonusElement: null,
+  }
+
+  it("replaces an empty build, settings and forma included", () => {
+    openEditor()
+    act(() =>
+      store.variantActions.addVariants(
+        [incoming("A", "Serration"), incoming("B", "Hornet Strike")],
+        extras,
+      ),
+    )
+    expect(store.variants.map((v) => v.label)).toEqual(["A", "B"])
+    expect(new Set(store.variants.map((v) => v.id)).size).toBe(2)
+    expect(modIn(store.slots.placed)).toBe("Serration")
+    expect(store.slots.formaPolarities).toEqual({ "normal-0": "naramon" })
+    expect(store.extras.hasReactor).toBe(false)
+  })
+
+  it("keeps a started build's settings and forma, up to the variant limit", () => {
+    openEditor()
+    act(() => {
+      store.slots.placeAt("normal-0", mod("Vitality"))
+      store.slots.setForma("normal-0", "madurai")
+    })
+    act(() =>
+      store.variantActions.addVariants(
+        Array.from({ length: 6 }, () => incoming("A", "Serration")),
+        extras,
+      ),
+    )
+    expect(store.variants.map((v) => v.label)).toEqual([
+      "Main",
+      "A",
+      "A 2",
+      "A 3",
+      "A 4",
+    ])
+    expect(modIn(store.variants[0].slots)).toBe("Vitality")
+    expect(store.variants.map((v) => v.formaPolarities)).toEqual(
+      store.variants.map(() => ({ "normal-0": "madurai" })),
+    )
+    expect(store.extras.hasReactor).toBe(true)
+  })
+})
+
 describe("build editor session", () => {
   it("keeps each variant's edits across switches", () => {
     openEditor()
