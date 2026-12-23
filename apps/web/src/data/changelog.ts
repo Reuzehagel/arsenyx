@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Deleting every variant except Main no longer loses the guide written for Main.",
+      },
+      {
+        type: "fix",
+        description:
           "Kullervo Prime's stats at rank 30 are correct: 100 more health and armor than before, and no shields.",
       },
       {
