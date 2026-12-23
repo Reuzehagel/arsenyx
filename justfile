@@ -56,7 +56,7 @@ stop:
 setup:
     bun scripts/pass-env.mjs apps/api/.env bun run scripts/setup.ts
 
-# Refresh the two generated artifacts `typecheck` reads: apps/web's route tree
+# Refresh the two generated artifacts the type check reads: apps/web's route tree
 # and the Prisma client. Both are gitignored, so a fresh checkout has neither —
 # and, more often, a `git pull` that adds a route or edits schema.prisma leaves
 # a stale one behind. Stale artifacts surface as type errors in files you never
@@ -64,7 +64,7 @@ setup:
 gen: deps gen-routes gen-prisma
 
 # Missing or stale node_modules (fresh worktree, or a pull that added a
-# package) fails typecheck in files you never touched, or gen-routes deep in the
+# package) fails the type check in files you never touched, or gen-routes deep in the
 # vite build. Always sync: ~1.5s when already up to date.
 deps:
     @bun install --frozen-lockfile --silent
@@ -95,7 +95,6 @@ gen-routes:
 
 # Typecheck + lint + format-check across apps/web, apps/api, packages/shared.
 check: gen && test
-    bun run typecheck
     bun run lint
     bun run fmt:check
     bun run check:native-button

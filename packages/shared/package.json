@@ -10,7 +10,7 @@
     "./seo/*": "./src/seo/*.ts"
   },
   "scripts": {
-    "typecheck": "tsgo --noEmit",
+    "typecheck": "tsrs --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {

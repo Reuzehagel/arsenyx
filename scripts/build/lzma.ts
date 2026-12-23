@@ -12,7 +12,6 @@
  * callers to bridge callbacks → promises every time. One place to fix.
  */
 
-/// <reference path="./lzma.d.ts" />
 import lzma from "lzma"
 
 type DecompressResult = Uint8Array | string

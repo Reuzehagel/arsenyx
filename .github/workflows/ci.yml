@@ -60,9 +60,6 @@ jobs:
           DATA_VERSION_BASE: ${{ github.event_name == 'push' && github.event.before || format('origin/{0}', github.base_ref) }}
         run: bun run check:data-version
 
-      - name: Lint
-        run: bun run lint
-
       - name: Format check
         run: bun run fmt:check
 
@@ -79,9 +76,9 @@ jobs:
         run: bun run check:conventions
 
       - name: Build (web)
-        # Must run before typecheck — @tanstack/router-plugin generates
-        # apps/web/src/routeTree.gen.ts during vite build, and tsgo fails
-        # in apps/web without it.
+        # Must run before the type check — @tanstack/router-plugin generates
+        # apps/web/src/routeTree.gen.ts during vite build, and apps/web has
+        # type errors without it.
         working-directory: apps/web
         run: bun run build
 
@@ -92,8 +89,8 @@ jobs:
         # After Build (web) — apps/web's [assets] directory is ./dist.
         run: bun run check:wrangler
 
-      - name: Type-check (all workspaces)
-        run: bun run typecheck
+      - name: Lint and type-check (all workspaces)
+        run: bun run lint
 
       - name: Test (workspaces + build pipeline)
         run: bun run test

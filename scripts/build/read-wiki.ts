@@ -162,7 +162,7 @@ function readWikiModule(path: string): Record<string, unknown> {
     | { arguments: Node[] }
     | undefined
   if (!ret) throw new Error(`No return statement in ${path}`)
-  let arg: Node | undefined = ret.arguments[0]
+  let arg: Node = ret.arguments[0]
   if (!arg) throw new Error(`return has no argument in ${path}`)
 
   // `return { ... }` (most modules) or `return Foo` (a local, e.g. Mods/data).
