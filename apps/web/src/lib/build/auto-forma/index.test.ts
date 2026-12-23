@@ -20,7 +20,11 @@ vi.mock("@/lib/build/calculations", async (importOriginal) => {
 import { placedModsInSlotOrder } from "@/lib/build/slot-order"
 import { calculateWeaponStats } from "@/lib/stats"
 
-import { computeAutoFormaOptions, computeMultiVariantStage1Plan } from "."
+import {
+  computeAutoFormaOptions,
+  computeFewestFormaPlan,
+  computeMultiVariantStage1Plan,
+} from "."
 import ocucor from "../../../../public/data/items/secondary/ocucor.json"
 import modsAll from "../../../../public/data/mods-all.json"
 import { listFormaCandidates } from "./candidates"
@@ -369,6 +373,95 @@ describe("computeAutoFormaOptions", () => {
     })
     expect(plan).toBeUndefined()
     expect(evaluations.mock.calls.length).toBeLessThan(10_000)
+  })
+})
+
+describe("computeFewestFormaPlan", () => {
+  // The same two heavy mods, in different slots per variant.
+  const a = { mod: mod("madurai", 16, "A"), rank: 0 }
+  const b = { mod: mod("vazarin", 16, "B"), rank: 0 }
+  const variantSlots: Partial<Record<SlotId, PlacedMod>>[] = [
+    { "normal-0": a, "normal-1": b },
+    { "normal-2": b, "normal-3": a },
+  ]
+  const input = { ...emptyInputs(), hasReactor: false, variantSlots }
+
+  it("fits every variant with fewer forma and lines up shared mods", () => {
+    const plan = computeFewestFormaPlan({
+      ...input,
+      formaPolarities: {
+        "normal-0": "madurai",
+        "normal-1": "vazarin",
+        "normal-2": "vazarin",
+        "normal-3": "madurai",
+      },
+    })!
+    // 32 drain against a cap of 30: halving one mod is enough.
+    expect(plan.formaBefore).toBe(4)
+    expect(plan.formaAfter).toBe(1)
+    const arranged = variantSlots.map(
+      (before, i) =>
+        plan.rearrangements.find((r) => r.variantIndex === i)?.placed ?? before,
+    )
+    const slotsOf = (placed: (typeof arranged)[number]) =>
+      Object.entries(placed)
+        .map(([id, p]) => `${id} ${p?.mod.name}`)
+        .sort()
+    expect(slotsOf(arranged[1])).toEqual(slotsOf(arranged[0]))
+    for (const placed of arranged) {
+      const cap = calculateCapacity({
+        ...input,
+        formaPolarities: plan.formaPolarities,
+        placed,
+      })
+      expect(cap.used).toBeLessThanOrEqual(cap.max)
+    }
+  })
+
+  it("finds nothing when the build already uses the fewest", () => {
+    expect(
+      computeFewestFormaPlan({
+        ...input,
+        variantSlots: [variantSlots[0]],
+        formaPolarities: { "normal-0": "madurai" },
+      }),
+    ).toBeNull()
+  })
+
+  it("counts the forma an over-ranked item needs for its capacity", () => {
+    // 72 drain, 64 with one mod halved: rank 32 (one forma) gives 64.
+    const plan = (used: number, maxLevelCap?: number) =>
+      computeFewestFormaPlan({
+        ...input,
+        hasReactor: true,
+        maxLevelCap,
+        variantSlots: [
+          Object.fromEntries(
+            [16, 16, 16, 16, used - 64].map((drain, i) => [
+              normalSlotId(i),
+              { mod: mod("madurai", drain, `M${i}`), rank: 0 },
+            ]),
+          ),
+        ],
+        formaPolarities: Object.fromEntries(
+          Array.from({ length: 5 }, (_, i) => [normalSlotId(i), "madurai"]),
+        ),
+      })
+    expect(plan(72, 40)).toMatchObject({ formaAfter: 1, formaForRank: 0 })
+    // At a fixed rank 30, one halved mod leaves 64 of 60.
+    expect(plan(72)).toMatchObject({ formaAfter: 2, formaForRank: 0 })
+  })
+
+  it("never asks for Umbra Forma the build doesn't have", () => {
+    const umbral = { mod: mod("umbra", 16, "U"), rank: 0 }
+    const plan = computeFewestFormaPlan({
+      ...input,
+      variantSlots: [
+        { "normal-0": umbral, "normal-1": a, "normal-2": placed("vazarin", 4) },
+      ],
+      formaPolarities: { "normal-1": "madurai", "normal-2": "vazarin" },
+    })
+    expect(plan?.steps.map((s) => s.polarity)).toEqual(["madurai"])
   })
 })
 

@@ -17,6 +17,7 @@ import {
 } from "@/components/build-loadout/rank-hover"
 import { useBuildDerived } from "@/components/build-loadout/use-build-derived"
 import { authClient } from "@/lib/auth-client"
+import { isBlankBuild } from "@/lib/build/merge-builds"
 import { plexusPickerState } from "@/lib/build/plexus"
 import { slotKind } from "@/lib/build/slot-id"
 import { canBeAlternate } from "@/lib/build/slot-kind"
@@ -29,6 +30,7 @@ import { EditorHeader } from "./editor-header"
 import { EditorVariantBar } from "./editor-variant-bar"
 import { GuideEditor } from "./guide-editor"
 import { KeyboardHintBanner, KeyboardHintsStrip } from "./keyboard-hints"
+import { MergeBuildsDialog } from "./merge-builds-dialog"
 import { PublishDialog } from "./publish-dialog"
 import { SearchPanel } from "./search-panel"
 import { useAutoFormaPlanner } from "./use-auto-forma-planner"
@@ -85,6 +87,7 @@ export function EditorShell({
     slug,
     buildSlug,
     existingBuild,
+    allMods,
     allArcanes,
     conflictMap,
     storeKey,
@@ -119,6 +122,7 @@ export function EditorShell({
   } = store
 
   const [polarityView, setPolarityView] = useState(false)
+  const [mergeOpen, setMergeOpen] = useState(false)
   // Mode switch awaiting confirmation; null = no dialog.
   const [pendingVariantMode, setPendingVariantMode] =
     useState<VariantMode | null>(null)
@@ -405,6 +409,8 @@ export function EditorShell({
                   count: autoForma.reactiveAutoFormaPlan?.steps.length ?? 0,
                   noFix: autoForma.noFixFound,
                   onClick: autoForma.handleAutoForma,
+                  onReduce:
+                    formaCount > 0 ? autoForma.handleReduceForma : undefined,
                 },
               },
             }}
@@ -419,6 +425,7 @@ export function EditorShell({
                   variantActions.switchVariant(formVariants[local].globalIndex)
                 }
                 onAdd={variantActions.addVariant}
+                onAddFromBuilds={() => setMergeOpen(true)}
                 onDuplicate={variantActions.duplicateActive}
                 onDelete={variantActions.deleteActive}
                 onRename={variantActions.renameActive}
@@ -523,6 +530,21 @@ export function EditorShell({
       />
 
       {riven.dialog}
+
+      {mergeOpen && (
+        <MergeBuildsDialog
+          item={item}
+          category={category}
+          currentVariants={capture.captureVariants()}
+          currentExtras={extras}
+          blank={isBlankBuild(capture.captureVariants())}
+          sharesForma={variantMode === "linked"}
+          allMods={allMods}
+          allArcanes={allArcanes}
+          onAdd={variantActions.addVariants}
+          onClose={() => setMergeOpen(false)}
+        />
+      )}
 
       <VariantModeDialog
         target={pendingVariantMode}

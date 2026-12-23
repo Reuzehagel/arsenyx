@@ -11,7 +11,7 @@ import {
   effectivePolarity,
 } from "@/lib/build/calculations"
 
-import { slotIndex } from "../slot-id"
+import { slotIndex, slotKind } from "../slot-id"
 import { elementOrdering, type PlacementRule } from "./element-order"
 import type { IterBudget, SharedCapacityInput } from "./plan"
 
@@ -21,11 +21,21 @@ type Placed = Partial<Record<SlotId, PlacedMod>>
  *  move count both stay far below this). */
 const MAJOR = 10_000
 
+/** Weight of a mod sitting elsewhere than in the variants arranged before,
+ *  against 1 for a mod that moved. */
+const MISALIGNED = 20
+
+/** Where earlier variants put each mod, by uniqueName. */
+export type Anchors = Map<string, SlotId>
+
 /**
  * Rearrange a variant's normal-slot mods to fit capacity under
  * `formaPolarities`, keeping its elemental combinations intact. Moves as few
  * mods as it can. Returns `placed` itself if it already fits, or `null` if no
  * arrangement does.
+ *
+ * With `anchors`, it prefers each mod's anchored slot over its current one,
+ * so a variant that already fits may still be rearranged.
  *
  * Aura / exilus / stance and drain-exempt Plexus slots stay put.
  */
@@ -34,45 +44,30 @@ export function tryArrangeVariant(
   shared: SharedCapacityInput,
   formaPolarities: Partial<Record<SlotId, Polarity>>,
   budget: IterBudget,
+  anchors?: Anchors,
 ): Placed | null {
   if (budget.count++ > budget.cap) return null
   const cap = calculateCapacity({ ...shared, placed, formaPolarities })
-  if (cap.used <= cap.max) return placed
+  if (cap.used <= cap.max && !anchors?.size) return placed
 
-  const slots: SlotId[] = []
-  const mods: PlacedMod[] = []
-  const homes: SlotId[] = []
-  const pinned: Placed = { ...placed }
-  for (let i = 0; i < shared.innates.normal.length; i++) {
-    if (shared.normalSlotConsumesDrain?.[i] === false) continue
-    const id = normalSlotId(i)
-    slots.push(id)
-    const mod = placed[id]
-    if (!mod) continue
-    mods.push(mod)
-    homes.push(id)
-    delete pinned[id]
-  }
-  if (mods.length === 0) return null
-
-  const polarities = slots.map((id) =>
-    effectivePolarity(
-      shared.innates.normal[slotIndex(id)],
-      formaPolarities[id],
-    ),
+  const { slots, mods, homes, pinned, drains, room, least, cache } = prepare(
+    placed,
+    shared,
+    formaPolarities,
+    budget,
   )
-  const drains = polarities.map((polarity) =>
-    mods.map((m) => effectiveDrainForMod(m.mod, m.rank, polarity)),
-  )
-  const currentDrain = homes.reduce(
-    (sum, home, m) => sum + drains[slots.indexOf(home)][m],
-    0,
-  )
-  const room = cap.max - (cap.used - currentDrain)
+  if (least > room) return null
+  if (mods.length === 0) return placed
 
   const drainOf = (assignment: number[]) =>
     assignment.reduce((sum, slot, m) => sum + drains[slot][m], 0)
-  const moved = (slot: number, m: number) => (slots[slot] === homes[m] ? 0 : 1)
+  const moved = (slot: number, m: number) => {
+    const anchor = anchors?.get(mods[m].mod.uniqueName)
+    return (
+      (slots[slot] === homes[m] ? 0 : 1) +
+      (anchor && slots[slot] !== anchor ? MISALIGNED : 0)
+    )
+  }
   const leastDrain = drains.map((row, slot) =>
     row.map((drain, m) => drain * MAJOR + moved(slot, m)),
   )
@@ -80,29 +75,8 @@ export function tryArrangeVariant(
     row.map((drain, m) => moved(slot, m) * MAJOR + drain),
   )
 
-  const search = (costs: number[][], rule?: PlacementRule) => {
-    budget.count += Math.ceil((slots.length << mods.length) / 256)
-    return assign(costs, mods.length, rule)
-  }
-
-  // Ignoring element order only makes fitting easier, so this rejects most
-  // forma combos before the per-order searches.
-  let cache = budget.variants.get(placed)
-  if (!cache) {
-    cache = { leastDrain: new Map() }
-    budget.variants.set(placed, cache)
-  }
-  const key = polarities
-    .map((p) => p ?? "")
-    .sort()
-    .join()
-  let least = cache.leastDrain.get(key)
-  if (least === undefined) {
-    const relaxed = search(leastDrain)
-    least = relaxed ? drainOf(relaxed) : Infinity
-    cache.leastDrain.set(key, least)
-  }
-  if (least > room) return null
+  const search = (costs: number[][], rule: PlacementRule) =>
+    assign(costs, mods.length, budget, rule)
 
   let best: number[] | null = null
   let bestCost = Infinity
@@ -127,17 +101,109 @@ export function tryArrangeVariant(
   return out
 }
 
+/** Whether some arrangement could fit if element order didn't matter. The
+ *  answer is the same however the normal slots' polarities are dealt out. */
+export function canEverFit(
+  placed: Placed,
+  shared: SharedCapacityInput,
+  formaPolarities: Partial<Record<SlotId, Polarity>>,
+  budget: IterBudget,
+): boolean {
+  budget.count++
+  const { least, room } = prepare(placed, shared, formaPolarities, budget)
+  return least <= room
+}
+
+/** What an arrangement costs in moved and misaligned mods. */
+export function arrangementCost(
+  before: Placed,
+  after: Placed,
+  anchors: Anchors,
+): number {
+  let cost = 0
+  for (const [id, mod] of Object.entries(after)) {
+    if (!mod || slotKind(id as SlotId) !== "normal") continue
+    const name = mod.mod.uniqueName
+    if (before[id as SlotId]?.mod.uniqueName !== name) cost += 1
+    const anchor = anchors.get(name)
+    if (anchor && anchor !== id) cost += MISALIGNED
+  }
+  return cost
+}
+
+function prepare(
+  placed: Placed,
+  shared: SharedCapacityInput,
+  formaPolarities: Partial<Record<SlotId, Polarity>>,
+  budget: IterBudget,
+) {
+  const cap = calculateCapacity({ ...shared, placed, formaPolarities })
+  const slots: SlotId[] = []
+  const mods: PlacedMod[] = []
+  const homes: SlotId[] = []
+  const pinned: Placed = { ...placed }
+  for (let i = 0; i < shared.innates.normal.length; i++) {
+    if (shared.normalSlotConsumesDrain?.[i] === false) continue
+    const id = normalSlotId(i)
+    slots.push(id)
+    const mod = placed[id]
+    if (!mod) continue
+    mods.push(mod)
+    homes.push(id)
+    delete pinned[id]
+  }
+
+  const polarities = slots.map((id) =>
+    effectivePolarity(
+      shared.innates.normal[slotIndex(id)],
+      formaPolarities[id],
+    ),
+  )
+  const drains = polarities.map((polarity) =>
+    mods.map((m) => effectiveDrainForMod(m.mod, m.rank, polarity)),
+  )
+  const currentDrain = homes.reduce(
+    (sum, home, m) => sum + drains[slots.indexOf(home)][m],
+    0,
+  )
+  const room = cap.max - (cap.used - currentDrain)
+
+  // Ignoring element order only makes fitting easier, so this rejects most
+  // forma combos before the per-order searches.
+  let cache = budget.variants.get(placed)
+  if (!cache) {
+    cache = { leastDrain: new Map() }
+    budget.variants.set(placed, cache)
+  }
+  const key = polarities
+    .map((p) => p ?? "")
+    .sort()
+    .join()
+  let least = cache.leastDrain.get(key)
+  if (least === undefined) {
+    const relaxed = assign(drains, mods.length, budget)
+    least = relaxed
+      ? relaxed.reduce((sum, slot, m) => sum + drains[slot][m], 0)
+      : Infinity
+    cache.leastDrain.set(key, least)
+  }
+  return { slots, mods, homes, pinned, drains, room, least, cache }
+}
+
 /**
  * Cheapest assignment of every mod to a distinct slot, as the slot per mod.
- * `slotCosts[slot][mod]` prices each pairing. Dynamic programming over (slot, set of mods placed so far), filling slots in
- * reading order so `rule` can judge a mod by what comes before it.
+ * `slotCosts[slot][mod]` prices each pairing. Dynamic programming over (slot,
+ * set of mods placed so far), filling slots in reading order so `rule` can
+ * judge a mod by what comes before it.
  */
 function assign(
   slotCosts: number[][],
   modCount: number,
+  budget: IterBudget,
   rule?: PlacementRule,
 ): number[] | null {
   const slotCount = slotCosts.length
+  budget.count += Math.ceil((slotCount << modCount) / 256)
   const size = 1 << modCount
   let costs = new Float64Array(size).fill(Infinity)
   costs[0] = 0

@@ -201,8 +201,12 @@ export function useEditorStore({
   /** Make `next[index]` the active variant. `next` must already hold the
    *  outgoing variant's live edits (see `captureVariants`). The target's own
    *  forma loads (per-variant; linked copies are already equal); the build-wide
-   *  extras carry over; history and the slot selection restart. */
-  const activate = (next: SavedVariant[], index: number) => {
+   *  extras carry over (or come from `buildWideFrom`); history and the slot selection restart. */
+  const activate = (
+    next: SavedVariant[],
+    index: number,
+    buildWideFrom: BuildWideExtras = extras,
+  ) => {
     const savedData = projectSavedVariant(savedDataAll, next[index])
     // Fitted to the target's form: a twin-frame form switch changes the layout.
     const targetLayout = getBuildLayout(
@@ -211,7 +215,7 @@ export function useEditorStore({
     )
     const loadout = loadoutFromSaved(savedData, item, category, targetLayout)
     const buildWide = Object.fromEntries(
-      BUILD_WIDE_EXTRAS.map((k) => [k, extras[k]]),
+      BUILD_WIDE_EXTRAS.map((k) => [k, buildWideFrom[k]]),
     ) as BuildWideExtras
     const nextExtras = reconcileModularParts(
       { ...extrasFromSaved(savedData, item, category), ...buildWide },

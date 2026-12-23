@@ -75,6 +75,14 @@ export const buildQuery = (slug: string, opts?: { countView?: boolean }) =>
     queryFn: () => fetchBuild(slug, opts),
   })
 
+/** A build to take variants from. Doesn't count as a view, and is cached apart
+ *  from the page's detail entry because that response has no partners. */
+export const mergeSourceQuery = (slug: string) =>
+  queryOptions({
+    queryKey: [...buildKeys.detail(slug), "merge-source"] as const,
+    queryFn: () => fetchBuild(slug, { countView: false }),
+  })
+
 /** The build being edited, or null for a new build — so the editor can
  *  suspend on it unconditionally. Shares `buildQuery`'s cache entry. */
 export const editedBuildQuery = (slug: string | undefined) =>

@@ -40,6 +40,7 @@ export function EditorVariantBar({
   activeIndex,
   onSwitch,
   onAdd,
+  onAddFromBuilds,
   onDuplicate,
   onDelete,
   onRename,
@@ -56,6 +57,8 @@ export function EditorVariantBar({
   activeIndex: number
   onSwitch: (index: number) => void
   onAdd: () => void
+  /** Open the "add variants from other builds" dialog. */
+  onAddFromBuilds: () => void
   onDuplicate: (label?: string) => void
   onDelete: () => void
   onRename: (label: string) => void
@@ -109,6 +112,7 @@ export function EditorVariantBar({
           </TooltipTrigger>
           <TooltipContent>Add an empty build variant</TooltipContent>
         </Tooltip>
+        <FromBuildsButton onClick={onAddFromBuilds} />
       </div>
     )
   }
@@ -124,6 +128,7 @@ export function EditorVariantBar({
       atCap={atCap}
       onSwitch={onSwitch}
       onAdd={onAdd}
+      onAddFromBuilds={onAddFromBuilds}
       onDuplicate={onDuplicate}
       onDelete={onDelete}
       onRename={onRename}
@@ -143,6 +148,7 @@ function EditorVariantBarMulti({
   atCap,
   onSwitch,
   onAdd,
+  onAddFromBuilds,
   onDuplicate,
   onDelete,
   onRename,
@@ -158,6 +164,8 @@ function EditorVariantBarMulti({
   atCap: boolean
   onSwitch: (index: number) => void
   onAdd: () => void
+  /** Open the "add variants from other builds" dialog. */
+  onAddFromBuilds: () => void
   onDuplicate: (label?: string) => void
   onDelete: () => void
   onRename: (label: string) => void
@@ -301,6 +309,7 @@ function EditorVariantBarMulti({
           <Plus data-icon="inline-start" />
           Variant
         </Button>
+        <FromBuildsButton onClick={onAddFromBuilds} disabled={atCap} />
         <span aria-hidden className="bg-border mx-0.5 h-4 w-px" />
         <Tooltip>
           <TooltipTrigger
@@ -330,5 +339,31 @@ function EditorVariantBarMulti({
         </Tooltip>
       </div>
     </div>
+  )
+}
+
+function FromBuildsButton({
+  onClick,
+  disabled,
+}: {
+  onClick: () => void
+  disabled?: boolean
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={onClick}
+      disabled={disabled}
+      title={
+        disabled
+          ? `Maximum of ${MAX_VARIANTS} variants per build`
+          : "Add variants from other builds of this item"
+      }
+      className="text-muted-foreground"
+    >
+      <Plus data-icon="inline-start" />
+      From builds
+    </Button>
   )
 }
