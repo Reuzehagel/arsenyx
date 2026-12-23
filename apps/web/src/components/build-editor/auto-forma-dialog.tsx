@@ -1,9 +1,18 @@
-import type { PlacedMod, SlotId } from "@arsenyx/shared/warframe/build-data"
+import {
+  auraSlotId,
+  normalSlotId,
+  type PlacedMod,
+  type SlotId,
+} from "@arsenyx/shared/warframe/build-data"
 import type { Polarity } from "@arsenyx/shared/warframe/types"
-import { ArrowRight, Sparkle } from "lucide-react"
+import { ArrowRight } from "lucide-react"
 import { useState } from "react"
 
-import { PolarityIcon } from "@/components/build-loadout/polarity"
+import { PolarityIcon, polarityName } from "@/components/build-loadout/polarity"
+import {
+  VARIANT_TRACK,
+  VariantTab,
+} from "@/components/build-loadout/variant-tab"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -14,13 +23,22 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { FewestFormaPlan, FullAutoFormaPlan } from "@/lib/build/auto-forma"
+import type { FewestFormaPlan } from "@/lib/build/auto-forma"
+import { effectivePolarity } from "@/lib/build/calculations"
+import type { BuildLayout } from "@/lib/build/layout"
+import {
+  innatePolarityForSlot,
+  type InnatePolarities,
+} from "@/lib/build/polarities"
 import { slotIndex, slotKind } from "@/lib/build/slot-id"
-import { capitalize } from "@/lib/util/utils"
+import { cn } from "@/lib/util/utils"
 
-/** Human-readable slot name for the dialog. `aura-2` → "Aura 3" (one-based,
- * matching how the game numbers slots). Stance/exilus get their kind name;
- * normal slots get "Slot N" with one-based indexing. */
+import type { PlanOption } from "./use-auto-forma-planner"
+
+type Placed = Partial<Record<SlotId, PlacedMod>>
+type FormaMap = Partial<Record<SlotId, Polarity>>
+
+/** One-based, matching how the game numbers slots. */
 function slotLabel(id: SlotId): string {
   switch (slotKind(id)) {
     case "exilus":
@@ -28,54 +46,46 @@ function slotLabel(id: SlotId): string {
     case "stance":
       return "Stance"
     case "aura":
-      return `Aura ${slotIndex(id) + 1}`
+      return slotIndex(id) === 0 ? "Aura" : `Aura ${slotIndex(id) + 1}`
     case "normal":
       return `Slot ${slotIndex(id) + 1}`
   }
 }
 
-function polarityLabel(p: Polarity): string {
-  if (p === "any") return "Omni Forma"
-  if (p === "universal") return "Universal (cleared)"
-  return capitalize(p)
-}
+const isFewestPlan = (plan: PlanOption["plan"]): plan is FewestFormaPlan =>
+  plan.stage === "fewest"
 
-/** Diff one variant's `before` vs `after` placed maps into per-mod moves
- * for human-readable display. Each entry is "{Mod}: {srcSlot} → {dstSlot}". */
-function diffArrangement(
-  before: Partial<Record<SlotId, PlacedMod>>,
-  after: Partial<Record<SlotId, PlacedMod>>,
-): { modName: string; from: SlotId; to: SlotId }[] {
-  // Map mod uniqueName → its slot in `after`.
-  const afterByMod = new Map<string, SlotId>()
+/** Where each mod that changes slot comes from, by its new slot. */
+function movedFrom(before: Placed, after: Placed): Map<SlotId, SlotId> {
+  const homes = new Map<string, SlotId>()
+  for (const [id, mod] of Object.entries(before))
+    if (mod) homes.set(mod.mod.uniqueName, id as SlotId)
+  const moves = new Map<SlotId, SlotId>()
   for (const [id, mod] of Object.entries(after)) {
-    if (mod) afterByMod.set(mod.mod.uniqueName, id as SlotId)
-  }
-  const moves: { modName: string; from: SlotId; to: SlotId }[] = []
-  for (const [rawFrom, mod] of Object.entries(before)) {
-    if (!mod) continue
-    const to = afterByMod.get(mod.mod.uniqueName)
-    if (!to) continue // Mod removed (shouldn't happen for auto-forma but be defensive)
-    if (to !== rawFrom) {
-      moves.push({ modName: mod.mod.name, from: rawFrom as SlotId, to })
-    }
+    const from = mod && homes.get(mod.mod.uniqueName)
+    if (from && from !== id) moves.set(id as SlotId, from)
   }
   return moves
 }
 
-function fewestBlurb(plan: FewestFormaPlan): string {
-  const parts = [
-    `Fits every variant with ${plan.formaAfter} forma instead of ${plan.formaBefore}, by planning all polarities again. Elemental combinations stay the same.`,
-  ]
-  if (plan.maxRank > 30)
-    parts.push(
-      `That forma raises the max rank to ${plan.maxRank}, and the plan fits the capacity it gives.`,
-    )
-  if (plan.formaForRank > 0)
-    parts.push(
-      `${plan.formaForRank} of them can go on any slot, just for the ranks.`,
-    )
-  parts.push("Forma you've already used in-game can't be refunded.")
+function planNotes(plan: PlanOption["plan"], moves: boolean): string {
+  const parts: string[] = []
+  if (isFewestPlan(plan)) {
+    if (!plan.before)
+      parts.push(
+        "Every variant gets this forma in place of its own, and keeps its Archon Shards.",
+      )
+    if (plan.maxRank > 30)
+      parts.push(`This forma raises the max rank to ${plan.maxRank}.`)
+    if (plan.formaForRank > 0)
+      parts.push(
+        `${plan.formaForRank} of them can go on any slot, just for the ranks.`,
+      )
+  }
+  if (moves)
+    parts.push("Moving the mods doesn't change elemental combinations.")
+  if (isFewestPlan(plan))
+    parts.push("Forma you've already used in-game can't be refunded.")
   return parts.join(" ")
 }
 
@@ -83,152 +93,150 @@ interface AutoFormaDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Ways to fit the build, best first. Never empty. */
-  plans: (FullAutoFormaPlan | FewestFormaPlan)[]
-  /** Variant labels by index, for display. */
-  variantLabels: string[]
-  /** Original placed maps by variant index, used to diff against the plan's
-   * arranged maps. */
-  originalVariantSlots: Partial<Record<SlotId, PlacedMod>>[]
-  onApply: (plan: FullAutoFormaPlan) => void
+  options: PlanOption[]
+  /** Each variant as it is now, by variant index. */
+  variants: { label: string; placed: Placed; formaPolarities: FormaMap }[]
+  activeIndex: number
+  innates: InnatePolarities
+  layout: BuildLayout
+  /** Normal slots per row, as in the editor's own grid. */
+  columns: 4 | 5
+  onApply: (chosen: Pick<PlanOption, "plan" | "scope">) => void
 }
 
 export function AutoFormaDialog({
   open,
   onOpenChange,
-  plans,
-  variantLabels,
-  originalVariantSlots,
+  options,
+  variants,
+  activeIndex,
+  innates,
+  layout,
+  columns,
   onApply,
 }: AutoFormaDialogProps) {
   const [selected, setSelected] = useState(0)
-  const plan = plans[selected] ?? plans[0]
-  const formaSteps = plan.steps
-  const regularFormas = formaSteps.filter((s) => s.polarity !== "any")
-  const omniFormas = formaSteps.filter((s) => s.polarity === "any")
-  // Pre-compute per-variant move lists (skip variants without moves).
-  const moveLists = plan.rearrangements
-    .map((arr) => ({
-      arr,
-      moves: diffArrangement(
-        originalVariantSlots[arr.variantIndex] ?? {},
-        arr.placed,
-      ),
-    }))
-    .filter((m) => m.moves.length > 0)
+  const [preferLeastOmni, setPreferLeastOmni] = useState(false)
+  const [previewed, setPreviewed] = useState(activeIndex)
 
-  const fewest = "formaBefore" in plan ? plan : null
-  const stageBlurb = fewest
-    ? fewestBlurb(fewest)
-    : plan.stage === 2
-      ? "Regular forma fits every variant once some mods swap slots. Elemental combinations stay the same."
-      : plan.rearrangements.length > 0
-        ? "Fitting every variant takes both Omni Forma and swapping some mods. Elemental combinations stay the same."
-        : "Omni Forma fits every variant with all mods where they are."
+  const option = options[selected] ?? options[0]
+  const { scope, leastOmni } = option
+  const plan = preferLeastOmni && leastOmni ? leastOmni : option.plan
+
+  const shown = scope === "all" ? previewed : activeIndex
+  const before = variants[shown]
+  const placed =
+    plan.rearrangements.find((r) => r.variantIndex === shown)?.placed ??
+    before.placed
+  const moves = movedFrom(before.placed, placed)
+  // The other twin-frame form's variants and empty ones have nothing to show.
+  const previewable = variants.flatMap((v, i) =>
+    i === activeIndex || Object.values(v.placed).some(Boolean) ? [i] : [],
+  )
+
+  const tile = (id: SlotId) => {
+    const innate = innatePolarityForSlot(innates, id)
+    return (
+      <PlanSlot
+        key={id}
+        id={id}
+        mod={placed[id]}
+        from={moves.get(id)}
+        polarityBefore={effectivePolarity(innate, before.formaPolarities[id])}
+        polarity={effectivePolarity(innate, plan.formaPolarities[id])}
+      />
+    )
+  }
+  const topIds: SlotId[] = [
+    ...(layout.auraSlotCount > 0 ? [auraSlotId(0)] : []),
+    ...(placed.stance ? (["stance"] as const) : []),
+    ...(layout.showExilus ? (["exilus"] as const) : []),
+    ...Array.from({ length: Math.max(0, layout.auraSlotCount - 1) }, (_, i) =>
+      auraSlotId(i + 1),
+    ),
+  ]
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>
-            {fewest ? "Plan with fewer forma" : "Auto-forma plan"}
+            {isFewestPlan(plan) ? "Reduce forma" : "Auto-fix"}
+            {scope === "active" &&
+              previewable.length > 1 &&
+              ` for ${before.label || "this variant"}`}
           </DialogTitle>
-          <DialogDescription>{stageBlurb}</DialogDescription>
+          <DialogDescription render={<div />}>
+            <PlanCost plan={plan} />
+          </DialogDescription>
         </DialogHeader>
 
-        {plans.length > 1 && (
-          <Tabs
-            value={selected}
-            onValueChange={(value) => setSelected(value as number)}
-          >
-            <TabsList className="w-full">
-              {plans.map((p, i) => (
-                <TabsTrigger key={p.stage} value={i}>
-                  {p.stage === 2 ? "Move mods" : "Use Omni Forma"}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )}
-
-        <div className="flex max-h-[50vh] flex-col gap-4 overflow-y-auto text-sm">
-          {regularFormas.length > 0 && (
-            <section className="flex flex-col gap-1.5">
-              <h4 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                {fewest ? "Polarized slots" : `Forma (${regularFormas.length})`}
-              </h4>
-              <ul className="flex flex-col gap-1">
-                {regularFormas.map((step) => (
-                  <li
-                    key={step.id}
-                    className="flex items-center gap-2 rounded-md border px-2 py-1"
-                  >
-                    <span className="font-medium">{slotLabel(step.id)}</span>
-                    <ArrowRight className="text-muted-foreground size-3.5" />
-                    <PolarityIcon polarity={step.polarity} className="size-4" />
-                    <span>{polarityLabel(step.polarity)}</span>
-                  </li>
+        <div className="flex flex-col gap-2 empty:hidden sm:flex-row">
+          {options.length > 1 && (
+            <Tabs
+              className="flex-1"
+              value={selected}
+              onValueChange={(value) => setSelected(value as number)}
+            >
+              <TabsList className="w-full">
+                {options.map(({ label }, i) => (
+                  <TabsTrigger key={label} value={i}>
+                    {label}
+                  </TabsTrigger>
                 ))}
-              </ul>
-            </section>
+              </TabsList>
+            </Tabs>
           )}
-
-          {omniFormas.length > 0 && (
-            <section className="flex flex-col gap-1.5">
-              <h4 className="text-warning flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
-                <Sparkle className="size-3.5" />
-                Omni Forma ({omniFormas.length})
-              </h4>
-              <p className="text-muted-foreground text-xs">
-                Omni Forma matches every polarity except Umbra, but each one
-                costs 4 Forma to craft.
-              </p>
-              <ul className="flex flex-col gap-1">
-                {omniFormas.map((step) => (
-                  <li
-                    key={step.id}
-                    className="border-warning/30 bg-warning/10 flex items-center gap-2 rounded-md border px-2 py-1"
-                  >
-                    <span className="font-medium">{slotLabel(step.id)}</span>
-                    <ArrowRight className="text-muted-foreground size-3.5" />
-                    <PolarityIcon polarity="any" className="size-4" />
-                    <span>Universal</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          {moveLists.length > 0 && (
-            <section className="flex flex-col gap-1.5">
-              <h4 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-                Mod rearrangement
-              </h4>
-              {moveLists.map(({ arr, moves }) => (
-                <div key={arr.variantIndex} className="flex flex-col gap-1">
-                  <span className="text-muted-foreground text-xs">
-                    {variantLabels[arr.variantIndex] ??
-                      `Variant ${arr.variantIndex + 1}`}
-                  </span>
-                  <ul className="flex flex-col gap-1">
-                    {moves.map((m, i) => (
-                      <li
-                        key={`${arr.variantIndex}-${i}`}
-                        className="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1"
-                      >
-                        <span className="font-medium">{m.modName}</span>
-                        <span className="text-muted-foreground">
-                          {slotLabel(m.from)}
-                        </span>
-                        <ArrowRight className="text-muted-foreground size-3.5" />
-                        <span>{slotLabel(m.to)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </section>
+          {leastOmni && (
+            <Tabs
+              className="flex-1"
+              value={preferLeastOmni ? "omni" : "forma"}
+              onValueChange={(value) => setPreferLeastOmni(value === "omni")}
+            >
+              <TabsList className="w-full">
+                <TabsTrigger value="forma">Fewest forma</TabsTrigger>
+                <TabsTrigger value="omni">Least Omni Forma</TabsTrigger>
+              </TabsList>
+            </Tabs>
           )}
         </div>
+
+        <div className="bg-background/50 flex max-h-[55vh] flex-col gap-3 overflow-y-auto rounded-lg border p-3">
+          {scope === "all" && previewable.length > 1 && (
+            <div
+              role="tablist"
+              aria-label="Preview variant"
+              className={cn(VARIANT_TRACK, "self-center")}
+            >
+              {previewable.map((i) => (
+                <VariantTab
+                  key={i}
+                  active={i === shown}
+                  onClick={() => setPreviewed(i)}
+                >
+                  {variants[i].label || `Variant ${i + 1}`}
+                </VariantTab>
+              ))}
+            </div>
+          )}
+          {topIds.length > 0 && (
+            <div className="flex flex-wrap justify-center gap-2 *:w-[calc(50%-0.25rem)] sm:*:w-[calc(25%-0.375rem)]">
+              {topIds.map(tile)}
+            </div>
+          )}
+          <div
+            className={cn(
+              "grid grid-cols-2 gap-2",
+              columns === 5 ? "sm:grid-cols-5" : "sm:grid-cols-4",
+            )}
+          >
+            {innates.normal.map((_, i) => tile(normalSlotId(i)))}
+          </div>
+        </div>
+
+        <p className="text-muted-foreground text-xs text-pretty">
+          {planNotes(plan, plan.rearrangements.length > 0)}
+        </p>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -236,14 +244,143 @@ export function AutoFormaDialog({
           </Button>
           <Button
             onClick={() => {
-              onApply(plan)
+              onApply({ plan, scope })
               onOpenChange(false)
             }}
           >
-            Apply
+            {scope === "all" && previewable.length > 1
+              ? "Apply to all variants"
+              : "Apply"}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** What the plan costs, next to what the build costs now. */
+function PlanCost({ plan }: { plan: PlanOption["plan"] }) {
+  if (!isFewestPlan(plan))
+    return (
+      <div className="flex flex-wrap gap-x-6 gap-y-1">
+        <Cost label="Forma to add" after={plan.steps.length - plan.omniCount} />
+        <Cost label="Omni Forma to add" after={plan.omniCount} />
+      </div>
+    )
+  const { before, formaAfter, omniAfter, rareAfter } = plan
+  const umbraBefore = before && before.rare - before.omni
+  const umbraAfter = rareAfter - omniAfter
+  return (
+    <div className="flex flex-wrap gap-x-6 gap-y-1">
+      <Cost label="Forma" before={before?.forma} after={formaAfter} />
+      <Cost
+        label="Omni Forma among them"
+        before={before?.omni}
+        after={omniAfter}
+      />
+      {umbraBefore !== undefined && umbraBefore !== umbraAfter && (
+        <Cost
+          label="Umbra Forma among them"
+          before={umbraBefore}
+          after={umbraAfter}
+        />
+      )}
+    </div>
+  )
+}
+
+function Cost({
+  label,
+  before,
+  after,
+}: {
+  label: string
+  before?: number
+  after: number
+}) {
+  return (
+    <span className="inline-flex items-center gap-1.5 tabular-nums">
+      {label}
+      {before !== undefined && before !== after && (
+        <>
+          <span className="text-lg">{before}</span>
+          <ArrowRight aria-label="to" className="size-3.5" />
+        </>
+      )}
+      <span className="text-foreground text-lg font-semibold">{after}</span>
+    </span>
+  )
+}
+
+/** One slot after the plan: its mod, and its polarity next to the old one when
+ *  that changes. */
+function PlanSlot({
+  id,
+  mod,
+  from,
+  polarityBefore,
+  polarity,
+}: {
+  id: SlotId
+  mod?: PlacedMod
+  from?: SlotId
+  polarityBefore?: Polarity
+  polarity?: Polarity
+}) {
+  const repolarized = polarityBefore !== polarity
+  return (
+    <div
+      className={cn(
+        "bg-card flex min-h-18 flex-col gap-1 rounded-md border px-2 py-1.5",
+        repolarized && "border-primary/60",
+      )}
+    >
+      <div className="text-muted-foreground flex h-6 items-center justify-between text-[11px]">
+        {slotLabel(id)}
+        <span className="flex items-center gap-1">
+          {repolarized && (
+            <>
+              <PolarityMark polarity={polarityBefore} />
+              <ArrowRight aria-label="to" className="size-3" />
+            </>
+          )}
+          <span className={cn(repolarized && "text-foreground")}>
+            <PolarityMark polarity={polarity} large={repolarized} />
+          </span>
+        </span>
+      </div>
+      <span
+        className={cn(
+          "text-sm leading-tight font-medium",
+          !mod && "text-muted-foreground/50",
+        )}
+      >
+        {mod?.mod.name ?? "Empty"}
+      </span>
+      {from && (
+        <span className="text-warning mt-auto text-[11px]">
+          Moved from {slotLabel(from)}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function PolarityMark({
+  polarity,
+  large,
+}: {
+  polarity?: Polarity
+  large?: boolean
+}) {
+  if (!polarity || polarity === "universal")
+    return <span aria-label="no polarity">–</span>
+  return (
+    <span title={polarityName(polarity)} className="flex">
+      <PolarityIcon
+        polarity={polarity}
+        className={large ? "size-6" : "size-4"}
+      />
+    </span>
   )
 }

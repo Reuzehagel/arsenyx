@@ -33,12 +33,19 @@ type Choice = Polarity | undefined
 /** Search steps before settling for the best layout found so far. */
 const SEARCH_CAP = 100_000
 
+/** The same for each step of the least-Omni search, which has fewer layouts to
+ *  try. */
+const LEAST_OMNI_CAP = 15_000
+
 /** Score per Omni or Umbra Forma: outweighs any number of misplaced mods. */
 const RARE_FORMA = 100_000
 
 const rareForma = (formaPolarities: FormaMap): number =>
   Object.values(formaPolarities).filter((p) => p === "any" || p === "umbra")
     .length
+
+const rareInSet = ({ special, normal }: PolaritySet): number =>
+  [...special, ...normal].filter((p) => p === "any" || p === "umbra").length
 
 const BASE_LEVEL_CAP = 30
 
@@ -77,14 +84,28 @@ interface PolaritySet {
   normal: Choice[]
 }
 
+/** How far a search may go, and what it has to beat. */
+interface SearchLimits {
+  maxForma: number
+  /** At `maxForma` itself, a layout must hold fewer Omni and Umbra Forma than
+   *  this. */
+  rareAtMax: number
+  /** The most Omni and Umbra polarities a layout may use. */
+  maxAny: number
+  maxUmbra: number
+  /** Search steps to spend. */
+  cap?: number
+}
+
 /**
  * Re-plan every slot's polarity from scratch, moving mods, for the fewest
  * forma that fit all variants. Among equals it prefers layouts that
  * keep shared mods in the same slot across variants, then ones that move fewer
  * mods. Elemental combinations never change.
  *
- * Null when it finds nothing cheaper than the current forma. Stance forma is a
- * separate item and stays as it is.
+ * Null when it finds nothing cheaper than the current forma: fewer of them, or
+ * as many with fewer Omni or Umbra Forma. Stance forma is a separate item and
+ * stays as it is.
  *
  * On an item that ranks past 30, forma also raises its capacity (see
  * `levelCapAfter`), so the count covers the ranks the plan relies on.
@@ -92,16 +113,151 @@ interface PolaritySet {
 export function computeFewestFormaPlan(
   input: MultiVariantInput,
 ): FewestFormaPlan | null {
-  const { innates } = input
   const formaBefore = formaNeeded(input)
+  const omniBefore = polarityCount(input, input.formaPolarities, "any")
+  const rareBefore = rareForma(input.formaPolarities)
+  const plan = searchFewest(input, {
+    maxForma: formaBefore,
+    rareAtMax: rareBefore,
+    maxAny: omniBefore,
+    maxUmbra: polarityCount(input, input.formaPolarities, "umbra"),
+  })
+  return (
+    plan && {
+      ...plan,
+      before: { forma: formaBefore, rare: rareBefore, omni: omniBefore },
+    }
+  )
+}
 
+/**
+ * One layout for variants that each have their own forma (`layouts`, one per
+ * variant). When those are all the same it has to be cheaper, like
+ * `computeFewestFormaPlan`; otherwise any layout that fits every variant will
+ * do, and the plan has no `before`.
+ */
+export function computeSharedFormaPlan(
+  input: MultiVariantInput,
+  layouts: FormaMap[],
+): FewestFormaPlan | null {
+  if (sameLayout(input, layouts)) return computeFewestFormaPlan(input)
+  return searchFewest(input, {
+    maxForma: searchedSlots(input).ids.length,
+    rareAtMax: Infinity,
+    maxAny: mostOf(input, layouts, "any"),
+    maxUmbra: mostOf(input, layouts, "umbra"),
+  })
+}
+
+/**
+ * What Reduce forma offers for variants with these `layouts`: the plan with the
+ * fewest forma and, when one exists with fewer Omni Forma at the cost of more
+ * forma, that one as `leastOmni`. When only the latter improves on the build,
+ * it is the `plan`.
+ */
+export function computeReduceFormaPlans(
+  input: MultiVariantInput,
+  layouts: FormaMap[],
+): { plan: FewestFormaPlan; leastOmni?: FewestFormaPlan } | null {
+  const plan = computeSharedFormaPlan(input, layouts)
+  const leastOmni = computeLeastOmniPlan(
+    input,
+    layouts,
+    plan?.omniAfter ?? mostOf(input, layouts, "any"),
+  )
+  if (!plan) return leastOmni && { plan: leastOmni }
+  if (!leastOmni) return { plan }
+  // Its narrower search can also turn up a layout the first one ran out of
+  // steps for.
+  return leastOmni.formaAfter <= plan.formaAfter
+    ? { plan: leastOmni }
+    : { plan, leastOmni }
+}
+
+/** The layout with the least Omni Forma, however much regular forma it takes.
+ *  Null when none has less than `omniToBeat`. */
+function computeLeastOmniPlan(
+  input: MultiVariantInput,
+  layouts: FormaMap[],
+  omniToBeat: number,
+): FewestFormaPlan | null {
+  for (let maxAny = 0; maxAny < omniToBeat; maxAny++) {
+    const plan = searchFewest(input, {
+      maxForma: searchedSlots(input).ids.length,
+      rareAtMax: Infinity,
+      maxAny,
+      maxUmbra: mostOf(input, layouts, "umbra"),
+      cap: LEAST_OMNI_CAP,
+    })
+    if (!plan) continue
+    return {
+      ...plan,
+      goal: "omni",
+      before: sameLayout(input, layouts)
+        ? {
+            forma: formaNeeded(input),
+            rare: rareForma(input.formaPolarities),
+            omni: polarityCount(input, input.formaPolarities, "any"),
+          }
+        : undefined,
+    }
+  }
+  return null
+}
+
+/** Whether every one of `layouts` polarizes the slots like the input does. */
+function sameLayout(input: MultiVariantInput, layouts: FormaMap[]): boolean {
+  return searchedSlots(input).ids.every((id) => {
+    const innate = innatePolarityForSlot(input.innates, id)
+    const current = effectivePolarity(innate, input.formaPolarities[id])
+    return layouts.every((l) => effectivePolarity(innate, l[id]) === current)
+  })
+}
+
+/** The most slots any one of `layouts` gives `polarity`. */
+const mostOf = (
+  input: MultiVariantInput,
+  layouts: FormaMap[],
+  polarity: Polarity,
+): number => Math.max(...layouts.map((l) => polarityCount(input, l, polarity)))
+
+/** The slots a search re-plans; any other keeps its forma. */
+function searchedSlots({
+  innates,
+  variantSlots,
+  normalSlotConsumesDrain,
+}: MultiVariantInput): { ids: SlotId[]; specialIds: SlotId[] } {
   const specialIds: SlotId[] = innates.aura.map((_, i) => auraSlotId(i))
-  if (innates.exilus || input.variantSlots.some((p) => p.exilus))
+  if (innates.exilus || variantSlots.some((p) => p.exilus))
     specialIds.push("exilus")
   const normalIds = innates.normal
     .map((_, i) => normalSlotId(i))
-    .filter((_, i) => input.normalSlotConsumesDrain?.[i] !== false)
-  const ids = [...specialIds, ...normalIds]
+    .filter((_, i) => normalSlotConsumesDrain?.[i] !== false)
+  return { ids: [...specialIds, ...normalIds], specialIds }
+}
+
+/** How many of the searched slots have `polarity` under a layout. */
+function polarityCount(
+  input: MultiVariantInput,
+  layout: FormaMap,
+  polarity: Polarity,
+): number {
+  return searchedSlots(input).ids.filter(
+    (id) =>
+      effectivePolarity(
+        innatePolarityForSlot(input.innates, id),
+        layout[id],
+      ) === polarity,
+  ).length
+}
+
+function searchFewest(
+  input: MultiVariantInput,
+  limits: SearchLimits,
+): FewestFormaPlan | null {
+  const { innates } = input
+  const { maxForma, rareAtMax } = limits
+  const { ids, specialIds } = searchedSlots(input)
 
   // Slots outside the search keep their forma.
   const kept: FormaMap = {}
@@ -118,19 +274,23 @@ export function computeFewestFormaPlan(
   }
 
   const byCount = new Map<number, PolaritySet[]>()
-  for (const set of polaritySets(input, ids, specialIds, formaBefore)) {
+  for (const set of polaritySets(input, ids, specialIds, limits)) {
     const count = calculateFormaCount({
       innates,
       formaPolarities: layoutFor([...set.special, ...set.normal]),
     })
-    if (count >= formaBefore) continue
+    if (count > maxForma) continue
     const sets = byCount.get(count)
     if (sets) sets.push(set)
     else byCount.set(count, [set])
   }
 
-  const budget: IterBudget = { count: 0, cap: SEARCH_CAP, variants: new Map() }
-  for (let forma = 0; forma < formaBefore; forma++) {
+  const budget: IterBudget = {
+    count: 0,
+    cap: limits.cap ?? SEARCH_CAP,
+    variants: new Map(),
+  }
+  for (let forma = 0; forma <= maxForma; forma++) {
     const maxLevelCap = levelCapAfter(forma, input.maxLevelCap)
     const ranked = { ...input, maxLevelCap }
     // More ranks give the cheaper layouts another chance.
@@ -140,6 +300,8 @@ export function computeFewestFormaPlan(
       .filter(([count]) => (rankedUp ? count <= forma : count === forma))
       .sort(([a], [b]) => a - b)
       .flatMap(([, s]) => s)
+      // Best kind first: the budget can run out before the rest is tried.
+      .sort((a, b) => rareInSet(a) - rareInSet(b))
     let best: { formaPolarities: FormaMap; arrangements: Placed[] } | null =
       null
     let bestScore = Infinity
@@ -147,6 +309,8 @@ export function computeFewestFormaPlan(
       for (const normal of distinctOrders(set.normal)) {
         if (budget.count > budget.cap) break
         const formaPolarities = layoutFor([...set.special, ...normal])
+        if (forma === maxForma && rareForma(formaPolarities) >= rareAtMax)
+          continue
         const result = arrangeTogether(ranked, formaPolarities, budget)
         if (result === "never") break
         if (!result) continue
@@ -164,8 +328,12 @@ export function computeFewestFormaPlan(
       formaPolarities: best.formaPolarities,
     })
     const formaAfter = Math.max(forma, polarizing)
-    if (formaAfter >= formaBefore) continue
     const final = best.formaPolarities
+    if (
+      formaAfter > maxForma ||
+      (formaAfter === maxForma && rareForma(final) >= rareAtMax)
+    )
+      continue
     return {
       ...planFromSearchResult(input, "fewest", best),
       stage: "fewest",
@@ -173,8 +341,10 @@ export function computeFewestFormaPlan(
         const polarity = final[id] ?? innatePolarityForSlot(innates, id)
         return polarity && polarity !== "universal" ? [{ id, polarity }] : []
       }),
-      formaBefore,
       formaAfter,
+      rareAfter: rareForma(final),
+      omniAfter: polarityCount(input, final, "any"),
+      goal: "forma",
       formaForRank: formaAfter - polarizing,
       maxRank: levelCapAfter(formaAfter, input.maxLevelCap),
     }
@@ -182,12 +352,12 @@ export function computeFewestFormaPlan(
   return null
 }
 
-/** Every polarity set that could cost less than `limit` forma. */
+/** Every polarity set that could stay within `limits`. */
 function* polaritySets(
   input: MultiVariantInput,
   ids: SlotId[],
   specialIds: SlotId[],
-  limit: number,
+  { maxForma, maxAny, maxUmbra }: SearchLimits,
 ): Generator<PolaritySet> {
   const innate = ids
     .map((id) => innatePolarityForSlot(input.innates, id))
@@ -203,19 +373,7 @@ function* polaritySets(
       )
         wanted.add(mod.mod.polarity)
   // Each polarity past the innate ones costs a forma.
-  const maxPolarized = innate.length + limit - 1
-  // Omni and Umbra Forma are rarer items: never ask for more than the build
-  // already has.
-  const have = (polarity: Polarity) =>
-    ids.filter(
-      (id) =>
-        effectivePolarity(
-          innatePolarityForSlot(input.innates, id),
-          input.formaPolarities[id],
-        ) === polarity,
-    ).length
-  const maxAny = have("any")
-  const maxUmbra = have("umbra")
+  const maxPolarized = innate.length + maxForma
   if (maxAny > 0) wanted.add("any")
   const options: Choice[] = [undefined, ...wanted]
   const specialCount = specialIds.length

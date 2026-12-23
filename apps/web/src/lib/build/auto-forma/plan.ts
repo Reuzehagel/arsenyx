@@ -42,8 +42,15 @@ export interface FullAutoFormaPlan {
  *  list every polarized slot, the item's own polarities included. */
 export interface FewestFormaPlan extends FullAutoFormaPlan {
   stage: "fewest"
-  formaBefore: number
+  /** What the current layout costs, `rare` being its Omni and Umbra Forma.
+   *  Absent when the variants had different forma, so no one count applies. */
+  before?: { forma: number; rare: number; omni: number }
   formaAfter: number
+  rareAfter: number
+  /** Omni Forma the whole layout uses, ones already placed included. */
+  omniAfter: number
+  /** What the search kept lowest first: all forma, or Omni Forma. */
+  goal: "forma" | "omni"
   /** How many of `formaAfter` only raise the max rank, polarizing nothing the
    *  plan needs. */
   formaForRank: number

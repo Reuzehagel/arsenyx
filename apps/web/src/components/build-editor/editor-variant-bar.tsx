@@ -29,6 +29,7 @@ import {
   normalizeVariantLabel,
   variantDisplayLabel,
 } from "@/lib/build/variants"
+import { cn } from "@/lib/util/utils"
 
 /**
  * Editor's per-variant tab bar with add / rename / duplicate / delete
@@ -310,7 +311,6 @@ function EditorVariantBarMulti({
           Variant
         </Button>
         <FromBuildsButton onClick={onAddFromBuilds} disabled={atCap} />
-        <span aria-hidden className="bg-border mx-0.5 h-4 w-px" />
         <Tooltip>
           <TooltipTrigger
             render={
@@ -327,8 +327,14 @@ function EditorVariantBarMulti({
             }
           >
             Forma &amp; shards:{" "}
-            <span className="text-foreground font-medium">
-              {variantMode === "linked" ? "shared" : "per variant"}
+            {/* Both words share a cell, so switching keeps the width. */}
+            <span className="text-foreground grid text-left font-medium *:[grid-area:1/1]">
+              <span className={cn(variantMode !== "linked" && "invisible")}>
+                shared
+              </span>
+              <span className={cn(variantMode === "linked" && "invisible")}>
+                per variant
+              </span>
             </span>
           </TooltipTrigger>
           <TooltipContent className="max-w-64">

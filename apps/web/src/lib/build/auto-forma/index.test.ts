@@ -24,6 +24,8 @@ import {
   computeAutoFormaOptions,
   computeFewestFormaPlan,
   computeMultiVariantStage1Plan,
+  computeReduceFormaPlans,
+  computeSharedFormaPlan,
 } from "."
 import ocucor from "../../../../public/data/items/secondary/ocucor.json"
 import modsAll from "../../../../public/data/mods-all.json"
@@ -397,7 +399,7 @@ describe("computeFewestFormaPlan", () => {
       },
     })!
     // 32 drain against a cap of 30: halving one mod is enough.
-    expect(plan.formaBefore).toBe(4)
+    expect(plan.before?.forma).toBe(4)
     expect(plan.formaAfter).toBe(1)
     const arranged = variantSlots.map(
       (before, i) =>
@@ -425,6 +427,86 @@ describe("computeFewestFormaPlan", () => {
         variantSlots: [variantSlots[0]],
         formaPolarities: { "normal-0": "madurai" },
       }),
+    ).toBeNull()
+  })
+
+  it("swaps Omni Forma for regular forma at the same count", () => {
+    const plan = computeFewestFormaPlan({
+      ...input,
+      formaPolarities: { "normal-0": "any" },
+    })
+    expect(plan).toMatchObject({
+      before: { forma: 1, rare: 1 },
+      formaAfter: 1,
+      rareAfter: 0,
+    })
+  })
+
+  it("offers a plan with less Omni Forma that takes more forma", () => {
+    // Two mods sharing the only consuming slots' capacity: each variant needs
+    // its mod halved, which one Omni slot does for both.
+    const only = (polarity: Polarity) => ({
+      "normal-0": placed(polarity, 32),
+      "normal-1": placed("zenurik", 14),
+    })
+    const omniInput = {
+      ...input,
+      variantSlots: [only("madurai"), only("vazarin")],
+      formaPolarities: { "normal-0": "any" } as const,
+    }
+    const plans = computeReduceFormaPlans(omniInput, [
+      omniInput.formaPolarities,
+    ])!
+    expect(plans.leastOmni).toBeUndefined()
+    // One Omni Forma was already the fewest, so this is the only plan.
+    expect(plans.plan).toMatchObject({
+      goal: "omni",
+      before: { forma: 1, omni: 1 },
+      formaAfter: 2,
+      omniAfter: 0,
+    })
+    const cap = (i: number) =>
+      calculateCapacity({
+        ...omniInput,
+        formaPolarities: plans.plan.formaPolarities,
+        placed:
+          plans.plan.rearrangements.find((r) => r.variantIndex === i)?.placed ??
+          omniInput.variantSlots[i],
+      })
+    for (const i of [0, 1]) expect(cap(i).used).toBeLessThanOrEqual(cap(i).max)
+  })
+
+  it("finds one layout for variants that each have their own forma", () => {
+    const layouts: Partial<Record<SlotId, Polarity>>[] = [
+      { "normal-0": "madurai" },
+      { "normal-2": "vazarin" },
+    ]
+    const plan = computeSharedFormaPlan(
+      { ...input, formaPolarities: layouts[0] },
+      layouts,
+    )!
+    expect(plan.before).toBeUndefined()
+    expect(plan.formaAfter).toBe(1)
+    variantSlots.forEach((before, i) => {
+      const cap = calculateCapacity({
+        ...input,
+        formaPolarities: plan.formaPolarities,
+        placed:
+          plan.rearrangements.find((r) => r.variantIndex === i)?.placed ??
+          before,
+      })
+      expect(cap.used).toBeLessThanOrEqual(cap.max)
+    })
+    // Already one layout: only a cheaper one is worth offering.
+    expect(
+      computeSharedFormaPlan(
+        {
+          ...input,
+          variantSlots: [variantSlots[0], variantSlots[0]],
+          formaPolarities: layouts[0],
+        },
+        [layouts[0], layouts[0]],
+      ),
     ).toBeNull()
   })
 

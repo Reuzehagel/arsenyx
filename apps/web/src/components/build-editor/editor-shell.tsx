@@ -408,6 +408,7 @@ export function EditorShell({
                 autoForma: {
                   count: autoForma.reactiveAutoFormaPlan?.steps.length ?? 0,
                   noFix: autoForma.noFixFound,
+                  reducing: autoForma.reducing,
                   onClick: autoForma.handleAutoForma,
                   onReduce:
                     formaCount > 0 ? autoForma.handleReduceForma : undefined,
@@ -561,9 +562,16 @@ export function EditorShell({
         <AutoFormaDialog
           open={autoForma.dialogOpen}
           onOpenChange={autoForma.onDialogOpenChange}
-          plans={autoForma.pendingPlans}
-          variantLabels={variants.map((v) => v.label)}
-          originalVariantSlots={autoForma.allVariantSlots}
+          options={autoForma.pendingPlans}
+          variants={variants.map((v, i) => ({
+            label: v.label,
+            placed: autoForma.formVariantSlots[i],
+            formaPolarities: autoForma.variantForma[i],
+          }))}
+          activeIndex={clampedActiveIndex}
+          innates={capacitySharedInputs.innates}
+          layout={layout}
+          columns={category === "companions" ? 5 : 4}
           onApply={autoForma.applyPlan}
         />
       )}
