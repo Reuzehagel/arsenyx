@@ -7,62 +7,13 @@ import {
   type RefObject,
 } from "react"
 
-// Shared pointer-drag gesture engine for the build editor. Extracted from
-// `drag-controller.tsx` (mod placement) and `ability-stat-reorder.tsx`
-// (stat-row reorder), which independently grew identical plumbing:
-//
-// - One window-scoped pointer listener set, installed once per mount.
-// - 4px activation distance — a drag only starts once the pointer moves far
-//   enough, so a plain click still falls through to the source's onClick.
-// - rAF-coalesced ghost positioning (pointermove can fire 500+/sec on
-//   high-Hz devices; we only need one ghost/target update per frame).
-// - `elementFromPoint` target resolution under the cursor.
-// - Pointer capture deferred to activation (capturing on pointerdown
-//   redirects the synthesized click to the wrapper, bypassing inner onClick).
-// - Click-swallow listener armed at activation so the trailing `click` from
-//   the same pointer sequence doesn't fire the source's onClick.
-// - Escape / pointercancel abort.
-//
-// Callers supply the three pieces that actually differ between the two
-// sites: how to find a target at (x, y), what source class to toggle, and
-// what to do on a committed drop.
+// Pointer-drag gesture engine: activation, ghost positioning, target lookup,
+// cancel. Callers supply how to find a target at (x, y), the class a dragged
+// source gets, and what a drop does.
 
+/** px the pointer must travel before a press becomes a drag, so a plain click
+ *  still reaches the source's onClick. */
 const ACTIVATION_DISTANCE = 4
-
-/**
- * Move the item at `from` to `to`, returning a new array. Shared by the
- * list-reorder consumers of this gesture engine (ability-stat rows, partner
- * chips) so the splice-move logic lives in one place.
- */
-export function reorder<T>(arr: readonly T[], from: number, to: number): T[] {
-  if (from === to) return arr.slice()
-  const next = arr.slice()
-  const [item] = next.splice(from, 1)
-  next.splice(to, 0, item)
-  return next
-}
-
-/**
- * Resolve the row index under a point for list-reorder consumers: hit-test with
- * `elementFromPoint`, walk up to the nearest `[rowAttr]` element, and read its
- * `[indexAttr]`. Returns null when there's no row there or the index isn't a
- * finite number. Shared by the reorder hooks so the DOM-targeting lives in one
- * place; each caller passes its own attribute names.
- */
-export function closestIndexAt(
-  x: number,
-  y: number,
-  rowAttr: string,
-  indexAttr: string,
-): number | null {
-  const el = document.elementFromPoint(x, y)
-  if (!el) return null
-  const row = el.closest(`[${rowAttr}]`)
-  if (!row) return null
-  const raw = row.getAttribute(indexAttr)
-  const i = raw ? Number.parseInt(raw, 10) : Number.NaN
-  return Number.isFinite(i) ? i : null
-}
 
 interface PendingDrag<TSource> {
   source: TSource
@@ -84,12 +35,6 @@ interface UseDragGestureOptions<TSource, TTarget> {
   onCommit: (source: TSource, target: TTarget) => void
   /** Class toggled on the source element while a drag is active. */
   sourceClass: string
-  /**
-   * Equality for targets so a no-op move (target === current) doesn't churn
-   * React state. Defaults to `Object.is`. SlotId and numeric-index targets
-   * are both primitives, so the default suffices for current callers.
-   */
-  targetsEqual?: (a: TTarget | null, b: TTarget | null) => boolean
 }
 
 interface UseDragGesture<TSource, TTarget> {
@@ -108,7 +53,7 @@ interface UseDragGesture<TSource, TTarget> {
 export function useDragGesture<TSource, TTarget>(
   options: UseDragGestureOptions<TSource, TTarget>,
 ): UseDragGesture<TSource, TTarget> {
-  const { findTargetAt, onCommit, sourceClass, targetsEqual } = options
+  const { findTargetAt, onCommit, sourceClass } = options
 
   const [activeSource, setActiveSource] = useState<TSource | null>(null)
   const [target, setTarget] = useState<TTarget | null>(null)
@@ -121,7 +66,6 @@ export function useDragGesture<TSource, TTarget>(
   const findTargetAtRef = useRef(findTargetAt)
   const onCommitRef = useRef(onCommit)
   const sourceClassRef = useRef(sourceClass)
-  const targetsEqualRef = useRef(targetsEqual)
 
   // Sync refs after every render. The refs feed pointer-event listeners
   // attached on drag activation; those listeners always fire after this
@@ -132,12 +76,13 @@ export function useDragGesture<TSource, TTarget>(
     findTargetAtRef.current = findTargetAt
     onCommitRef.current = onCommit
     sourceClassRef.current = sourceClass
-    targetsEqualRef.current = targetsEqual
   })
 
   const pendingRef = useRef<PendingDrag<TSource> | null>(null)
   const sourceElRef = useRef<HTMLElement | null>(null)
   const ghostRef = useRef<HTMLDivElement | null>(null)
+  /** False until the ghost has first been moved under the pointer. */
+  const ghostPlacedRef = useRef(false)
   const captureRef = useRef<PointerCapture | null>(null)
   // Click-swallow listener armed at drag activation so the trailing `click`
   // from the same pointer sequence doesn't fire the source's onClick (which
@@ -191,6 +136,7 @@ export function useDragGesture<TSource, TTarget>(
       }
       captureRef.current = null
     }
+    ghostPlacedRef.current = false
     activeRef.current = null
     targetRef.current = null
     setActiveSource(null)
@@ -203,12 +149,10 @@ export function useDragGesture<TSource, TTarget>(
     let lastY = 0
     let pendingMove = false
 
-    const sameTarget = (a: TTarget | null, b: TTarget | null) =>
-      targetsEqualRef.current ? targetsEqualRef.current(a, b) : Object.is(a, b)
-
     const positionGhost = (x: number, y: number) => {
       const g = ghostRef.current
       if (!g) return
+      ghostPlacedRef.current = true
       // translate3d hints to the compositor; rotate adds the "lifted" tilt so
       // the ghost reads distinctly from anything underneath.
       g.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) rotate(-2deg)`
@@ -220,7 +164,7 @@ export function useDragGesture<TSource, TTarget>(
       if (!activeRef.current) return
       positionGhost(lastX, lastY)
       const next = findTargetAtRef.current(lastX, lastY)
-      if (!sameTarget(next, targetRef.current)) {
+      if (next !== targetRef.current) {
         targetRef.current = next
         setTarget(next)
       }
@@ -278,7 +222,7 @@ export function useDragGesture<TSource, TTarget>(
       const src = sourceElRef.current
       // Not yet moved under the cursor (released within the activation
       // frame): the ghost is still parked off-screen, nothing to fly back.
-      if (!g || !src || g.style.transform.includes("-9999px")) return
+      if (!g || !src || !ghostPlacedRef.current) return
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
       const r = src.getBoundingClientRect()
       const clone = g.cloneNode(true) as HTMLDivElement

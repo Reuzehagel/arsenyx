@@ -21,8 +21,9 @@ import { resolve } from "node:path"
 import { CATALOG_FILES } from "@arsenyx/shared/warframe/catalog-files"
 import { Client } from "pg"
 
-import { CATALOG_DIR, REPO_ROOT } from "../../../scripts/build/paths"
+import { CATALOG_DIR } from "../../../scripts/build/paths"
 import { isLocalDbUrl } from "../../../scripts/lib/dev-db"
+import { REPO_ROOT } from "../../../scripts/lib/repo"
 
 const dbUrl = process.env.DATABASE_URL ?? ""
 if (!isLocalDbUrl(dbUrl)) {

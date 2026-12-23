@@ -18,7 +18,8 @@
 import { readdirSync, renameSync, rmSync } from "node:fs"
 import { resolve } from "node:path"
 
-const REPO = resolve(import.meta.dirname, "..")
+import { REPO_ROOT as REPO } from "./lib/repo"
+
 const WORKTREES = resolve(REPO, ".claude/worktrees")
 const go = process.argv.includes("--go")
 

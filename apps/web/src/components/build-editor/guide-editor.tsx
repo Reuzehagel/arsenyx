@@ -1,14 +1,7 @@
 import { GUIDE_SUMMARY_EDITOR_MAX } from "@arsenyx/shared/api/limits"
+import { formOf } from "@arsenyx/shared/warframe/variants"
 import { ChevronDown, Link2, TriangleAlert } from "lucide-react"
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   VARIANT_TRACK,
@@ -41,9 +34,9 @@ export function GuideEditor({
   onDescriptionChange,
   buildSlug,
   scopes,
-  activeScope,
-  onScopeChange,
-  seedVariantFromBuild,
+  activeVariantId,
+  onVariantPick,
+  onPerVariantChange,
   formNames,
 }: GuideEditorProps & {
   /** Binds the partner-builds picker. Unsaved builds can't link partners. */
@@ -53,40 +46,10 @@ export function GuideEditor({
   formNames?: string[]
 }) {
   const hasMultipleVariants = scopes.length > 1
-  // Auto-on if any variant already has guide content, or if we land on the
-  // editor with a variant scope active — otherwise default to off so single-
-  // guide authors don't see chips they don't need.
-  const anyVariantHasContent = scopes.some((s) => s.hasContent)
-  const [perVariantEnabled, setPerVariantEnabled] = useState<boolean>(
-    () => anyVariantHasContent || activeScope.kind === "variant",
-  )
-  // Remember the last variant index the user was editing so toggling the
-  // switch off and on returns to it (instead of always snapping to 0).
-  const [lastVariantIndex, setLastVariantIndex] = useState<number>(() =>
-    activeScope.kind === "variant" ? activeScope.index : 0,
-  )
-  useEffect(() => {
-    if (activeScope.kind === "variant") setLastVariantIndex(activeScope.index)
-  }, [activeScope])
-  const showScopeChips = hasMultipleVariants && perVariantEnabled
+  const perVariant = activeVariantId !== null
   // Focus anywhere in the guide (Tab into Summary) mounts the editor before
   // the user tabs on, even when it hasn't scrolled near the viewport yet.
   const [guideFocused, setGuideFocused] = useState(false)
-
-  // Initial auto-on path: if the editor mounts with per-variant enabled but
-  // the active scope still says `build`, route to the first variant so a
-  // chip is selected. Without this the chip row renders with nothing active.
-  const pickInitialVariant = useEffectEvent(() => {
-    if (
-      perVariantEnabled &&
-      hasMultipleVariants &&
-      activeScope.kind === "build"
-    ) {
-      const idx = Math.min(lastVariantIndex, scopes.length - 1)
-      onScopeChange({ kind: "variant", index: Math.max(0, idx) })
-    }
-  })
-  useEffect(() => pickInitialVariant(), [])
 
   return (
     <div className="flex flex-col gap-6" onFocus={() => setGuideFocused(true)}>
@@ -105,29 +68,12 @@ export function GuideEditor({
       {hasMultipleVariants ? (
         <div className="bg-muted/30 flex flex-col gap-2 rounded-md border p-3">
           <label className="flex items-center gap-3">
-            <Switch
-              checked={perVariantEnabled}
-              onCheckedChange={(checked) => {
-                setPerVariantEnabled(checked)
-                if (!checked) {
-                  onScopeChange({ kind: "build" })
-                  return
-                }
-                const idx = Math.max(
-                  0,
-                  Math.min(lastVariantIndex, scopes.length - 1),
-                )
-                // Seed the landing variant from the build-wide guide so the
-                // text the user was just looking at doesn't appear to vanish.
-                seedVariantFromBuild(idx)
-                onScopeChange({ kind: "variant", index: idx })
-              }}
-            />
+            <Switch checked={perVariant} onCheckedChange={onPerVariantChange} />
             <span className="text-sm font-medium">
               Write a separate guide per variant
             </span>
           </label>
-          {showScopeChips ? (
+          {perVariant ? (
             <div className="flex flex-col gap-1.5 pt-1">
               <span className="text-muted-foreground text-xs">
                 Editing guide for:
@@ -137,15 +83,14 @@ export function GuideEditor({
                 // named variants across forms — two "Variant 2" — are
                 // distinguishable), else a single unlabeled row. The non-twin
                 // case is just the one-group degenerate of the grouped render.
-                const twin = formNames && formNames.length > 1
-                const rows = twin
+                const rows = formNames
                   ? formNames.map((fname, fi) => ({
                       key: String(fi),
                       label: fname,
                       ariaLabel: `${fname} guide scope`,
                       items: scopes
                         .map((s, i) => ({ s, i }))
-                        .filter(({ s }) => (s.formIndex ?? 0) === fi),
+                        .filter(({ s }) => formOf(s) === fi),
                     }))
                   : [
                       {
@@ -177,14 +122,9 @@ export function GuideEditor({
                               <ScopeChip
                                 key={s.id || i}
                                 label={variantDisplayLabel(s, i)}
-                                active={
-                                  activeScope.kind === "variant" &&
-                                  activeScope.index === i
-                                }
+                                active={s.id === activeVariantId}
                                 hasContent={s.hasContent}
-                                onClick={() =>
-                                  onScopeChange({ kind: "variant", index: i })
-                                }
+                                onClick={() => onVariantPick(s.id)}
                               />
                             ))}
                           </div>
@@ -223,11 +163,7 @@ export function GuideEditor({
             <MarkdownEditor
               value={description}
               onChange={onDescriptionChange}
-              docKey={
-                activeScope.kind === "variant"
-                  ? `variant-${activeScope.index}`
-                  : "build"
-              }
+              docKey={activeVariantId ?? "build"}
             />
           </Suspense>
         </WhenNearViewport>

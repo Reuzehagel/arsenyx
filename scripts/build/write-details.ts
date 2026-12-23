@@ -14,6 +14,7 @@ import {
   FREE_STANCE_EXALTED_MELEES,
 } from "../../data/curated/exalted-stances"
 import type { DetailEntry } from "./browse-index"
+import type { FrameAbility } from "./merge-frames"
 import { exaltedStanceImageKey } from "./resolve-images"
 
 export async function writeItemDetails(opts: {
@@ -40,15 +41,11 @@ export async function writeItemDetails(opts: {
   }
 
   // Ability icons live in the DE manifest under the ability's own
-  // uniqueName (e.g. `.../SlashDashNewAbility` → `Power04.png`); DE
-  // doesn't populate `a.imageName` on the warframe record itself.
-  const resolveAbilityImage = <
-    T extends { uniqueName: string; imageName?: string },
-  >(
-    a: T,
-  ): T => ({
+  // uniqueName (e.g. `.../SlashDashNewAbility` → `Power04.png`).
+  const resolveAbilityImage = ({ stats, ...a }: FrameAbility) => ({
     ...a,
-    imageName: imageByUniqueName.get(a.uniqueName) ?? a.imageName,
+    imageName: imageByUniqueName.get(a.uniqueName),
+    stats,
   })
 
   // Exalted melees that render a stance slot (carry stancePolarity) but have no

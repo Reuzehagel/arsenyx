@@ -77,7 +77,7 @@ const sqlTypes = {
 }
 
 /** Plain parameterized SQL on the request's connection, without constructing
- *  a PrismaClient (~half of a cache miss's CPU). For hot anonymous reads; rows
+ *  a PrismaClient (~half of a cache miss's CPU). For the anonymous paths; rows
  *  come back as pg parses them (timestamps → UTC Date, json → objects). */
 export async function sql<T>(query: Prisma.Sql): Promise<T[]> {
   const res = await currentPool().query({
@@ -145,13 +145,6 @@ export function sometimesInBackground(
   work: () => Promise<unknown>,
 ): void {
   if (Math.random() < probability) registerBackgroundWork(work(), label)
-}
-
-/** A raw write on the request's pg Pool that must not force a PrismaClient
- *  into existence (view counting on the anonymous snapshot path, which
- *  otherwise never touches Postgres). */
-export function poolQuery(text: string, values: unknown[] = []) {
-  return currentPool().query(text, values)
 }
 
 export const prisma = new Proxy({} as PrismaClient, {

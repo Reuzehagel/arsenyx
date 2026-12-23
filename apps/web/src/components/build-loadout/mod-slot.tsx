@@ -1,4 +1,8 @@
-import type { AlternateMod, SlotId } from "@arsenyx/shared/warframe/build-data"
+import type {
+  AlternateMod,
+  SlotId,
+  ModSlotKind,
+} from "@arsenyx/shared/warframe/build-data"
 import { isRivenMod } from "@arsenyx/shared/warframe/rivens"
 import type { Mod, Polarity } from "@arsenyx/shared/warframe/types"
 import { Pencil, Plus, X, type LucideIcon } from "lucide-react"
@@ -23,7 +27,6 @@ import {
   effectivePolarity,
   getMatchState,
 } from "@/lib/build/calculations"
-import type { ModSlotKind } from "@/lib/build/slot-id"
 import { useModMarketHref } from "@/lib/queries/mod-tradable-query"
 import { cn } from "@/lib/util/utils"
 import { wikiUrl } from "@/lib/util/warframe-links"
@@ -83,8 +86,6 @@ interface ModSlotProps {
   onRemove?: () => void
   /** Apply a polarity (including `"universal"` to clear). */
   onPickPolarity?: (polarity: Polarity) => void
-  /** Rank delta from `-` / `=` while the slot is hovered. */
-  onRankChange?: (delta: number) => void
   /** Pencil-button handler, only rendered for riven mods. */
   onEditRiven?: () => void
   /** Show the slot's polarity instead of its mod; the caller passes no `mod`. */
@@ -122,7 +123,6 @@ export function ModSlot({
   onClick,
   onRemove,
   onPickPolarity,
-  onRankChange,
   onEditRiven,
   polarityView = false,
   readOnly = false,
@@ -168,7 +168,7 @@ export function ModSlot({
     }
   }, [isAnyDragging, isDragging, rankHover, slotId, readOnly])
   const canDrag = !readOnly && !!mod && !!slotId && kind !== "aura"
-  // Drop settle (issue #188): when a mod lands, the card eases from 96% to
+  // Drop settle: when a mod lands, the card eases from 96% to
   // rest under a fading white wash. Played with WAAPI on refs rather than a
   // class or a React `key`: a second drop inside the 200ms window restarts it
   // (a class that is already on can't replay), no state flag can get stuck,
@@ -212,11 +212,7 @@ export function ModSlot({
   // `true` reopens it the next time this slot is selected.
   if (!selected && pickerOpen) setPickerOpen(false)
 
-  // Rank hotkeys are owned by a single listener in editor-shell (hovered ??
-  // selected). This slot only advertises itself as the hovered target while
-  // the pointer is over it; the owner resolves which one `-`/`+` acts on, so a
-  // selected slot and a separately hovered slot can't both rank at once.
-  const canRank = !readOnly && !!mod && !!slotId && !!onRankChange
+  const canRank = !readOnly && !!mod && !!slotId
 
   const handleContextMenu = (e: MouseEvent) => {
     if (readOnly) return
@@ -535,7 +531,6 @@ export function ModSlot({
       {mod &&
         detailOpen &&
         detailCenter &&
-        typeof document !== "undefined" &&
         createPortal(
           <div
             ref={overlayRef}

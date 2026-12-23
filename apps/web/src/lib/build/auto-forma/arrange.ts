@@ -2,6 +2,8 @@ import {
   normalSlotId,
   type PlacedMod,
   type SlotId,
+  slotIndex,
+  slotKind,
 } from "@arsenyx/shared/warframe/build-data"
 import type { Polarity } from "@arsenyx/shared/warframe/types"
 
@@ -11,7 +13,6 @@ import {
   effectivePolarity,
 } from "@/lib/build/calculations"
 
-import { slotIndex, slotKind } from "../slot-id"
 import { elementOrdering, type PlacementRule } from "./element-order"
 import type { IterBudget, SharedCapacityInput } from "./plan"
 

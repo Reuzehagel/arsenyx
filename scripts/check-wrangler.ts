@@ -10,7 +10,7 @@ import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-const REPO_ROOT = resolve(import.meta.dirname, "..")
+import { REPO_ROOT } from "./lib/repo"
 
 let failed = false
 for (const app of ["apps/api", "apps/web"]) {

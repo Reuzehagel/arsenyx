@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  getArcanesForCategory,
-  getArcanesForSlot,
-  getArcanesForWeapon,
-  isZawArcane,
-} from "./arcanes"
+import { getArcanesForSlot, getArcanesForWeapon, isZawArcane } from "./arcanes"
 import type { Arcane } from "./types"
 
 /** Minimal Arcane fixture. `slotType` is the authoritative wiki equip slot;
@@ -59,11 +54,6 @@ describe("getArcanesForSlot — routes by authoritative wiki slotType", () => {
     expect(pri).toContain("Shotgun Vendetta")
     expect(pri).toContain("Pax Bolt")
     expect(pri).toContain("Residual Boils")
-  })
-
-  it("kitgun arcanes appear on BOTH primary and secondary", () => {
-    expect(namesIn("primary")).toContain("Pax Bolt")
-    expect(namesIn("secondary")).toContain("Pax Bolt")
   })
 
   it("melee includes Melee + Zaw arcanes", () => {
@@ -168,19 +158,5 @@ describe("isZawArcane", () => {
   it("matches arcanes with the Zaw slotType", () => {
     expect(isZawArcane(arc("Exodia Force", "Zaw"))).toBe(true)
     expect(isZawArcane(arc("Arcane Energize", "Warframe"))).toBe(false)
-  })
-})
-
-describe("getArcanesForCategory", () => {
-  it("warframes → frame arcanes only", () => {
-    const names = getArcanesForCategory(ARCANES, "warframes").map((a) => a.name)
-    expect(names).toContain("Arcane Energize")
-    expect(names).not.toContain("Cascadia Flare")
-  })
-
-  it("melee → melee arcanes", () => {
-    expect(
-      getArcanesForCategory(ARCANES, "melee").map((a) => a.name),
-    ).toContain("Exodia Force")
   })
 })

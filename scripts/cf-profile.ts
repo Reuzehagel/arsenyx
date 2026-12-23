@@ -3,8 +3,7 @@
  * against `wrangler dev` while recording over its inspector (CDP), then prints
  * where the CPU went. Production capture (`cf workers versions profile`) lands
  * on idle isolates at our traffic, so this is the working route. Compare runs
- * only within one wrangler version, and set NODE_ENV="production" in
- * apps/api/.env for the session (dev query logging skews the profile).
+ * only within one wrangler version.
  *
  *   bun run cf:profile [--api http://localhost:8787] [--inspector 9229] [--requests 100] [--out file.cpuprofile]
  *

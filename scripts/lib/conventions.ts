@@ -42,8 +42,8 @@ export const CONVENTION_RULES: readonly ConventionRule[] = [
   {
     root: "apps/api/src/",
     pattern: /\.build\.delete(Many)?\(/,
-    allow: ["apps/api/src/routes/_build-snapshot.ts"],
-    why: "Delete builds through deleteBuild (routes/_build-snapshot.ts): it writes the BuildDeletion tombstone and invalidates the KV snapshot.",
+    allow: ["apps/api/src/routes/_build-deletions.ts"],
+    why: "Delete builds through deleteBuild (routes/_build-deletions.ts): it writes the BuildDeletion tombstone and invalidates the KV snapshot.",
   },
   {
     root: "apps/api/src/",
@@ -52,7 +52,7 @@ export const CONVENTION_RULES: readonly ConventionRule[] = [
       "apps/api/src/lib/edge-cache.ts",
       "apps/api/src/routes/_build-snapshot.ts",
     ],
-    why: "Invalidate builds with invalidateBuilds / deleteBuild (routes/_build-snapshot.ts): a bare purgeEdge leaves the 24 h KV snapshot serving stale content.",
+    why: "Invalidate builds with invalidateBuilds (routes/_build-snapshot.ts): a bare purgeEdge leaves the 24 h KV snapshot serving stale content.",
   },
   {
     root: "apps/web/src/",

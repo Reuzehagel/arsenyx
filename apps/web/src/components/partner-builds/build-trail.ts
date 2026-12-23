@@ -58,9 +58,3 @@ export function buildTrailEntry(
     ...(activeIndex > 0 && { variant: activeIndex }),
   }
 }
-
-/** Whether a raw `window.history.state` carries a hop — for code that can't
- *  pull in the router (see build-viewer-body.tsx's Suspense fallback). */
-export function hasBuildFrom(state: unknown): boolean {
-  return Boolean((state as { buildFrom?: unknown } | null)?.buildFrom)
-}

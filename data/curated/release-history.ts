@@ -3,9 +3,6 @@
  *
  * See ./README-release-history.md for the why.
  *
- * Lives in JSON beside this module so it's machine-editable from
- * snapshot scripts without churning a TypeScript file's formatting.
- *
  * Keyed by display name ("Braton Prime"), not DE uniqueName, so it
  * matches the wiki Vault page structure and survives DE uniqueName
  * drift.

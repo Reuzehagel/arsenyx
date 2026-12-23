@@ -7,7 +7,6 @@ interface ModSlotsEdit {
   selected: SlotId | null
   select: (id: SlotId | null) => void
   remove: (id: SlotId) => void
-  setRank: (id: SlotId, rank: number) => void
   setForma: (id: SlotId, polarity: Polarity | null) => void
   removeAlternate: (id: SlotId) => void
 }
@@ -18,7 +17,6 @@ export interface ArcaneSlotsEdit {
   select: (index: number | null) => void
   placeAt: (index: number, arcane: Arcane) => void
   remove: (index: number) => void
-  setRank: (index: number, rank: number) => void
 }
 
 export interface LoadoutEdit {

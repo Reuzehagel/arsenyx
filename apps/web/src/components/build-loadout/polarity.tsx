@@ -74,7 +74,6 @@ export function polarityName(polarity: Polarity): string {
   return polarity === "any" ? "Universal" : capitalize(polarity)
 }
 
-// Picker order mirrors the legacy picker: 7 canonical + "any" (Omni Forma).
 // ✕ applies "universal" forma, which explicitly clears the slot.
 const PICKER_POLARITIES: Polarity[] = [...CANONICAL_POLARITIES, "any"]
 

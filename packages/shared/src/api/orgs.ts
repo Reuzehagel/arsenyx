@@ -2,18 +2,27 @@
 // strings on the wire (see build-dto.ts).
 
 import type { BuildItemSummary } from "./build-dto"
-import type { DirectoryEnvelope, PublicUser } from "./users"
+import type { DirectoryEnvelope, OrgBadge, OrgRole, PublicUser } from "./common"
 
-export type OrgRole = "ADMIN" | "MEMBER"
+/** An org slug's characters; its length cap is ORG_SLUG_MAX (limits.ts). */
+export const ORG_SLUG_RE = /^[a-z0-9-]+$/
 
-export type OrgSummary = {
-  id: string
+/** What a slug input keeps of the typed text. */
+export const sanitizeOrgSlug = (raw: string) =>
+  raw.toLowerCase().replace(/[^a-z0-9-]/g, "")
+
+export type OrgSummary = OrgBadge & { description: string | null }
+
+/** Body of `POST /orgs`; `PATCH /orgs/:slug` takes any subset, plus the
+ *  {@link OrgBuildDeletion} settings. */
+export type OrgWriteRequest = {
   name: string
   slug: string
-  image: string | null
-  description: string | null
-  verified: boolean
+  description?: string | null
+  image?: string | null
 }
+
+export type OrgUpdateRequest = Partial<OrgWriteRequest & OrgBuildDeletion>
 
 export type OrgMember = {
   role: OrgRole

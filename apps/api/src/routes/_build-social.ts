@@ -9,12 +9,13 @@ import { Prisma } from "../generated/prisma/client"
  * `builds` by the number of rows actually changed (0 or 1). `ON CONFLICT` /
  * `DELETE …` make rapid double-clicks idempotent without a read-modify-write
  * race, and `GREATEST(0, …)` floors every decrement. Keeping the CTEs here
- * means the atomic counter logic lives in exactly one file to audit.
+ * means the atomic counter logic lives in exactly one file to audit. Each
+ * returns null when the Build is gone.
  */
 
-export type LikeValue = 1 | -1
+type LikeValue = 1 | -1
 
-export type LikeCounts = { likeCount: number; dislikeCount: number }
+type LikeCounts = { likeCount: number; dislikeCount: number }
 
 // Compile-time literals only — never request input — so Prisma.raw is safe.
 const LIKE_COUNTER: Record<LikeValue, Prisma.Sql> = {
@@ -33,8 +34,7 @@ export async function setLike(
   value: LikeValue,
   buildId: string,
   userId: string,
-  fallback: LikeCounts,
-): Promise<LikeCounts> {
+): Promise<LikeCounts | null> {
   const own = LIKE_COUNTER[value]
   const other = LIKE_COUNTER[value === 1 ? -1 : 1]
   const rows = await prisma.$queryRaw<LikeCounts[]>`
@@ -51,15 +51,14 @@ export async function setLike(
     WHERE id = ${buildId}
     RETURNING "likeCount", "dislikeCount"
   `
-  return rows[0] ?? fallback
+  return rows[0] ?? null
 }
 
 /** Remove the viewer's Like or Dislike and return both counts. */
 export async function clearLike(
   buildId: string,
   userId: string,
-  fallback: LikeCounts,
-): Promise<LikeCounts> {
+): Promise<LikeCounts | null> {
   const rows = await prisma.$queryRaw<LikeCounts[]>`
     WITH deleted AS (
       DELETE FROM build_likes
@@ -72,7 +71,7 @@ export async function clearLike(
     WHERE id = ${buildId}
     RETURNING "likeCount", "dislikeCount"
   `
-  return rows[0] ?? fallback
+  return rows[0] ?? null
 }
 
 /**
@@ -84,8 +83,7 @@ export async function toggleBookmark(
   action: "add" | "remove",
   buildId: string,
   userId: string,
-  fallbackCount: number,
-): Promise<number> {
+): Promise<number | null> {
   const query =
     action === "add"
       ? Prisma.sql`
@@ -113,5 +111,5 @@ export async function toggleBookmark(
         `
 
   const rows = await prisma.$queryRaw<{ count: number }[]>(query)
-  return rows[0]?.count ?? fallbackCount
+  return rows[0]?.count ?? null
 }

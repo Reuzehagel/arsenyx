@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest"
 
 import { decodeBuildDoc, encodeBuildDoc } from "./build-codec"
-import { MAX_VARIANTS, type BuildDoc, type BuildVariant } from "./build-doc"
+import {
+  MAX_VARIANTS,
+  type BuildDoc,
+  type BuildVariant,
+  type LinkMod,
+  type ModSlot,
+} from "./build-doc"
 import { FOCUS_SCHOOLS } from "./operator-loadout"
 import { POLARITIES } from "./polarities"
 import { SHARD_COLORS, SHARD_STATS } from "./shards"
 import {
+  DEFAULT_DEPLOYMENT_CONTEXT,
   LICH_BONUS_ELEMENTS,
-  type BuildStateMod,
-  type ModSlot,
   type PlacedShard,
 } from "./types"
 
@@ -40,16 +45,13 @@ function rng(seed: number) {
 }
 type Rng = ReturnType<typeof rng>
 
-function genMod(r: Rng): BuildStateMod {
+function genMod(r: Rng): LinkMod {
   if (r.int(0, 4) === 0) {
     return {
       uniqueName: "/riven",
-      name: "Riven Mod",
       polarity: r.pick(POLARITIES),
       baseDrain: r.int(0, 18),
-      fusionLimit: 8,
       rank: r.int(0, 8),
-      rarity: "Riven",
       rivenStats: {
         positives: Array.from({ length: r.int(1, 3) }, () => ({
           stat: r.str(),
@@ -65,17 +67,12 @@ function genMod(r: Rng): BuildStateMod {
   }
   return {
     uniqueName: `/Lotus/Upgrades/Mods/${r.str()}`,
-    name: "",
-    polarity: "universal",
-    baseDrain: 0,
-    fusionLimit: 0,
     rank: r.int(0, 10),
-    rarity: "",
   }
 }
 
-function genSlot(r: Rng, id: string, type: ModSlot["type"]): ModSlot {
-  const slot: ModSlot = { id, type }
+function genSlot(r: Rng): ModSlot {
+  const slot: ModSlot = {}
   const forma = r.maybe(() => r.pick(POLARITIES))
   if (forma) slot.formaPolarity = forma
   const mod = r.maybe(() => genMod(r))
@@ -93,16 +90,12 @@ function genVariant(r: Rng, i: number): BuildVariant {
   const v: BuildVariant = {
     id: `v${i}`,
     label: r.str(),
-    auraSlots: Array.from({ length: r.int(0, 2) }, (_, j) =>
-      genSlot(r, `aura-${j}`, "aura"),
-    ),
-    exilusSlot: r.maybe(() => genSlot(r, "exilus-0", "exilus")),
-    stanceSlot: r.maybe(() => genSlot(r, "stance", "stance")),
-    normalSlots: Array.from({ length: r.int(0, 12) }, (_, j) =>
-      genSlot(r, `normal-${j}`, "normal"),
-    ),
+    auraSlots: Array.from({ length: r.int(0, 2) }, () => genSlot(r)),
+    exilusSlot: r.maybe(() => genSlot(r)),
+    stanceSlot: r.maybe(() => genSlot(r)),
+    normalSlots: Array.from({ length: r.int(0, 12) }, () => genSlot(r)),
     arcaneSlots: Array.from({ length: r.int(0, 3) }, () =>
-      r.bool() ? null : { uniqueName: r.str(), name: "", rank: r.int(0, 5) },
+      r.bool() ? null : { uniqueName: r.str(), rank: r.int(0, 5) },
     ),
     shardSlots: Array.from({ length: 5 }, () => genShard(r)),
   }
@@ -139,7 +132,6 @@ function genDoc(r: Rng): { doc: BuildDoc; activeIndex: number } {
   )
   const doc: BuildDoc = {
     itemUniqueName: `/Lotus/${r.str()}`,
-    itemName: "",
     itemCategory: r.pick(["warframes", "primary", "melee"] as const),
     hasReactor: r.bool(),
     variants,
@@ -166,17 +158,51 @@ function genDoc(r: Rng): { doc: BuildDoc; activeIndex: number } {
   return { doc, activeIndex: r.int(0, variants.length - 1) }
 }
 
+/** What a link keeps of `doc`: values equal to their default are left out to
+ *  keep the URL short. */
+function linked(doc: BuildDoc, activeIndex: number): BuildDoc {
+  // A lone variant on the primary form uses the short v1 link, which has no
+  // room for a variant's id, label or guide.
+  const v1 = doc.variants.length === 1 && !doc.variants[0].formIndex
+  const filled = (s: ModSlot | undefined) =>
+    s?.mod || s?.formaPolarity ? s : undefined
+  return {
+    ...doc,
+    activeIndex: v1 || activeIndex === 0 ? undefined : activeIndex,
+    variants: doc.variants.map((v) => ({
+      ...v,
+      ...(v1 && {
+        id: "v0",
+        label: "Main",
+        guideSummary: undefined,
+        guideDescription: undefined,
+      }),
+      exilusSlot: filled(v.exilusSlot),
+      stanceSlot: filled(v.stanceSlot),
+      // Known limit: links drop empty arcane slots, so later arcanes move up.
+      // `resolveInitialArcanes` (apps/web) re-sorts them by type on load.
+      arcaneSlots: v.arcaneSlots.filter((a) => a !== null),
+      shardSlots: v.shardSlots.some(Boolean) ? v.shardSlots : [],
+      incarnonPerks: v.incarnonPerks?.some(Boolean)
+        ? v.incarnonPerks
+        : undefined,
+      deploymentContext:
+        v.deploymentContext === DEFAULT_DEPLOYMENT_CONTEXT
+          ? undefined
+          : v.deploymentContext,
+      formIndex: v.formIndex || undefined,
+    })),
+  }
+}
+
 describe("build codec properties", () => {
-  it("the wire form is a fixed point: decode then re-encode gives the same link", () => {
+  it("a decoded link holds everything the build did", () => {
     for (let seed = 1; seed <= RUNS; seed++) {
       const { doc, activeIndex } = genDoc(rng(seed))
-      const link = encodeBuildDoc(doc, activeIndex)
-      const decoded = decodeBuildDoc(link)
-      expect(decoded, `seed ${seed}`).not.toBeNull()
       expect(
-        encodeBuildDoc(decoded!, decoded!.activeIndex ?? 0),
+        decodeBuildDoc(encodeBuildDoc(doc, activeIndex)),
         `seed ${seed}`,
-      ).toBe(link)
+      ).toEqual(linked(doc, activeIndex))
     }
   })
 

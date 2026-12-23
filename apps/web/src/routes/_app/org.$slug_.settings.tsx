@@ -1,18 +1,20 @@
+import type { OrgRole } from "@arsenyx/shared/api/common"
 import {
+  DELETION_RETENTION_DAYS,
   ORG_DESCRIPTION_MAX,
   ORG_NAME_MAX,
   ORG_SLUG_MAX,
 } from "@arsenyx/shared/api/limits"
-import type {
-  OrgBuildDeletion,
-  OrgProfile,
-  OrgRole,
+import {
+  sanitizeOrgSlug,
+  type OrgBuildDeletion,
+  type OrgProfile,
 } from "@arsenyx/shared/api/orgs"
 import { ORG_SETTINGS_META } from "@arsenyx/shared/seo/site"
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router"
 import { ArrowLeft, RotateCcw, X } from "lucide-react"
-import { Suspense, useState } from "react"
+import { Suspense, useId, useState } from "react"
 
 import { Link } from "@/components/link"
 import { Button } from "@/components/ui/button"
@@ -47,6 +49,7 @@ import { UserAvatar } from "@/components/user-avatar"
 import { requireUser } from "@/lib/auth-guards"
 import {
   orgDeletedBuildsQuery,
+  orgErrorCode,
   orgQuery,
   useAddOrgMember,
   useDeleteOrg,
@@ -116,8 +119,6 @@ function GeneralCard({ org }: { org: OrgProfile }) {
   const [image, setImage] = useState(org.image ?? "")
   const [description, setDescription] = useState(org.description ?? "")
 
-  const error = update.error instanceof Error ? update.error.message : null
-
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     update.mutate(
@@ -141,8 +142,9 @@ function GeneralCard({ org }: { org: OrgProfile }) {
     )
   }
 
-  const nameError = error?.toLowerCase().includes("name")
-  const slugError = error?.toLowerCase().includes("slug")
+  const code = orgErrorCode(update.error)
+  const nameError = code === "invalid_name"
+  const slugError = code === "invalid_slug" || code === "slug_taken"
 
   return (
     <form onSubmit={onSubmit}>
@@ -172,11 +174,7 @@ function GeneralCard({ org }: { org: OrgProfile }) {
               <Input
                 id="org-slug"
                 value={slug}
-                onChange={(e) =>
-                  setSlug(
-                    e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""),
-                  )
-                }
+                onChange={(e) => setSlug(sanitizeOrgSlug(e.target.value))}
                 placeholder="org-slug"
                 maxLength={ORG_SLUG_MAX}
                 required
@@ -210,7 +208,9 @@ function GeneralCard({ org }: { org: OrgProfile }) {
               </FieldDescription>
             </Field>
 
-            {error ? <FieldError>{error}</FieldError> : null}
+            {update.error ? (
+              <FieldError>{update.error.message}</FieldError>
+            ) : null}
           </FieldGroup>
         </CardContent>
         <CardFooter>
@@ -230,12 +230,7 @@ function MembersCard({ org }: { org: OrgProfile }) {
 
   const [addUsername, setAddUsername] = useState("")
 
-  const addError =
-    addMember.error instanceof Error ? addMember.error.message : null
-  const rowError =
-    (removeMember.error instanceof Error && removeMember.error.message) ||
-    (updateRole.error instanceof Error && updateRole.error.message) ||
-    null
+  const rowError = removeMember.error ?? updateRole.error
 
   function onAdd(e: React.FormEvent) {
     e.preventDefault()
@@ -309,7 +304,7 @@ function MembersCard({ org }: { org: OrgProfile }) {
           })}
         </ul>
 
-        {rowError ? <FieldError>{rowError}</FieldError> : null}
+        {rowError ? <FieldError>{rowError.message}</FieldError> : null}
 
         <form onSubmit={onAdd} className="flex flex-col gap-2">
           <FieldLabel htmlFor="add-member">Add Member</FieldLabel>
@@ -330,15 +325,15 @@ function MembersCard({ org }: { org: OrgProfile }) {
               {addMember.isPending ? "Adding…" : "Add"}
             </Button>
           </div>
-          {addError ? <FieldError>{addError}</FieldError> : null}
+          {addMember.error ? (
+            <FieldError>{addMember.error.message}</FieldError>
+          ) : null}
         </form>
       </CardContent>
     </Card>
   )
 }
 
-/** Builds deleted from the org in the last 90 days. Only admins can delete an
- *  org build, and only they can bring one back. */
 /** The author's take-back window choices, in minutes. */
 const GRACE_OPTIONS = [
   { value: 0, label: "Off" },
@@ -363,7 +358,6 @@ function BuildDeletionCard({ org }: { org: OrgProfile }) {
     policy.membersDeleteOwnBuilds !==
       org.buildDeletion.membersDeleteOwnBuilds ||
     policy.authorGraceMinutes !== org.buildDeletion.authorGraceMinutes
-  const error = update.error instanceof Error ? update.error.message : null
   const items = graceItems(policy.authorGraceMinutes)
 
   function onSubmit(e: React.FormEvent) {
@@ -441,7 +435,9 @@ function BuildDeletionCard({ org }: { org: OrgProfile }) {
               </Select>
             </Field>
 
-            {error ? <FieldError>{error}</FieldError> : null}
+            {update.error ? (
+              <FieldError>{update.error.message}</FieldError>
+            ) : null}
           </FieldGroup>
         </CardContent>
         <CardFooter>
@@ -460,18 +456,17 @@ function RecentlyDeletedCard({ org }: { org: OrgProfile }) {
   const restore = useRestoreOrgBuild(org.slug)
   const builds = deleted.data?.builds ?? []
   const error =
-    (restore.error instanceof Error && restore.error.message) ||
-    (deleted.error instanceof Error && "Couldn't load deleted builds.") ||
-    null
+    restore.error?.message ??
+    (deleted.error ? "Couldn't load deleted builds." : null)
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Recently deleted</CardTitle>
         <CardDescription>
-          Builds deleted from this organization in the last 90 days. Restoring
-          one brings it back on its old link, with its guide, likes and
-          bookmarks.
+          Builds deleted from this organization in the last{" "}
+          {DELETION_RETENTION_DAYS} days. Restoring one brings it back on its
+          old link, with its guide, likes and bookmarks.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -544,9 +539,9 @@ function RecentlyDeletedCard({ org }: { org: OrgProfile }) {
 function DangerCard({ org }: { org: OrgProfile }) {
   const navigate = useNavigate()
   const del = useDeleteOrg(org.slug)
+  const confirmId = useId()
   const [confirm, setConfirm] = useState("")
   const canDelete = confirm === org.name && !del.isPending
-  const error = del.error instanceof Error ? del.error.message : null
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -570,19 +565,19 @@ function DangerCard({ org }: { org: OrgProfile }) {
         <CardContent>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="delete-confirm">
+              <FieldLabel htmlFor={confirmId}>
                 Type <span className="font-semibold">{org.name}</span> to
                 confirm
               </FieldLabel>
               <Input
-                id="delete-confirm"
+                id={confirmId}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 placeholder={org.name}
                 autoComplete="off"
               />
             </Field>
-            {error ? <FieldError>{error}</FieldError> : null}
+            {del.error ? <FieldError>{del.error.message}</FieldError> : null}
           </FieldGroup>
         </CardContent>
         <CardFooter>

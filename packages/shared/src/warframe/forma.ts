@@ -1,6 +1,6 @@
 // Version of the forma-count derivation. Stored on each build row as
 // `formaCalcVersion` when the count is computed. Bump this whenever the forma
-// calculation (apps/web build-editor `computeFormaCount` / `calculateFormaCount`)
+// calculation (apps/web `lib/build/forma-count.ts` / `calculateFormaCount`)
 // changes, so a targeted recompute can find stale rows with
 // `WHERE "formaCalcVersion" < FORMA_CALC_VERSION` instead of rescanning the
 // whole table. See scripts/recompute-forma.ts.

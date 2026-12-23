@@ -4,7 +4,6 @@ interface ExtractedOverframeData {
   itemName?: string
   formaCount?: number
   pageTitle?: string
-  pageDescription?: string
   guideDescription?: string
   helminthAbility?: {
     slotIndex: number
@@ -13,84 +12,56 @@ interface ExtractedOverframeData {
 }
 
 /**
- * Depth-first walk over a parsed JSON tree. For every object entry, `visit`
- * gets `(key, value, keyPath)` and may return a non-null match to stop the
- * walk; otherwise recursion descends into the value. Arrays are recursed
- * element-by-element (with `[i]` appended to the path) but their indices are
- * not themselves visited. A `seen` set guards against cycles. Returns the
- * first match `visit` produces, or null.
+ * Depth-first search of a parsed JSON tree: the first non-null `visit(key,
+ * value)` over every object entry. A `seen` set guards against cycles.
  */
 function findFirst<T>(
   obj: unknown,
-  visit: (key: string, value: unknown, keyPath: string) => T | null,
-): T | null {
+  visit: (key: string, value: unknown) => T | null,
+): T | undefined {
   const seen = new Set<unknown>()
 
-  function walk(value: unknown, path: string): T | null {
-    if (!value || typeof value !== "object") return null
-    if (seen.has(value)) return null
+  function walk(value: unknown): T | undefined {
+    if (!value || typeof value !== "object" || seen.has(value)) return undefined
     seen.add(value)
-
     if (Array.isArray(value)) {
-      for (let i = 0; i < value.length; i++) {
-        const res = walk(value[i], `${path}[${i}]`)
+      for (const v of value) {
+        const res = walk(v)
         if (res) return res
       }
-      return null
+      return undefined
     }
-
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      const keyPath = path ? `${path}.${k}` : k
-      const hit = visit(k, v, keyPath)
-      if (hit) return hit
-      const res = walk(v, keyPath)
+    for (const [k, v] of Object.entries(value)) {
+      const res = visit(k, v) ?? walk(v)
       if (res) return res
     }
-    return null
+    return undefined
   }
 
-  return walk(obj, "")
+  return walk(obj)
 }
 
 function findFirstString(
   obj: unknown,
   predicate: (key: string, value: string) => boolean,
-): { keyPath: string; value: string } | null {
-  return findFirst(obj, (k, v, keyPath) =>
-    typeof v === "string" && predicate(k, v) ? { keyPath, value: v } : null,
+): string | undefined {
+  return findFirst(obj, (k, v) =>
+    typeof v === "string" && predicate(k, v) ? v : null,
   )
 }
 
-function findFirstArray(
-  obj: unknown,
-  keyName: string,
-): { keyPath: string; value: unknown[] } | null {
-  return findFirst(obj, (k, v, keyPath) =>
-    k === keyName && Array.isArray(v) ? { keyPath, value: v } : null,
-  )
-}
-
-function readNumberAtPath(obj: unknown, path: string[]): number | undefined {
-  let current: unknown = obj
-  for (const segment of path) {
-    if (!current || typeof current !== "object") return undefined
-    current = (current as Record<string, unknown>)[segment]
-  }
-  return typeof current === "number" && Number.isFinite(current)
-    ? current
-    : undefined
-}
-
-function readStringAtPath(obj: unknown, path: string[]): string | undefined {
+function readPath(obj: unknown, path: string[]): unknown {
   let current = obj
   for (const segment of path) {
     if (!current || typeof current !== "object") return undefined
     current = (current as Record<string, unknown>)[segment]
   }
+  return current
+}
 
-  return typeof current === "string" && current.trim()
-    ? current.trim()
-    : undefined
+function readStringAtPath(obj: unknown, path: string[]): string | undefined {
+  const value = readPath(obj, path)
+  return typeof value === "string" ? value.trim() || undefined : undefined
 }
 
 function parseHelminthAbility(
@@ -129,21 +100,9 @@ function parseHelminthAbility(
   return null
 }
 
-function findFirstHelminthAbility(obj: unknown): {
-  keyPath: string
-  value: { slotIndex: number; uniqueName: string }
-} | null {
-  return findFirst(obj, (k, v, keyPath) => {
-    const lower = k.toLowerCase()
-    if (lower !== "helminthability" && lower !== "helminth_ability") return null
-    const parsed = parseHelminthAbility(v)
-    return parsed ? { keyPath, value: parsed } : null
-  })
-}
-
 /**
- * Extract build data from an already-parsed `__NEXT_DATA__` object. The paste/bookmarklet import path
- * reads the JSON straight off the user's loaded Overframe tab (which has
+ * Extract build data from an already-parsed `__NEXT_DATA__` object. The
+ * paste/bookmarklet import path reads the JSON straight off the user's loaded Overframe tab (which has
  * already cleared Cloudflare's challenge), so it never has HTML to regex.
  */
 export function extractOverframeData(
@@ -151,8 +110,7 @@ export function extractOverframeData(
 ): ExtractedOverframeData {
   if (!nextData) return {}
 
-  const buildStringRes = findFirstString(nextData, (k, v) => {
-    if (!k) return false
+  const buildString = findFirstString(nextData, (k, v) => {
     const lower = k.toLowerCase()
     if (
       lower !== "buildstring" &&
@@ -162,37 +120,31 @@ export function extractOverframeData(
       return false
     // We only want a base64-ish string; "build" could be many things.
     // Overframe build strings are usually fairly long and mostly base64url chars.
-    return (
-      typeof v === "string" && v.length > 20 && /^[A-Za-z0-9_\-+/=]+$/.test(v)
-    )
+    return v.length > 20 && /^[A-Za-z0-9_\-+/=]+$/.test(v)
   })
 
-  const slotsRes = findFirstArray(nextData, "slots")
+  const slots = findFirst(nextData, (k, v) =>
+    k === "slots" && Array.isArray(v) ? (v as unknown[]) : null,
+  )
 
-  const itemNameRes = findFirstString(nextData, (k, v) => {
+  const itemName = findFirstString(nextData, (k, v) => {
     const lower = k.toLowerCase()
     if (lower !== "name" && lower !== "itemname" && lower !== "item_name")
       return false
     // Avoid matching random unrelated names.
-    return typeof v === "string" && v.length >= 3 && v.length <= 60
+    return v.length >= 3 && v.length <= 60
   })
 
   // Pinned path — Overframe embeds many `formas` numbers in __NEXT_DATA__
   // (sibling builds, related builds), so a tree walk picks the wrong one.
   const formaPath = ["props", "pageProps", "data", "formas"]
-  const formaCount = readNumberAtPath(nextData, formaPath)
+  const formas = readPath(nextData, formaPath)
 
   const pageTitle = readStringAtPath(nextData, [
     "props",
     "pageProps",
     "data",
     "title",
-  ])
-
-  const pageDescription = readStringAtPath(nextData, [
-    "props",
-    "pageProps",
-    "pageDescription",
   ])
 
   // Two copies of the guide live in __NEXT_DATA__: `data.description` is the
@@ -209,16 +161,20 @@ export function extractOverframeData(
     readStringAtPath(nextData, ["props", "pageProps", "data", "description"]) ??
     guideMarkdown
 
-  const helminthAbilityRes = findFirstHelminthAbility(nextData)
+  const helminthAbility = findFirst(nextData, (k, v) =>
+    /^helminth_?ability$/i.test(k) ? parseHelminthAbility(v) : null,
+  )
 
   return {
-    buildString: buildStringRes?.value,
-    slots: slotsRes?.value,
-    itemName: itemNameRes?.value,
-    formaCount,
+    buildString,
+    slots,
+    itemName,
+    formaCount:
+      typeof formas === "number" && Number.isFinite(formas)
+        ? formas
+        : undefined,
     pageTitle,
-    pageDescription,
     guideDescription,
-    helminthAbility: helminthAbilityRes?.value,
+    helminthAbility,
   }
 }

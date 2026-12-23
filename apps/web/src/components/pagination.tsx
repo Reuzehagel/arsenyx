@@ -1,11 +1,13 @@
+import { Link } from "@tanstack/react-router"
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import type { ReactNode } from "react"
+
+import { Button } from "@/components/ui/button"
 import {
   Pagination as PaginationRoot,
   PaginationContent,
   PaginationEllipsis,
   PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
 } from "@/components/ui/pagination"
 
 // Compact page range with ellipses around the current window. For pages ≤ 7
@@ -25,67 +27,90 @@ function pageRange(current: number, pages: number): Array<number | "ellipsis"> {
   return out
 }
 
+/** Page links for a list whose route keeps the page in `?page`, absent on
+ *  page 1. */
 export function Pagination({
   page,
   total,
   limit,
-  onPage,
-  href,
+  replace,
 }: {
   page: number
   total: number
   limit: number
-  onPage: (p: number) => void
-  // Optional builder so users can right-click → open page in new tab.
-  // Falls back to "#" with preventDefault on click.
-  href?: (p: number) => string
+  /** Replace the history entry instead of adding one. */
+  replace?: boolean
 }) {
   const pages = Math.max(1, Math.ceil(total / limit))
   if (pages <= 1) return null
 
-  const items = pageRange(page, pages)
-  const linkHref = (p: number) => href?.(p) ?? "#"
-
-  const handle = (p: number) => (e: React.MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault()
-    onPage(p)
+  const link = (p: number) => (
+    <Link
+      to="."
+      search={(s) => ({ ...s, page: p > 1 ? p : undefined })}
+      replace={replace}
+      activeOptions={{ exact: true }}
+      // Hovering along the page numbers would spend the anonymous API budget.
+      preload={false}
+    />
+  )
+  const step = (p: number, label: string, children: ReactNode) => {
+    const disabled = p < 1 || p > pages
+    return (
+      <Button
+        variant="ghost"
+        nativeButton={false}
+        aria-label={label}
+        aria-disabled={disabled}
+        className={disabled ? "pointer-events-none opacity-50" : ""}
+        render={disabled ? <a /> : link(p)}
+      >
+        {children}
+      </Button>
+    )
   }
 
   return (
     <PaginationRoot>
       <PaginationContent>
         <PaginationItem>
-          <PaginationPrevious
-            href={linkHref(page - 1)}
-            onClick={handle(page - 1)}
-            aria-disabled={page <= 1}
-            className={page <= 1 ? "pointer-events-none opacity-50" : ""}
-          />
+          {step(
+            page - 1,
+            "Go to previous page",
+            <>
+              <ChevronLeftIcon data-icon="inline-start" />
+              <span className="hidden sm:block">Previous</span>
+            </>,
+          )}
         </PaginationItem>
-        {items.map((it, i) =>
+        {pageRange(page, pages).map((it, i) =>
           it === "ellipsis" ? (
             <PaginationItem key={`e${i}`}>
               <PaginationEllipsis />
             </PaginationItem>
           ) : (
             <PaginationItem key={it}>
-              <PaginationLink
-                href={linkHref(it)}
-                onClick={handle(it)}
-                isActive={it === page}
+              <Button
+                variant={it === page ? "outline" : "ghost"}
+                size="icon"
+                nativeButton={false}
+                aria-current={it === page ? "page" : undefined}
+                render={link(it)}
               >
                 {it}
-              </PaginationLink>
+              </Button>
             </PaginationItem>
           ),
         )}
         <PaginationItem>
-          <PaginationNext
-            href={linkHref(page + 1)}
-            onClick={handle(page + 1)}
-            aria-disabled={page >= pages}
-            className={page >= pages ? "pointer-events-none opacity-50" : ""}
-          />
+          {step(
+            page + 1,
+            "Go to next page",
+            <>
+              <span className="hidden sm:block">Next</span>
+              <ChevronRightIcon data-icon="inline-end" />
+            </>,
+          )}
         </PaginationItem>
       </PaginationContent>
     </PaginationRoot>

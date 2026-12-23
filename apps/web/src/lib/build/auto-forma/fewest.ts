@@ -1,8 +1,7 @@
 import {
-  auraSlotId,
-  normalSlotId,
   type PlacedMod,
   type SlotId,
+  slotKind,
 } from "@arsenyx/shared/warframe/build-data"
 import type { Polarity } from "@arsenyx/shared/warframe/types"
 
@@ -12,13 +11,13 @@ import {
   effectivePolarity,
 } from "../calculations"
 import { innatePolarityForSlot } from "../polarities"
-import { slotKind } from "../slot-id"
 import {
   arrangementCost,
   canEverFit,
   tryArrangeVariant,
   type Anchors,
 } from "./arrange"
+import { plannedSlots } from "./candidates"
 import {
   planFromSearchResult,
   type FewestFormaPlan,
@@ -221,19 +220,14 @@ const mostOf = (
   polarity: Polarity,
 ): number => Math.max(...layouts.map((l) => polarityCount(input, l, polarity)))
 
-/** The slots a search re-plans; any other keeps its forma. */
-function searchedSlots({
-  innates,
-  variantSlots,
-  normalSlotConsumesDrain,
-}: MultiVariantInput): { ids: SlotId[]; specialIds: SlotId[] } {
-  const specialIds: SlotId[] = innates.aura.map((_, i) => auraSlotId(i))
-  if (innates.exilus || variantSlots.some((p) => p.exilus))
-    specialIds.push("exilus")
-  const normalIds = innates.normal
-    .map((_, i) => normalSlotId(i))
-    .filter((_, i) => normalSlotConsumesDrain?.[i] !== false)
-  return { ids: [...specialIds, ...normalIds], specialIds }
+/** The slots a search re-plans; any other keeps its forma. Stance Forma is a
+ *  separate item, so the stance slot isn't one of them. */
+function searchedSlots(input: MultiVariantInput): {
+  ids: SlotId[]
+  specialIds: SlotId[]
+} {
+  const ids = plannedSlots(input).filter((id) => id !== "stance")
+  return { ids, specialIds: ids.filter((id) => slotKind(id) !== "normal") }
 }
 
 /** How many of the searched slots have `polarity` under a layout. */

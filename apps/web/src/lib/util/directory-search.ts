@@ -5,7 +5,7 @@
 import { toQueryString } from "./api-client"
 import { searchPage, searchText } from "./search-params"
 
-export type DirectorySearchParams = { page?: number; q?: string }
+type DirectorySearchParams = { page?: number; q?: string }
 
 export function parseDirectorySearch(search: unknown): DirectorySearchParams {
   const raw = search as { page?: unknown; q?: unknown }

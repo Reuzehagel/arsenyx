@@ -1,26 +1,25 @@
 import { describe, expect, it } from "bun:test"
 
-import { modPoolsForCompanion, subTypeOf } from "./merge-companions"
+import { mergeCompanions, modPoolsForCompanion } from "./merge-companions"
 
-// Regression guard: subTypeOf must route on the wiki `Type` field. Switching
-// on `Category` (the old bug) lumped every MOA and Hound into "beast".
-describe("subTypeOf", () => {
-  it("classifies each robotic companion kind distinctly", () => {
-    expect(subTypeOf("Sentinel")).toBe("sentinel")
-    expect(subTypeOf("MOA")).toBe("moa")
-    expect(subTypeOf("Hound")).toBe("hound")
-  })
-
-  it("classifies beast breeds as beast", () => {
-    for (const t of ["Kavat", "Kubrow", "Vulpaphyla", "Predasite"]) {
-      expect(subTypeOf(t)).toBe("beast")
-    }
-  })
-
-  it("is case-insensitive and leaves unknown/undefined to the caller", () => {
-    expect(subTypeOf("moa")).toBe("moa")
-    expect(subTypeOf(undefined)).toBeUndefined()
-    expect(subTypeOf("???")).toBeUndefined()
+describe("mergeCompanions", () => {
+  it("takes the kind from the wiki Type, not Category", () => {
+    const { companions, unknownTypes } = mergeCompanions({
+      wikiCompanions: {
+        "Lambeo Moa": { Type: "MOA", Category: "Beast" },
+        "Hec Hound": { Type: "Hound", Category: "Beast" },
+        "Sahasa Kubrow": { Type: "Kubrow", Category: "Beast" },
+        Newpet: { Type: "Newtype", Category: "Beast" },
+      },
+      deByName: new Map(),
+    })
+    expect(companions.map((c) => [c.name, c.subType])).toEqual([
+      ["Lambeo Moa", "moa"],
+      ["Hec Hound", "hound"],
+      ["Sahasa Kubrow", "beast"],
+      ["Newpet", "beast"],
+    ])
+    expect(unknownTypes).toEqual(["Newpet (Type=Newtype)"])
   })
 })
 

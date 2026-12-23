@@ -2,7 +2,10 @@
 // Overframe page's __NEXT_DATA__, parsing that clipboard payload, posting it to
 // the API, and the debug summary of the result.
 
-import type { OverframeScrapeResponse } from "@arsenyx/shared/warframe/overframe-wire"
+import {
+  OVERFRAME_HOSTS,
+  type OverframeScrapeResponse,
+} from "@arsenyx/shared/warframe/overframe-wire"
 import type { BrowseCategory, BrowseItem } from "@arsenyx/shared/warframe/types"
 
 import { computeFormaCount } from "@/lib/build/forma-count"
@@ -97,7 +100,7 @@ export const OVERFRAME_READY = "arsenyx-overframe-ready"
 /** Whether a message comes from an Overframe page, the only sender the import
  *  page takes a build from. */
 export const isOverframeOrigin = (origin: string) =>
-  origin === "https://overframe.gg" || origin === "https://www.overframe.gg"
+  OVERFRAME_HOSTS.some((host) => origin === `https://${host}`)
 
 /**
  * Compact payload for the "Copy debug JSON" button. The raw scrape/applied

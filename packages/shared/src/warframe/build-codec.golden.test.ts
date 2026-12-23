@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  decodeBuild,
-  decodeBuildDoc,
-  encodeBuild,
-  encodeBuildDoc,
-} from "./build-codec"
-import type { BuildVariant } from "./build-doc"
+import { decodeBuildDoc, encodeBuildDoc } from "./build-codec"
+import type { BuildDoc, BuildVariant } from "./build-doc"
 import { SHARD_COLORS, SHARD_STATS } from "./shards"
-import type { BuildState } from "./types"
 
 // Backward-compatibility lock. These base64 strings were produced by the
 // encoder as it shipped before the codec rewrite — they stand in for share
@@ -85,9 +79,9 @@ describe("golden: existing v1 links still decode", () => {
   })
 
   it("keeps explicit incarnon=false from a pre-rewrite link", () => {
-    const d = decodeBuild(GOLDEN.v1IncarnonUntouched)!
-    expect(d.incarnonEnabled).toBe(false)
-    expect(d.incarnonPerks).toEqual([null, "Perk X", null])
+    const [v] = decodeBuildDoc(GOLDEN.v1IncarnonUntouched)!.variants
+    expect(v.incarnonEnabled).toBe(false)
+    expect(v.incarnonPerks).toEqual([null, "Perk X", null])
   })
 })
 
@@ -125,30 +119,32 @@ const BROWSER_V1 =
   "JTdCJTIydiUyMiUzQTElMkMlMjJpJTIyJTNBJTIyJTJGTG90dXMlMkZQb3dlcnN1aXRzJTJGRXhjYWxpYnVyJTJGRXhjYWxpYnVyJTIyJTJDJTIyYyUyMiUzQSUyMndhcmZyYW1lcyUyMiUyQyUyMnIlMjIlM0F0cnVlJTJDJTIycyUyMiUzQSU1QiU3QiUyMnAlMjIlM0ElMjJtYWR1cmFpJTIyJTdEJTVEJTJDJTIyc2glMjIlM0ElNUIyMyU1RCUyQyUyMm4lMjIlM0ElMjIlQzMlOEJ4Y2FsJTIwJUUyJTlBJTk0JTIwJUYwJTlGJTk4JTgwJTIyJTdE"
 
 describe("golden: browser-format links", () => {
-  const state = {
+  const doc: BuildDoc = {
     itemUniqueName: "/Lotus/Powersuits/Excalibur/Excalibur",
-    itemName: "",
     itemCategory: "warframes",
     hasReactor: true,
-    auraSlots: [],
-    normalSlots: [{ id: "normal-0", type: "normal", formaPolarity: "madurai" }],
-    arcaneSlots: [],
-    shardSlots: [
-      { color: "crimson", stat: "Ability Strength", tauforged: true },
-    ],
-    baseCapacity: 60,
-    currentCapacity: 60,
-    formaCount: 1,
     buildName: "Ëxcal ⚔ 😀",
-  } satisfies BuildState
+    variants: [
+      {
+        id: "v0",
+        label: "Main",
+        auraSlots: [],
+        normalSlots: [{ formaPolarity: "madurai" }],
+        arcaneSlots: [],
+        shardSlots: [
+          { color: "crimson", stat: "Ability Strength", tauforged: true },
+        ],
+      },
+    ],
+  }
 
   it("encodes to the exact browser string", () => {
-    expect(encodeBuild(state)).toBe(BROWSER_V1)
+    expect(encodeBuildDoc(doc)).toBe(BROWSER_V1)
   })
   it("decodes non-ASCII text intact", () => {
-    const d = decodeBuild(BROWSER_V1)!
+    const d = decodeBuildDoc(BROWSER_V1)!
     expect(d.buildName).toBe("Ëxcal ⚔ 😀")
-    expect(d.normalSlots?.[0].formaPolarity).toBe("madurai")
+    expect(d.variants[0].normalSlots[0].formaPolarity).toBe("madurai")
   })
 })
 
@@ -193,7 +189,6 @@ describe("golden: shard color/stat indices", () => {
 
   const docWithShards = (shardSlots: BuildVariant["shardSlots"]) => ({
     itemUniqueName: "x",
-    itemName: "",
     itemCategory: "warframes" as const,
     hasReactor: false,
     variants: [
@@ -218,8 +213,8 @@ describe("golden: shard color/stat indices", () => {
   it("pins the byte for a known shard", () => {
     // 23 = crimson (1) << 4 | Ability Strength (3) << 1 | tauforged — the
     // value v1Rich above carries in `sh`.
-    const doc = decodeBuild(GOLDEN.v1Rich)!
-    expect(doc.shardSlots?.[0]).toEqual({
+    const doc = decodeBuildDoc(GOLDEN.v1Rich)!
+    expect(doc.variants[0].shardSlots[0]).toEqual({
       color: "crimson",
       stat: "Ability Strength",
       tauforged: true,

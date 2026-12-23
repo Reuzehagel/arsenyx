@@ -1,3 +1,5 @@
+import type { IssueReportStatus } from "@arsenyx/shared/api/issue-reports"
+
 // Files GitHub issues as the Arsenyx GitHub App (routes/reports.ts). The App,
 // not a personal token, so issues show as opened by the bot and the repo owner
 // is notified of them like any other new issue.
@@ -75,7 +77,7 @@ const RSA_ALGORITHM_ID = [
 
 /** Wraps a PKCS#1 RSAPrivateKey in a PKCS#8 PrivateKeyInfo, the only RSA
  *  private-key format WebCrypto imports. */
-export function pkcs1ToPkcs8(pkcs1: Uint8Array): Uint8Array<ArrayBuffer> {
+function pkcs1ToPkcs8(pkcs1: Uint8Array): Uint8Array<ArrayBuffer> {
   const octetString = [0x04, ...derLength(pkcs1.length)]
   const version = [0x02, 0x01, 0x00]
   const innerLength =
@@ -226,18 +228,15 @@ export async function createGithubIssue(
   return { number: created.number, url: created.html_url }
 }
 
-export interface IssueStatus {
-  state: "open" | "closed" | "not_planned" | "duplicate"
-  comments: number
-}
-
-export type GraphqlIssue = {
+type GraphqlIssue = {
   state: "OPEN" | "CLOSED"
   stateReason: "COMPLETED" | "NOT_PLANNED" | "DUPLICATE" | "REOPENED" | null
   comments: { totalCount: number }
 } | null
 
-export function issueStatus(issue: NonNullable<GraphqlIssue>): IssueStatus {
+export function issueStatus(
+  issue: NonNullable<GraphqlIssue>,
+): IssueReportStatus {
   const state =
     issue.state === "OPEN"
       ? "open"
@@ -255,8 +254,8 @@ export function issueStatus(issue: NonNullable<GraphqlIssue>): IssueStatus {
 export async function githubIssueStatuses(
   cfg: GithubAppConfig,
   numbers: readonly number[],
-): Promise<Map<number, IssueStatus>> {
-  const out = new Map<number, IssueStatus>()
+): Promise<Map<number, IssueReportStatus>> {
+  const out = new Map<number, IssueReportStatus>()
   const wanted = numbers.filter((n) => Number.isSafeInteger(n) && n > 0)
   if (wanted.length === 0) return out
   const [owner, name] = cfg.repo.split("/")

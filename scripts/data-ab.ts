@@ -32,12 +32,9 @@ import {
 } from "node:fs"
 import { resolve } from "node:path"
 
-import {
-  CATALOG_DIR,
-  WIKI_IMAGE_CACHE as IMAGE_CACHE,
-  REPO_ROOT as ROOT,
-} from "./build/paths"
+import { CATALOG_DIR, WIKI_IMAGE_CACHE as IMAGE_CACHE } from "./build/paths"
 import { diffCatalogDirs } from "./lib/catalog-dirs"
+import { REPO_ROOT as ROOT } from "./lib/repo"
 
 const AB = resolve(ROOT, "data/ab")
 const WT = resolve(AB, "wt")

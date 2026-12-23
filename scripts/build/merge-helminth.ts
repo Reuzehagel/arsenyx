@@ -7,24 +7,19 @@
  * one "subsumable" ability, listed in data/curated/subsumable-abilities.ts.
  */
 
-import type { HelminthAbility } from "@arsenyx/shared/warframe/build-data"
+import type { HelminthAbility } from "@arsenyx/shared/warframe/types"
 
 import { SUBSUMABLE_ABILITIES } from "../../data/curated/subsumable-abilities"
-import type { DeFrame } from "./de-types"
+import type { DeAbility } from "./de-types"
 import type { MergedFrame } from "./merge-frames"
 
-/** A catalog Helminth entry before ability stats are attached. */
-type HelminthAbilityBase = Omit<HelminthAbility, "stats">
-
-/** DE ships Helminth-native abilities in a sibling `ExportAbilities` array
- *  (not as a warframe entry), with the same field shape as warframe
- *  abilities (`abilityUniqueName`, `abilityName`, `description`). */
-type RawAbility = NonNullable<DeFrame["abilities"]>[number]
+/** A catalog Helminth entry before stats and image are attached. */
+type HelminthAbilityBase = Omit<HelminthAbility, "stats" | "imageName">
 
 /** `misses` collects SUBSUMABLE_ABILITIES entries that matched no ability. */
 export function deriveHelminthAbilities(
   frames: readonly MergedFrame[],
-  exportAbilities: readonly RawAbility[],
+  exportAbilities: readonly DeAbility[],
   misses: string[] = [],
 ): HelminthAbilityBase[] {
   // Index twin-frame forms by their own name so each twin (e.g. "Orion & Sirius") resolves like a frame.
@@ -37,7 +32,6 @@ export function deriveHelminthAbilities(
     out.push({
       uniqueName: a.abilityUniqueName,
       name: a.abilityName,
-      imageName: a.imageName,
       description: a.description,
       source: "Helminth",
     })
@@ -51,7 +45,6 @@ export function deriveHelminthAbilities(
       out.push({
         uniqueName: a.uniqueName,
         name: a.name,
-        imageName: a.imageName,
         description: a.description,
         source: frame,
       })

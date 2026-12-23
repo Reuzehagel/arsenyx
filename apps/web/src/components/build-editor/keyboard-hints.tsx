@@ -9,12 +9,7 @@ import { cn } from "@/lib/util/utils"
 
 const STORAGE_KEY = STORAGE_KEYS.hotkeyHintDismissed
 
-/**
- * Persistent, low-contrast strip that surfaces the build-editor hotkeys.
- * Visible on every render of the editor — keyboard-first software lives or
- * dies on discoverability, and a permanent footer is the cheapest way to
- * make the keys obvious without modal interruption.
- */
+/** The always-visible key hints under the loadout. */
 export function KeyboardHintsStrip({ className }: { className?: string }) {
   return (
     <div

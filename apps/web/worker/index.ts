@@ -8,42 +8,33 @@
 // and get default head meta, which the client replaces with the same values
 // (see isBrowserNavigation).
 //
-// Values must equal the client route heads; both derive from
-// @arsenyx/shared/seo and index.test.ts pins the parity. Public-build
-// og:description is the one deliberate difference: it appends live like/view
-// stats for unfurls.
+// The tags are the client route heads' (@arsenyx/shared/seo/head), with two
+// deliberate differences: a public build's og:description appends live
+// like/view stats, and a non-public build keeps the default title so an unfurl
+// never names it.
 
 import type { BuildMetaResponse } from "@arsenyx/shared/api/build-dto"
 import {
-  browseMeta,
+  browseHead,
   coerceBrowseCategory,
 } from "@arsenyx/shared/seo/browse-meta"
+import { buildHead, resolveBuildImage } from "@arsenyx/shared/seo/build-meta"
 import {
-  buildMetaDescription,
-  buildMetaTitle,
-  buildOgType,
-  resolveBuildImage,
-} from "@arsenyx/shared/seo/build-meta"
+  headTags,
+  staticHead,
+  type HeadTag,
+  type PageHead,
+} from "@arsenyx/shared/seo/head"
+import { itemHead } from "@arsenyx/shared/seo/item-meta"
 import {
-  itemMetaDescription,
-  itemMetaTitle,
-} from "@arsenyx/shared/seo/item-meta"
-import {
-  absoluteImage,
   API_ORIGIN,
-  DEFAULT_DESCRIPTION,
-  DEFAULT_TITLE,
   extractBuildSlug,
-  getItemUrl,
+  getBrowseUrl,
   isEmbedParam,
   isPagePath,
   MAX_SLUG_LENGTH,
   NOINDEX_PATTERNS,
-  PAGE_META,
-  pageTitle,
-  SITE_NAME,
   SITE_URL,
-  type PageMeta,
 } from "@arsenyx/shared/seo/site"
 import {
   CATALOG_FILES,
@@ -198,20 +189,14 @@ async function handleBuildPage(
     fetchBuild(slug),
   ])
 
-  const contentType = shellRes.headers.get("content-type") ?? ""
-  if (!shellRes.ok || !contentType.includes("text/html")) return shellRes
+  if (!isHtml(shellRes)) return shellRes
 
   // Dead link: keep the shell (the SPA renders its not-found page) but send a
   // real 404 status so search engines drop the URL instead of indexing a
   // soft-404. Owners viewing their own PRIVATE build also land here (the
   // anonymous API call can't see it) — the SPA still renders it fine; the
   // status code only matters to crawlers.
-  if (build === "not-found") {
-    return rewriteMeta(
-      new Response(shellRes.body, { status: 404, headers: shellRes.headers }),
-      { noindex: true },
-    )
-  }
+  if (build === "not-found") return notFoundShell(shellRes)
   // API error/timeout: shell with default meta.
   if (!build) return rewriteMeta(shellRes, {})
 
@@ -224,7 +209,7 @@ async function handleBuildPage(
 
   const res = rewriteMeta(
     shellRes,
-    buildMeta(build, slug, await imageMapPromise),
+    publicBuildHead(build, slug, await imageMapPromise),
   )
 
   // Only the fully-enriched PUBLIC HTML is cached. 404s, API-error fallbacks,
@@ -237,8 +222,8 @@ async function handleBuildPage(
 // Hosts allowed to iframe the embed viewer. `public/_headers` sends
 // `frame-ancestors 'self'` for the whole site — deliberately, so a compromise
 // of a partner host can't clickjack /create or /admin — and this widens it for
-// the one response that is meant to be framed: the `?embed=1` shell. Keep the
-// two in sync; adding a partner means editing this list, not `_headers`.
+// the one response that is meant to be framed: the `?embed=1` shell. Adding a
+// partner means editing this list, not `_headers`.
 const EMBED_FRAME_ANCESTORS = [
   "'self'",
   "https://profit-taker.com",
@@ -279,11 +264,8 @@ async function fetchBuild(
     // The slim payload, and no view count (the Worker never forwards the
     // vw_<slug> cookie, so every unfurl would count). The 2.5s abort keeps a
     // slow API from blocking TTFB; on timeout, default meta.
-    // shortcut: still the legacy `?embed=1` name, which old and new APIs both
-    // read, so the two Workers deploy in either order. Switch to `?meta=1` in a
-    // later release, then drop LEGACY_META_QUERY from _build-snapshot.ts.
     const res = await fetch(
-      `${API_ORIGIN}/builds/${encodeURIComponent(slug)}?embed=1`,
+      `${API_ORIGIN}/builds/${encodeURIComponent(slug)}?meta=1`,
       {
         headers: { accept: "application/json" },
         signal: AbortSignal.timeout(2500),
@@ -310,22 +292,15 @@ async function fetchBuild(
   }
 }
 
-// Head meta for a PUBLIC build. Exported for the parity test.
-export function buildMeta(
+// Head for a PUBLIC build. Exported for unit tests.
+export function publicBuildHead(
   b: BuildMetaResponse,
   slug: string,
   imageMap: Record<string, string> | null,
-): Meta {
-  const description = buildMetaDescription(b)
+): PageHead {
+  const head = buildHead(b, slug, resolveBuildImage(b, imageMap))
   const stats = `${formatCount(b.likeCount)} likes · ${formatCount(b.viewCount)} views`
-  return {
-    title: buildMetaTitle(b),
-    description,
-    ogDescription: `${description} · ${stats}`,
-    canonical: `${SITE_URL}/builds/${slug}`,
-    image: absoluteImage(resolveBuildImage(b, imageMap)),
-    ogType: buildOgType(b.visibility),
-  }
+  return { ...head, ogDescription: `${head.description} · ${stats}` }
 }
 
 // ---------------------------------------------------------------------------
@@ -354,33 +329,18 @@ async function handleItemPage(
     fetchItem(env, url, category, slug),
   ])
 
-  const contentType = shellRes.headers.get("content-type") ?? ""
-  if (!shellRes.ok || !contentType.includes("text/html")) return shellRes
-
-  if (item === "not-found") {
-    return rewriteMeta(
-      new Response(shellRes.body, { status: 404, headers: shellRes.headers }),
-      { noindex: true },
-    )
-  }
+  if (!isHtml(shellRes)) return shellRes
+  if (item === "not-found") return notFoundShell(shellRes)
   if (!item) return rewriteMeta(shellRes, {})
 
-  const label = getCategoryLabel(category)
-  const description = itemMetaDescription(item, label)
   let body: string | undefined
   try {
-    body = itemFallbackHtml(item, category, label)
+    body = itemFallbackHtml(item, category, getCategoryLabel(category))
   } catch {
     // Catalog shape drift must not 500 the page: serve the plain shell.
   }
 
-  return rewriteMeta(shellRes, {
-    title: itemMetaTitle(item.name),
-    description,
-    canonical: `${SITE_URL}${getItemUrl(category, slug)}`,
-    image: absoluteImage(item.imageName),
-    body,
-  })
+  return rewriteMeta(shellRes, itemHead(item, category, slug), body)
 }
 
 type CatalogItem = {
@@ -418,7 +378,7 @@ export function itemFallbackHtml(
     parts.push("</ul>")
   }
   parts.push(
-    `<p><a href="/browse?category=${encodeURIComponent(category)}">Browse ${text(label)}</a> · `,
+    `<p><a href="${getBrowseUrl(category)}">Browse ${text(label)}</a> · `,
     `<a href="/builds">All builds</a></p></main>`,
   )
   return parts.join("")
@@ -471,51 +431,29 @@ async function handleGenericPage(
   url: URL,
 ): Promise<Response> {
   const shellRes = await env.ASSETS.fetch(request)
-  const contentType = shellRes.headers.get("content-type") ?? ""
-  if (!shellRes.ok || !contentType.includes("text/html")) return shellRes
-
-  return rewriteMeta(shellRes, genericPageMeta(url))
+  if (!isHtml(shellRes)) return shellRes
+  return rewriteMeta(shellRes, genericPageHead(url))
 }
 
-// Head meta for every page that isn't a build or item detail. Pure, so the
-// parity test can compare it with the client route heads. Exported for tests.
-export function genericPageMeta(url: URL): Meta {
+// Head for every page that isn't a build or item detail. Exported for tests.
+export function genericPageHead(url: URL): PageHead {
   const path = stripTrailingSlash(url.pathname)
 
-  if (path === "/browse") {
-    // Same coercion as the SPA's validateSearch (routes/_app/browse.tsx), so
-    // the client and edge canonicals agree for junk category values.
-    const m = browseMeta(coerceBrowseCategory(url.searchParams.get("category")))
-    return {
-      title: m.title,
-      description: m.description,
-      canonical: `${SITE_URL}${m.canonicalPath}`,
-    }
-  }
+  if (path === "/browse")
+    return browseHead(coerceBrowseCategory(url.searchParams.get("category")))
 
-  if (isPagePath(path)) return staticMeta(PAGE_META[path], path)
+  if (isPagePath(path)) return staticHead(path)
 
   const pattern = NOINDEX_PATTERNS.find((p) => p.pattern.test(path))
-  if (pattern) return staticMeta(pattern.meta, path)
+  if (pattern) return pattern.meta
 
   // Dynamic pages we can't cheaply resolve at the edge (profiles, orgs):
   // self-canonical with the query stripped; the client route head fills in
   // the real title for rendering crawlers.
-  if (/^\/(profile|org)\/[^/]+$/.test(path)) {
-    return { canonical: `${SITE_URL}${path}` }
-  }
+  if (/^\/(profile|org)\/[^/]+$/.test(path)) return { canonicalPath: path }
 
   // Unknown SPA route: default meta so the raw HTML still carries a title.
   return {}
-}
-
-// Mirrors the client's pageSeo(): self-canonical unless noindexed.
-function staticMeta(m: PageMeta, path: string): Meta {
-  return {
-    title: m.title,
-    description: m.description,
-    ...(m.noindex ? { noindex: true } : { canonical: `${SITE_URL}${path}` }),
-  }
 }
 
 function stripTrailingSlash(pathname: string): string {
@@ -619,61 +557,35 @@ function formatCount(n: number): string {
   return String(n)
 }
 
-export type Meta = {
-  /** Page title without the site suffix; `<title>` gets it via pageTitle(). */
-  title?: string
-  description?: string
-  /** Defaults to `description`. */
-  ogDescription?: string
-  canonical?: string
-  image?: string
-  ogType?: string
-  noindex?: boolean
-  /** Trusted HTML that replaces the #root loading placeholder. */
-  body?: string
+function isHtml(res: Response): boolean {
+  return res.ok && (res.headers.get("content-type") ?? "").includes("text/html")
+}
+
+/** The shell (the SPA renders its own not-found page) with a real 404. */
+function notFoundShell(shell: Response): Response {
+  return rewriteMeta(
+    new Response(shell.body, { status: 404, headers: shell.headers }),
+    { noindex: true },
+  )
+}
+
+function renderTag(tag: HeadTag): string {
+  if ("title" in tag) return `<title>${escapeAttr(tag.title)}</title>`
+  const attrs = Object.entries(tag).map(([k, v]) => `${k}="${escapeAttr(v)}"`)
+  return `<${"rel" in tag ? "link" : "meta"} ${attrs.join(" ")} />`
 }
 
 // index.html has no static <title>/<meta description>, so this always injects
-// both (site defaults when `meta` has none). Non-JS crawlers read only these.
-function rewriteMeta(res: Response, meta: Meta): Response {
-  const title = escapeAttr(pageTitle(meta.title))
-  // og:site_name already names the site, so unfurls would show it twice.
-  const ogTitle = escapeAttr(meta.title ?? DEFAULT_TITLE)
-  const desc = escapeAttr(meta.description ?? DEFAULT_DESCRIPTION)
-  const ogDesc = meta.ogDescription ? escapeAttr(meta.ogDescription) : desc
-  const parts: string[] = [
-    `<title>${title}</title>`,
-    `<meta name="description" content="${desc}" />`,
-    `<meta property="og:site_name" content="${SITE_NAME}" />`,
-    `<meta property="og:type" content="${meta.ogType ?? "website"}" />`,
-    `<meta property="og:title" content="${ogTitle}" />`,
-    `<meta property="og:description" content="${ogDesc}" />`,
-    `<meta name="twitter:card" content="summary" />`,
-    `<meta name="twitter:title" content="${ogTitle}" />`,
-    `<meta name="twitter:description" content="${desc}" />`,
-  ]
-  if (meta.noindex) parts.push(`<meta name="robots" content="noindex" />`)
-  if (meta.canonical) {
-    const href = escapeAttr(meta.canonical)
-    parts.push(`<link rel="canonical" href="${href}" />`)
-    parts.push(`<meta property="og:url" content="${href}" />`)
-  }
-  if (meta.image) {
-    const image = escapeAttr(meta.image)
-    parts.push(
-      `<meta property="og:image" content="${image}" />`,
-      `<meta name="twitter:image" content="${image}" />`,
-    )
-  }
-
+// both (site defaults when `head` has none). Non-JS crawlers read only these.
+// `body` is trusted HTML that replaces the #root loading placeholder.
+function rewriteMeta(res: Response, head: PageHead, body?: string): Response {
   const Rewriter = (globalThis as unknown as { HTMLRewriter: HTMLRewriterCtor })
     .HTMLRewriter
   const rewriter = new Rewriter().on("head", {
     element(el) {
-      el.append(parts.join(""), { html: true })
+      el.append(headTags(head).map(renderTag).join(""), { html: true })
     },
   })
-  const body = meta.body
   if (body)
     rewriter.on("#root", {
       element(el) {

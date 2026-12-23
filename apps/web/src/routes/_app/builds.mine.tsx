@@ -38,12 +38,7 @@ function MineBuildsPage() {
               title="No builds yet"
               description="Builds you create will show up here."
               action={
-                <Button
-                  nativeButton={false}
-                  render={
-                    <Link to="/browse" search={{ category: "warframes" }} />
-                  }
-                >
+                <Button nativeButton={false} render={<Link to="/browse" />}>
                   Create your first build
                 </Button>
               }

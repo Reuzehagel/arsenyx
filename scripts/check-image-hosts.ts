@@ -15,8 +15,9 @@ import { readFileSync } from "node:fs"
 import { relative } from "node:path"
 
 import { sourceUrlRe } from "./build/image-hosts"
-import { CATALOG_OUT_DIR as DATA_DIR, REPO_ROOT } from "./build/paths"
+import { CATALOG_OUT_DIR as DATA_DIR } from "./build/paths"
 import { findJsonFiles } from "./lib/json-records"
+import { REPO_ROOT } from "./lib/repo"
 const UPSTREAM_RE = sourceUrlRe()
 
 let offenders = 0

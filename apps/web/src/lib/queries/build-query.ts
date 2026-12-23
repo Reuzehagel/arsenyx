@@ -1,6 +1,9 @@
 import type {
+  BookmarkResponse,
   BuildDetailResponse,
   BuildRevisionsResponse,
+  BuildWriteResponse,
+  LikeResponse,
 } from "@arsenyx/shared/api/build-dto"
 import {
   queryOptions,
@@ -12,47 +15,9 @@ import { isLegacyBuildData } from "@/lib/codec/build-codec-adapter"
 import { apiCall } from "@/lib/util/api-client"
 
 import { arcanesQuery } from "./arcanes-query"
-import type { BuildListParams, BuildListScope } from "./builds-list-query"
+import { buildKeys, dropBuild } from "./build-keys"
 import { helminthQuery } from "./helminth-query"
 import { modsQuery } from "./mods-query"
-
-/**
- * Query keys for builds. A build's partners and revisions nest under its
- * detail key on purpose: invalidating `detail(slug)` (a save, an admin
- * visibility change) prefix-matches both, so the history sheet and the
- * related-builds strip refresh with the build. `removeQueries(detail)` on
- * delete drops them too. Every list lives under `lists`, which mutations that
- * change what any list shows (save, delete, fork, admin, org) invalidate.
- */
-export const buildKeys = {
-  detail: (slug: string) => ["build", slug] as const,
-  partners: (slug: string) => ["build", slug, "partners"] as const,
-  revisions: (slug: string) => ["build", slug, "revisions"] as const,
-  lists: ["builds"] as const,
-  // List keys share one (non-literal) type so the list routes can hand any
-  // of their queries to the same list view.
-  scope: (scope: BuildListScope) => ["builds", scope] as const,
-  list: (scope: BuildListScope, params: BuildListParams) => [
-    "builds",
-    scope,
-    params,
-  ],
-  orgList: (slug: string, params: BuildListParams) => [
-    "builds",
-    "org",
-    slug.toLowerCase(),
-    params,
-  ],
-  profileList: (username: string, params: BuildListParams) => [
-    "builds",
-    "profile",
-    username.toLowerCase(),
-    params,
-  ],
-  partnerSearch: (q: string) => ["builds", "search", "mine", q] as const,
-  overframeTargets: (overframeId: string, itemUniqueName: string) =>
-    ["builds", "overframe-targets", overframeId, itemUniqueName] as const,
-}
 
 const buildPath = (slug: string) => `/builds/${encodeURIComponent(slug)}`
 
@@ -65,9 +30,9 @@ const fetchBuild = (slug: string, opts?: { countView?: boolean }) =>
 /**
  * @param countView when `false`, fetches `/builds/:slug?view=0` so the server
  *   skips the view-count bump (and its per-view cookie) and serves a
- *   browser-cacheable response. Used by the embed entry — embed impressions
- *   are not build views. The payload is identical either way, so the query key
- *   stays the same (full page and embed never coexist in one document).
+ *   browser-cacheable response, without `partners`. For reads that aren't page
+ *   views, such as the embed entry. The query key is the same either way: use
+ *   {@link mergeSourceQuery} where the page's own entry can coexist.
  */
 export const buildQuery = (slug: string, opts?: { countView?: boolean }) =>
   queryOptions({
@@ -93,7 +58,7 @@ export const editedBuildQuery = (slug: string | undefined) =>
 
 /**
  * The full catalogs a build's viewer needs, or `null` when it needs none.
- * Only legacy BuildState-shape builds rebuild their mods from uniqueNames
+ * Only legacy slot-array builds rebuild their mods from uniqueNames
  * (~1.35 MB); new-format builds carry mod/arcane objects inline and refresh
  * their images from image-map.json instead. Shared by the route loader (warm)
  * and the viewer body (suspend).
@@ -161,8 +126,7 @@ export function useDeleteBuild(slug: string) {
         },
       }),
     onSuccess: () => {
-      qc.removeQueries({ queryKey: buildKeys.detail(slug) })
-      void qc.invalidateQueries({ queryKey: buildKeys.lists })
+      dropBuild(qc, slug)
     },
   })
 }
@@ -172,7 +136,7 @@ export function useForkBuild(slug: string) {
   return useMutation({
     meta: { errorToast: "Couldn't fork the build" },
     mutationFn: () =>
-      apiCall<{ id: string; slug: string }>(`${buildPath(slug)}/fork`, {
+      apiCall<BuildWriteResponse>(`${buildPath(slug)}/fork`, {
         method: "POST",
         codes: {
           401: "unauthorized",
@@ -185,14 +149,6 @@ export function useForkBuild(slug: string) {
     },
   })
 }
-
-type LikeResponse = {
-  hasLiked: boolean
-  hasDisliked: boolean
-  likeCount: number
-  dislikeCount: number
-}
-type BookmarkResponse = { hasBookmarked: boolean; bookmarkCount: number }
 
 function sendSocial<T>(
   slug: string,

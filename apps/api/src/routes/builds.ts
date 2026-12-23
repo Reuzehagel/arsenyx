@@ -1,8 +1,17 @@
-import { isBuildVisibility } from "@arsenyx/shared/api/build-dto"
+import {
+  isBuildVisibility,
+  type BookmarkResponse,
+  type BuildCreateRequest,
+  type BuildDetailResponse,
+  type BuildUpdateRequest,
+  type LikeResponse,
+  type PartnersResponse,
+} from "@arsenyx/shared/api/build-dto"
 import { LIST_DEFAULT_SORTS } from "@arsenyx/shared/api/build-list"
 import {
   BUILD_NAME_MAX,
   BUILD_SEARCH_Q_MAX,
+  GUIDE_DESCRIPTION_MAX,
   GUIDE_SUMMARY_MAX,
 } from "@arsenyx/shared/api/limits"
 import {
@@ -24,16 +33,16 @@ import { getCookie, setCookie } from "hono/cookie"
 import { customAlphabet } from "nanoid"
 
 import {
-  poolQuery,
   prisma,
   registerBackgroundWork,
   sometimesInBackground,
+  sql,
 } from "../db"
 import { isHttps } from "../env"
-import type { Prisma } from "../generated/prisma/client"
+import { Prisma } from "../generated/prisma/client"
 import type { BuildVisibility } from "../generated/prisma/enums"
 import type { InputJsonValue } from "../generated/prisma/internal/prismaNamespace"
-import { edgeCache } from "../lib/edge-cache"
+import { DETAIL_TTL, edgeCache, LIST_TTL } from "../lib/edge-cache"
 import { DETAIL_MARKERS } from "../lib/measure"
 import { getSession, requireUser } from "../lib/session"
 import {
@@ -41,8 +50,10 @@ import {
   httpError,
   parseJsonBody,
   trimToMax,
+  type Unchecked,
 } from "../lib/validate"
 import { enforceAnonSearchLimit, rateLimitUser } from "../middleware/rate-limit"
+import { deleteBuild } from "./_build-deletions"
 import {
   DETAIL_INCLUDE,
   LIST_SELECT,
@@ -52,10 +63,13 @@ import {
   serializeListRow,
 } from "./_build-list"
 import {
-  asVariantMap,
   isVariantIndex,
+  linkPartners,
   partnerSelect,
+  savePartnerOrder,
+  savePartnerVariant,
   serializePartners,
+  unlinkPartners,
 } from "./_build-partners"
 import {
   describeEdit,
@@ -73,7 +87,8 @@ import {
   type GuideInput,
 } from "./_build-revisions"
 import {
-  deleteBuild,
+  AFFECTED_SELECT,
+  affectedSlugs,
   detailVariant,
   metaFromSnapshot,
   invalidateBuilds,
@@ -89,6 +104,8 @@ import {
   mutableScope,
   ownerScope,
   publicScope,
+  requireDeletable,
+  requireMutable,
   searchScope,
   viewerAccess,
 } from "./_build-visibility"
@@ -96,38 +113,6 @@ import {
 export const builds = new Hono()
 
 const MAX_DESCRIPTION = 2000
-const MAX_GUIDE_DESCRIPTION = 50_000
-
-// Edge-cache TTLs for the anonymous public reads (see lib/edge-cache.ts).
-//
-// Every miss still runs the Worker handler — an anonymous detail miss is a KV
-// snapshot read, a list/profile miss plain SQL on the request's pool (see
-// db.ts) — so TTL is the main lever on API CPU. Raised 10 → 120 → 600 (2026-10): at 120s
-// only ~5.5% of edge-cache lookups hit and ~73% found an entry that had just
-// expired, so the API Worker sat over the Workers Paid 30M CPU-ms allowance.
-//
-// DETAIL is the safe one to raise: invalidateBuilds evicts all its variants on
-// write, and authenticated editors bypass the cache entirely, so owners always
-// see their own writes. The residual staleness is that purges are colo-local —
-// other colos serve stale for up to the TTL.
-//
-// Second, less obvious cost: a cache HIT never runs the handler, so it never
-// runs maybeIncrementView. Raising this therefore undercounts views by roughly
-// the hit rate. Judged acceptable because views are already deduped per browser
-// via the `vw_<slug>` cookie, so the metric was never a raw impression count —
-// but if viewCount fidelity ever matters more than CPU, this is the dial.
-const DETAIL_TTL = 600
-
-// For the list-shaped responses — GET /builds and GET /:slug/partners (both
-// projected through LIST_SELECT), plus the GET /users directory. NONE is purged on write (purgeEdge), so a
-// PUBLIC->PRIVATE flip or a delete can linger for the whole TTL; that is why
-// this stays well under DETAIL_TTL. A just-hidden build lingering in lists for
-// 2 min was judged fine. The detail payload also embeds the partner strip; a
-// build's PATCH/DELETE refreshes its partners' detail, so there a partner
-// going PRIVATE lingers only in other colos' edge caches, for up to
-// DETAIL_TTL. Accepted: the strip shows a title and thumbnail, never a
-// loadout.
-export const LIST_TTL = 120
 
 const MAX_CATALOG_VERSION = 64
 
@@ -161,7 +146,7 @@ function parseGuide(input: unknown): GuideInput | null {
   const g = input as Record<string, unknown>
   return {
     summary: trimToMax(g.summary, GUIDE_SUMMARY_MAX),
-    description: trimToMax(g.description, MAX_GUIDE_DESCRIPTION),
+    description: trimToMax(g.description, GUIDE_DESCRIPTION_MAX),
   }
 }
 
@@ -212,9 +197,45 @@ async function createBuild(
   throw httpError(500, "slug_collision")
 }
 
+/** Writes an accepted edit with its EDITED log entry in the same statement, so
+ *  a save can never land without one, then refreshes every snapshot showing the
+ *  build. */
+async function saveEdit(
+  c: Context,
+  id: string,
+  patch: BuildPatch,
+  revision: {
+    editorId: string
+    note?: string | null
+    changes: BuildChange[]
+    snapshot?: BuildSnapshot
+  },
+) {
+  const { partnerBuilds, ...result } = await prisma.build.update({
+    where: { id },
+    data: {
+      ...toBuildUpdate(patch),
+      revisions: {
+        create: {
+          ...revision,
+          kind: "EDITED",
+          changes: revision.changes as unknown as InputJsonValue,
+          snapshot: revision.snapshot as InputJsonValue | undefined,
+        },
+      },
+    },
+    // Partner slugs come back from the update itself: a separate read after
+    // the commit could fail and 500 a save that already landed.
+    select: { id: true, ...AFFECTED_SELECT },
+  })
+  pruneRevisions(id)
+  invalidateBuilds(c, affectedSlugs({ ...result, partnerBuilds }))
+  return result
+}
+
 builds.post("/", rateLimitUser("mutate"), async (c) => {
   const user = await requireUser(c)
-  const b = await parseJsonBody(c)
+  const b: Unchecked<BuildCreateRequest> = await parseJsonBody(c)
 
   const itemUniqueName =
     typeof b.itemUniqueName === "string" ? b.itemUniqueName.trim() : ""
@@ -223,8 +244,7 @@ builds.post("/", rateLimitUser("mutate"), async (c) => {
   const itemImageName =
     typeof b.itemImageName === "string" ? b.itemImageName : null
   const name = typeof b.name === "string" ? b.name.trim() : ""
-  const userDefault = (user as { defaultBuildVisibility?: string })
-    .defaultBuildVisibility
+  const userDefault = user.defaultBuildVisibility
   const visibility: BuildVisibility = isBuildVisibility(b.visibility)
     ? b.visibility
     : isBuildVisibility(userDefault)
@@ -283,7 +303,7 @@ builds.post("/", rateLimitUser("mutate"), async (c) => {
 builds.patch("/:slug", rateLimitUser("mutate"), async (c) => {
   const user = await requireUser(c)
 
-  const existing = await prisma.build.findUnique({
+  const found = await prisma.build.findUnique({
     where: { slug: c.req.param("slug") },
     // buildData is pulled (5-80 KB) so the revision written below can diff
     // against it. PATCH is rare next to reads, and there is no other way to
@@ -300,12 +320,9 @@ builds.patch("/:slug", rateLimitUser("mutate"), async (c) => {
       ...SNAPSHOT_SELECT,
     },
   })
-  if (!existing) return c.json({ error: "not_found" }, 404)
-  if (!(await canMutateBuild(existing, user.id))) {
-    return c.json({ error: "forbidden" }, 403)
-  }
+  const existing = await requireMutable(found, user.id)
 
-  const b = await parseJsonBody(c)
+  const b: Unchecked<BuildUpdateRequest> = await parseJsonBody(c)
 
   const patch: BuildPatch = {}
   if (typeof b.name === "string") {
@@ -375,32 +392,14 @@ builds.patch("/:slug", rateLimitUser("mutate"), async (c) => {
   const guide = parseGuide(b.guide)
   if (guide) patch.guide = guide
 
-  // One revision per accepted PATCH, in the same statement as the update so a
-  // save can never land without its log entry.
-  const snapshot = (await needsSnapshot(existing, user.id))
-    ? snapshotOf(existing)
-    : undefined
-  const updated = await prisma.build.update({
-    where: { id: existing.id },
-    data: {
-      ...toBuildUpdate(patch),
-      revisions: {
-        create: {
-          editorId: user.id,
-          kind: "EDITED",
-          note: trimToMax(b.revisionNote, MAX_REVISION_NOTE),
-          changes: describeEdit(existing, patch) as unknown as InputJsonValue,
-          snapshot: snapshot as InputJsonValue | undefined,
-        },
-      },
-    },
-    // Partner slugs come back from the update itself: a separate read after
-    // the commit could fail and 500 a save that already landed.
-    select: { id: true, slug: true, partnerBuilds: { select: { slug: true } } },
+  const result = await saveEdit(c, existing.id, patch, {
+    editorId: user.id,
+    note: trimToMax(b.revisionNote, MAX_REVISION_NOTE),
+    changes: describeEdit(existing, patch),
+    snapshot: (await needsSnapshot(existing, user.id))
+      ? snapshotOf(existing)
+      : undefined,
   })
-  pruneRevisions(existing.id)
-  const { partnerBuilds, ...result } = updated
-  invalidateBuilds(c, [result.slug, ...partnerBuilds.map((p) => p.slug)])
   return c.json(result)
 })
 
@@ -411,14 +410,10 @@ builds.get("/:slug/revisions", async (c) => {
     where: { slug: c.req.param("slug") },
     select: { id: true, userId: true, organizationId: true },
   })
-  if (!build) return c.json({ error: "not_found" }, 404)
   // Same gate as editing: if you can change the build you can see who else
   // has — which also covers solo builds (the author sees their own log).
-  if (!(await canMutateBuild(build, user.id))) {
-    return c.json({ error: "forbidden" }, 403)
-  }
-
-  return c.json(await readRevisions(build.id))
+  const { id } = await requireMutable(build, user.id)
+  return c.json(await readRevisions(id))
 })
 
 // Puts an org build back to a snapshot (needsSnapshot), undoing whatever was
@@ -432,7 +427,7 @@ builds.post(
   async (c) => {
     const user = await requireUser(c)
 
-    const existing = await prisma.build.findUnique({
+    const found = await prisma.build.findUnique({
       where: { slug: c.req.param("slug") },
       select: {
         id: true,
@@ -442,11 +437,7 @@ builds.post(
         ...SNAPSHOT_SELECT,
       },
     })
-    if (!existing) return c.json({ error: "not_found" }, 404)
-    if (!(await canDeleteBuild(existing, user.id))) {
-      const error = existing.organizationId ? "org_admin_only" : "forbidden"
-      return c.json({ error }, 403)
-    }
+    const existing = await requireDeletable(found, user.id)
     const revision = await prisma.buildRevision.findFirst({
       where: { id: c.req.param("id"), buildId: existing.id },
       select: { snapshot: true, createdAt: true },
@@ -466,28 +457,11 @@ builds.post(
         (ch) => ch.label !== NO_CHANGES_LABEL && ch.label !== UPDATED_LABEL,
       ),
     ]
-    const updated = await prisma.build.update({
-      where: { id: existing.id },
-      data: {
-        ...toBuildUpdate(patch),
-        revisions: {
-          create: {
-            editorId: user.id,
-            kind: "EDITED",
-            changes: changes as unknown as InputJsonValue,
-            snapshot: snapshotOf(existing) as unknown as InputJsonValue,
-          },
-        },
-      },
-      select: {
-        id: true,
-        slug: true,
-        partnerBuilds: { select: { slug: true } },
-      },
+    const result = await saveEdit(c, existing.id, patch, {
+      editorId: user.id,
+      changes,
+      snapshot: snapshotOf(existing),
     })
-    pruneRevisions(existing.id)
-    const { partnerBuilds, ...result } = updated
-    invalidateBuilds(c, [result.slug, ...partnerBuilds.map((p) => p.slug)])
     return c.json(result)
   },
 )
@@ -495,7 +469,7 @@ builds.post(
 builds.delete("/:slug", rateLimitUser("mutate"), async (c) => {
   const user = await requireUser(c)
 
-  const existing = await prisma.build.findUnique({
+  const build = await prisma.build.findUnique({
     where: { slug: c.req.param("slug") },
     select: {
       id: true,
@@ -504,13 +478,9 @@ builds.delete("/:slug", rateLimitUser("mutate"), async (c) => {
       organizationSince: true,
     },
   })
-  if (!existing) return c.json({ error: "not_found" }, 404)
-  if (!(await canDeleteBuild(existing, user.id))) {
-    const error = existing.organizationId ? "org_admin_only" : "forbidden"
-    return c.json({ error }, 403)
-  }
+  const { id } = await requireDeletable(build, user.id)
 
-  await deleteBuild(c, { id: existing.id }, user.id)
+  await deleteBuild(c, { id }, user.id)
   return c.body(null, 204)
 })
 
@@ -577,55 +547,53 @@ builds.get("/", edgeCache({ maxAge: LIST_TTL }), async (c) => {
 const SEARCH_DEFAULT_LIMIT = 10
 const SEARCH_MAX_LIMIT = 20
 
-builds.get(
-  "/search",
-  rateLimitUser("search", { includeSafeMethods: true }),
-  async (c) => {
-    const session = await getSession(c)
-    const q = (c.req.query("q") ?? "").trim().slice(0, BUILD_SEARCH_Q_MAX)
-    if (q.length < 2) return c.json({ builds: [] })
+builds.get("/search", rateLimitUser("search"), async (c) => {
+  const session = await getSession(c)
+  const q = (c.req.query("q") ?? "").trim().slice(0, BUILD_SEARCH_Q_MAX)
+  if (q.length < 2) return c.json({ builds: [] })
 
-    // Anon traffic isn't keyed by the DB-backed `rateLimitUser` middleware
-    // (it short-circuits with no session). Throttle per-IP via the Workers
-    // Rate Limiting API binding — runs at the edge before we touch the DB.
-    const blocked = await enforceAnonSearchLimit(c, "/builds/search")
-    if (blocked) return blocked
+  // Anon traffic isn't keyed by the DB-backed `rateLimitUser` middleware
+  // (it short-circuits with no session). Throttle per-IP via the Workers
+  // Rate Limiting API binding — runs at the edge before we touch the DB.
+  const blocked = await enforceAnonSearchLimit(c, "/builds/search")
+  if (blocked) return blocked
 
-    const limitRaw = parseInt(c.req.query("limit") ?? "", 10)
-    const limit =
-      Number.isFinite(limitRaw) && limitRaw > 0
-        ? Math.min(limitRaw, SEARCH_MAX_LIMIT)
-        : SEARCH_DEFAULT_LIMIT
+  const limitRaw = parseInt(c.req.query("limit") ?? "", 10)
+  const limit =
+    Number.isFinite(limitRaw) && limitRaw > 0
+      ? Math.min(limitRaw, SEARCH_MAX_LIMIT)
+      : SEARCH_DEFAULT_LIMIT
 
-    // `mine=1` narrows to builds the requester may mutate. The partner picker
-    // uses this: linking requires mutual ownership (PUT
-    // /:slug/partners/:partnerSlug), so offering other people's builds there
-    // only sets up a guaranteed 403.
-    const scope =
-      c.req.query("mine") === "1"
-        ? await mutableScope((await requireUser(c)).id)
-        : searchScope(session?.user.id)
+  // `mine=1` narrows to builds the requester may mutate. The partner picker
+  // uses this: linking requires mutual ownership (PUT
+  // /:slug/partners/:partnerSlug), so offering other people's builds there
+  // only sets up a guaranteed 403.
+  const scope =
+    c.req.query("mine") === "1"
+      ? await mutableScope((await requireUser(c)).id)
+      : searchScope(session?.user.id)
 
-    const rows = await prisma.build.findMany({
-      relationLoadStrategy: "join",
-      where: {
-        AND: [
-          {
-            OR: [
-              { name: { contains: q, mode: "insensitive" } },
-              { itemName: { contains: q, mode: "insensitive" } },
-            ],
-          },
-          scope,
-        ],
-      },
-      orderBy: [{ likeCount: "desc" }, { createdAt: "desc" }],
-      take: limit,
-      select: LIST_SELECT,
-    })
-    return c.json({ builds: rows.map((r) => serializeListRow(r)) })
-  },
-)
+  const rows = await prisma.build.findMany({
+    relationLoadStrategy: "join",
+    where: {
+      AND: [
+        {
+          OR: [
+            { name: { contains: q, mode: "insensitive" } },
+            { itemName: { contains: q, mode: "insensitive" } },
+          ],
+        },
+        scope,
+      ],
+    },
+    orderBy: [{ likeCount: "desc" }, { createdAt: "desc" }],
+    take: limit,
+    select: LIST_SELECT,
+  })
+  return c.json({
+    builds: rows.map((r) => serializeListRow(r)),
+  } satisfies PartnersResponse)
+})
 
 async function loadPartnerContext(slug: string, partnerSlug: string) {
   const select = {
@@ -668,7 +636,7 @@ builds.get("/:slug/partners", edgeCache({ maxAge: LIST_TTL }), async (c) => {
   if (!(await viewerAccess(c, build, viewerId)).canView) {
     return c.json({ error: "not_found" }, 404)
   }
-  return c.json({ builds: serializePartners(build) })
+  return c.json({ builds: serializePartners(build) } satisfies PartnersResponse)
 })
 
 // Persist the owner's display order for its partner strip. One-sided: only
@@ -690,7 +658,7 @@ builds.put("/:slug/partners/order", rateLimitUser("mutate"), async (c) => {
     return c.json({ error: "invalid_order" }, 400)
   }
 
-  const own = await prisma.build.findUnique({
+  const build = await prisma.build.findUnique({
     where: { slug },
     select: {
       id: true,
@@ -699,23 +667,9 @@ builds.put("/:slug/partners/order", rateLimitUser("mutate"), async (c) => {
       partnerBuilds: { select: { id: true } },
     },
   })
-  if (!own) return c.json({ error: "not_found" }, 404)
-  if (!(await canMutateBuild(own, user.id))) {
-    return c.json({ error: "forbidden" }, 403)
-  }
+  const own = await requireMutable(build, user.id)
 
-  // Keep only ids that are actually linked, in the requested order; drop
-  // unknowns, then dedup (Set preserves insertion order). Partners omitted from
-  // the request keep appending after these (serializePartners' fallback).
-  const linked = new Set(own.partnerBuilds.map((p) => p.id))
-  const nextOrder = [
-    ...new Set((order as string[]).filter((id) => linked.has(id))),
-  ]
-
-  await prisma.build.update({
-    where: { id: own.id },
-    data: { partnerOrder: nextOrder },
-  })
+  await savePartnerOrder(own, order as string[])
   // The detail payload embeds the partner strip.
   invalidateBuilds(c, [slug])
   return c.body(null, 204)
@@ -741,7 +695,7 @@ builds.put(
 
     const slug = c.req.param("slug")
     const partnerSlug = c.req.param("partnerSlug")
-    const own = await prisma.build.findUnique({
+    const build = await prisma.build.findUnique({
       where: { slug },
       select: {
         id: true,
@@ -753,21 +707,11 @@ builds.put(
         partnerBuilds: { where: { slug: partnerSlug }, select: { id: true } },
       },
     })
-    if (!own) return c.json({ error: "not_found" }, 404)
-    if (!(await canMutateBuild(own, user.id))) {
-      return c.json({ error: "forbidden" }, 403)
-    }
+    const own = await requireMutable(build, user.id)
     const partner = own.partnerBuilds[0]
     if (!partner) return c.json({ error: "not_found" }, 404)
 
-    const map = asVariantMap(own.partnerVariants)
-    if (variant > 0) map[partner.id] = variant
-    else delete map[partner.id]
-
-    await prisma.build.update({
-      where: { id: own.id },
-      data: { partnerVariants: map as InputJsonValue },
-    })
+    await savePartnerVariant(own, partner.id, variant)
     invalidateBuilds(c, [slug])
     return c.body(null, 204)
   },
@@ -799,19 +743,7 @@ builds.put(
       return c.json({ error: "forbidden" }, 403)
     }
 
-    // Prisma's implicit self-many-to-many writes only one side of the join
-    // row, so we mirror the connect in the same transaction. Connect is
-    // idempotent — repeating it is a no-op (prisma#14370).
-    await prisma.$transaction([
-      prisma.build.update({
-        where: { id: own.id },
-        data: { partnerBuilds: { connect: { id: partner.id } } },
-      }),
-      prisma.build.update({
-        where: { id: partner.id },
-        data: { partnerBuilds: { connect: { id: own.id } } },
-      }),
-    ])
+    await linkPartners(own.id, partner.id)
     invalidateBuilds(c, [slug, partnerSlug])
     return c.body(null, 204)
   },
@@ -837,35 +769,9 @@ builds.delete(
     }
     // "Either owner" only applies to an existing link — without this, owning
     // any build let a caller write (and bump updatedAt on) any other build.
-    const linked = await prisma.build.count({
-      where: { id: own.id, partnerBuilds: { some: { id: partner.id } } },
-    })
-    if (linked === 0) return c.json({ error: "not_found" }, 404)
-
-    // Sweep the severed link's variant targets on both sides while we're
-    // already writing both rows — stale entries are harmless on read, but
-    // they'd silently re-apply if the same pair ever re-linked.
-    const ownVariants = asVariantMap(own.partnerVariants)
-    delete ownVariants[partner.id]
-    const partnerVariants = asVariantMap(partner.partnerVariants)
-    delete partnerVariants[own.id]
-
-    await prisma.$transaction([
-      prisma.build.update({
-        where: { id: own.id },
-        data: {
-          partnerBuilds: { disconnect: { id: partner.id } },
-          partnerVariants: ownVariants as InputJsonValue,
-        },
-      }),
-      prisma.build.update({
-        where: { id: partner.id },
-        data: {
-          partnerBuilds: { disconnect: { id: own.id } },
-          partnerVariants: partnerVariants as InputJsonValue,
-        },
-      }),
-    ])
+    if (!(await unlinkPartners(own, partner))) {
+      return c.json({ error: "not_found" }, 404)
+    }
     invalidateBuilds(c, [slug, partnerSlug])
     return c.body(null, 204)
   },
@@ -899,9 +805,6 @@ async function getBuildForSocial(slug: string) {
       userId: true,
       visibility: true,
       organizationId: true,
-      likeCount: true,
-      dislikeCount: true,
-      bookmarkCount: true,
     },
   })
 }
@@ -923,15 +826,13 @@ for (const [path, value] of [
       return c.json({ error: "cannot_like_own_build" }, 400)
     }
 
-    const counts = await setLike(value, build.id, user.id, {
-      likeCount: build.likeCount,
-      dislikeCount: build.dislikeCount,
-    })
+    const counts = await setLike(value, build.id, user.id)
+    if (!counts) return c.json({ error: "not_found" }, 404)
     return c.json({
       hasLiked: value === 1,
       hasDisliked: value === -1,
       ...counts,
-    })
+    } satisfies LikeResponse)
   })
 
   // No visibility re-check here (unlike POST): you can only remove a row you
@@ -943,11 +844,13 @@ for (const [path, value] of [
     const build = await getBuildForSocial(c.req.param("slug"))
     if (!build) return c.json({ error: "not_found" }, 404)
 
-    const counts = await clearLike(build.id, user.id, {
-      likeCount: build.likeCount,
-      dislikeCount: build.dislikeCount,
-    })
-    return c.json({ hasLiked: false, hasDisliked: false, ...counts })
+    const counts = await clearLike(build.id, user.id)
+    if (!counts) return c.json({ error: "not_found" }, 404)
+    return c.json({
+      hasLiked: false,
+      hasDisliked: false,
+      ...counts,
+    } satisfies LikeResponse)
   })
 }
 
@@ -961,13 +864,12 @@ builds.post("/:slug/bookmark", rateLimitUser("social"), async (c) => {
   // No self-bookmark guard: bookmarking your own Build to save it for later is
   // allowed (unlike Like and Dislike, which refuse your own Build).
 
-  const bookmarkCount = await toggleBookmark(
-    "add",
-    build.id,
-    user.id,
-    build.bookmarkCount,
-  )
-  return c.json({ hasBookmarked: true, bookmarkCount })
+  const bookmarkCount = await toggleBookmark("add", build.id, user.id)
+  if (bookmarkCount == null) return c.json({ error: "not_found" }, 404)
+  return c.json({
+    hasBookmarked: true,
+    bookmarkCount,
+  } satisfies BookmarkResponse)
 })
 
 // No visibility re-check here — same reasoning as DELETE /:slug/like.
@@ -977,13 +879,12 @@ builds.delete("/:slug/bookmark", rateLimitUser("social"), async (c) => {
   const build = await getBuildForSocial(c.req.param("slug"))
   if (!build) return c.json({ error: "not_found" }, 404)
 
-  const bookmarkCount = await toggleBookmark(
-    "remove",
-    build.id,
-    user.id,
-    build.bookmarkCount,
-  )
-  return c.json({ hasBookmarked: false, bookmarkCount })
+  const bookmarkCount = await toggleBookmark("remove", build.id, user.id)
+  if (bookmarkCount == null) return c.json({ error: "not_found" }, 404)
+  return c.json({
+    hasBookmarked: false,
+    bookmarkCount,
+  } satisfies BookmarkResponse)
 })
 
 builds.get("/:slug", edgeCache({ maxAge: DETAIL_TTL }), async (c) => {
@@ -1060,7 +961,7 @@ builds.get("/:slug", edgeCache({ maxAge: DETAIL_TTL }), async (c) => {
       access.canMutate || access.isAdmin,
     ),
     ...(partners && { partners: serializePartners(partners) }),
-  })
+  } satisfies BuildDetailResponse)
 })
 
 const VIEW_COOKIE_MAX_AGE = 12 * 60 * 60 // 12h
@@ -1077,25 +978,24 @@ function maybeIncrementView(
   const cookieName = `vw_${slug}`
   if (getCookie(c, cookieName)) return
   // All-time counter plus the per-day bucket for the trailing-30-day "trending"
-  // sort, in one statement, on the pool so the anonymous snapshot path never
+  // sort, in one statement, as plain SQL so the anonymous snapshot path never
   // builds a PrismaClient. The sampled prune keeps the bucket table bounded to
   // the window without a cron: counted views are already rare (12h dedup).
   registerBackgroundWork(
-    poolQuery(
-      `WITH counted AS (
-         UPDATE builds SET "viewCount" = "viewCount" + 1 WHERE id = $1
-       )
-       INSERT INTO build_view_days ("buildId", day, count)
-       VALUES ($1, CURRENT_DATE, 1)
-       ON CONFLICT ("buildId", day)
-         DO UPDATE SET count = build_view_days.count + 1`,
-      [buildId],
-    ),
+    sql(Prisma.sql`
+      WITH counted AS (
+        UPDATE builds SET "viewCount" = "viewCount" + 1 WHERE id = ${buildId}
+      )
+      INSERT INTO build_view_days ("buildId", day, count)
+      VALUES (${buildId}, CURRENT_DATE, 1)
+      ON CONFLICT ("buildId", day)
+        DO UPDATE SET count = build_view_days.count + 1
+    `),
     "view count",
   )
   sometimesInBackground(0.02, "view-day prune", () =>
-    poolQuery(
-      `DELETE FROM build_view_days WHERE day < CURRENT_DATE - INTERVAL '31 days'`,
+    sql(
+      Prisma.sql`DELETE FROM build_view_days WHERE day < CURRENT_DATE - INTERVAL '31 days'`,
     ),
   )
   setCookie(c, cookieName, "1", {

@@ -6,11 +6,11 @@ import { MAX_VARIANTS } from "@arsenyx/shared/warframe/build-doc"
 import { Plus, Settings2 } from "lucide-react"
 import { useState } from "react"
 
+import { FormToggle } from "@/components/build-loadout/form-toggle"
 import {
   VARIANT_TRACK,
   VariantTab,
 } from "@/components/build-loadout/variant-tab"
-import { FormToggle } from "@/components/form-toggle"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -31,26 +31,7 @@ import {
 } from "@/lib/build/variants"
 import { cn } from "@/lib/util/utils"
 
-/**
- * Editor's per-variant tab bar with add / rename / duplicate / delete
- * affordances. Single-variant builds collapse to a bare "+ Copy" / "+ Variant"
- * pair so the bar stays visually quiet for the common case.
- */
-export function EditorVariantBar({
-  variants,
-  activeIndex,
-  onSwitch,
-  onAdd,
-  onAddFromBuilds,
-  onDuplicate,
-  onDelete,
-  onRename,
-  formNames,
-  activeFormIndex,
-  onSwitchForm,
-  variantMode,
-  onVariantModeChange,
-}: {
+interface EditorVariantBarProps {
   /** Whether variants share one forma + shard set (build-wide). */
   variantMode: VariantMode
   onVariantModeChange: (mode: VariantMode) => void
@@ -67,86 +48,71 @@ export function EditorVariantBar({
    *  a top-level form toggle renders above the variant tabs and `variants`
    *  is already filtered to the active form. */
   formNames?: string[]
-  activeFormIndex?: number
-  onSwitchForm?: (formIndex: number) => void
-}) {
-  // Hide the tab bar for single-variant builds until the user opts in.
-  // Keeps the editor visually quiet for anyone not using variants, but both
-  // ways in — blank and copy — are offered here so seeding a second variant
-  // from the current one doesn't cost a round trip through the tab bar's
-  // gear popover. Twin-frames (formNames present) always show the full bar
-  // so the form picker stays reachable even with one variant.
-  if (variants.length === 1 && !formNames) {
-    return (
-      <div className="flex items-center justify-end gap-1.5">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => onDuplicate()}
-                className="text-muted-foreground"
-              />
-            }
-          >
-            <Plus data-icon="inline-start" />
-            Copy
-          </TooltipTrigger>
-          <TooltipContent>
-            Add a variant that starts as a copy of this build
-          </TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onAdd}
-                className="text-muted-foreground"
-              />
-            }
-          >
-            <Plus data-icon="inline-start" />
-            Variant
-          </TooltipTrigger>
-          <TooltipContent>Add an empty build variant</TooltipContent>
-        </Tooltip>
-        <FromBuildsButton onClick={onAddFromBuilds} />
-      </div>
-    )
-  }
-  const active = variants[activeIndex]
-  // `variants` is the active form's list for twin-frames, so this length is the
-  // per-form count → the cap is naturally per-form.
-  const atCap = variants.length >= MAX_VARIANTS
-  return (
-    <EditorVariantBarMulti
-      variants={variants}
-      activeIndex={activeIndex}
-      active={active}
-      atCap={atCap}
-      onSwitch={onSwitch}
-      onAdd={onAdd}
-      onAddFromBuilds={onAddFromBuilds}
-      onDuplicate={onDuplicate}
-      onDelete={onDelete}
-      onRename={onRename}
-      formNames={formNames}
-      activeFormIndex={activeFormIndex}
-      onSwitchForm={onSwitchForm}
-      variantMode={variantMode}
-      onVariantModeChange={onVariantModeChange}
-    />
+  activeFormIndex: number
+  onSwitchForm: (formIndex: number) => void
+}
+
+/** The editor's variant tab bar, with add / rename / duplicate / delete. */
+export function EditorVariantBar(props: EditorVariantBarProps) {
+  // A single-variant build only gets the ways to add one, blank or copied, so
+  // the bar stays quiet for anyone not using variants. Twin-frames always show
+  // the full bar: it holds the form picker.
+  return props.variants.length === 1 && !props.formNames ? (
+    <SingleVariantBar {...props} />
+  ) : (
+    <VariantTabBar {...props} />
   )
 }
 
-function EditorVariantBarMulti({
+function SingleVariantBar({
+  onAdd,
+  onAddFromBuilds,
+  onDuplicate,
+}: EditorVariantBarProps) {
+  return (
+    <div className="flex items-center justify-end gap-1.5">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onDuplicate()}
+              className="text-muted-foreground"
+            />
+          }
+        >
+          <Plus data-icon="inline-start" />
+          Copy
+        </TooltipTrigger>
+        <TooltipContent>
+          Add a variant that starts as a copy of this build
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onAdd}
+              className="text-muted-foreground"
+            />
+          }
+        >
+          <Plus data-icon="inline-start" />
+          Variant
+        </TooltipTrigger>
+        <TooltipContent>Add an empty build variant</TooltipContent>
+      </Tooltip>
+      <FromBuildsButton onClick={onAddFromBuilds} />
+    </div>
+  )
+}
+
+function VariantTabBar({
   variants,
   activeIndex,
-  active,
-  atCap,
   onSwitch,
   onAdd,
   onAddFromBuilds,
@@ -154,28 +120,14 @@ function EditorVariantBarMulti({
   onDelete,
   onRename,
   formNames,
-  activeFormIndex = 0,
+  activeFormIndex,
   onSwitchForm,
   variantMode,
   onVariantModeChange,
-}: {
-  variants: SavedVariant[]
-  activeIndex: number
-  active: SavedVariant
-  atCap: boolean
-  onSwitch: (index: number) => void
-  onAdd: () => void
-  /** Open the "add variants from other builds" dialog. */
-  onAddFromBuilds: () => void
-  onDuplicate: (label?: string) => void
-  onDelete: () => void
-  onRename: (label: string) => void
-  formNames?: string[]
-  activeFormIndex?: number
-  onSwitchForm?: (formIndex: number) => void
-  variantMode: VariantMode
-  onVariantModeChange: (mode: VariantMode) => void
-}) {
+}: EditorVariantBarProps) {
+  const active = variants[activeIndex]
+  // Per form for twin-frames, whose `variants` is the active form's list.
+  const atCap = variants.length >= MAX_VARIANTS
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [labelDraft, setLabelDraft] = useState(active.label)
   // Show the normalized value after blur, so clearing the input leaves
@@ -187,7 +139,7 @@ function EditorVariantBarMulti({
   }
   return (
     <div className="flex flex-col items-center gap-1.5 pb-2">
-      {formNames && onSwitchForm ? (
+      {formNames ? (
         <FormToggle
           formNames={formNames}
           activeFormIndex={activeFormIndex}

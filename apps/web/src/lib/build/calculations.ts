@@ -127,15 +127,14 @@ export function effectiveDrainForMod(
   slotPolarity: Polarity | undefined,
 ): number {
   const base = baseDrainForMod(mod, rank)
-  if (!slotPolarity || slotPolarity === "universal") return base
-  if (slotPolarity === "any") {
-    return mod.polarity === "umbra" ? base : Math.ceil(base / 2)
+  switch (getMatchState(mod.polarity, slotPolarity)) {
+    case "match":
+      return Math.ceil(base / 2)
+    case "mismatch":
+      return Math.round(base * 1.25)
+    case "neutral":
+      return base
   }
-  // "any"-polarity mods match every polarized slot (see getMatchState).
-  if (mod.polarity === "any" || mod.polarity === slotPolarity) {
-    return Math.ceil(base / 2)
-  }
-  return Math.round(base * 1.25)
 }
 
 export function auraBonusForMod(
@@ -144,13 +143,14 @@ export function auraBonusForMod(
   slotPolarity: Polarity | undefined,
 ): number {
   const base = Math.abs(mod.baseDrain) + rank
-  if (!slotPolarity || slotPolarity === "universal") return base
-  if (slotPolarity === "any") {
-    return mod.polarity === "umbra" ? base : base * 2
+  switch (getMatchState(mod.polarity, slotPolarity)) {
+    case "match":
+      return base * 2
+    case "mismatch":
+      return Math.round(base * 0.75)
+    case "neutral":
+      return base
   }
-  // "any"-polarity mods match every polarized slot (see getMatchState).
-  if (mod.polarity === "any" || mod.polarity === slotPolarity) return base * 2
-  return Math.round(base * 0.75)
 }
 
 export interface CapacityInput {

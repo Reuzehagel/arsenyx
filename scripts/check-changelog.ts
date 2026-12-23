@@ -8,13 +8,11 @@
  * skips locally and fails in CI, like check:data-version.
  */
 
-import { spawnSync } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
-const REPO_ROOT = resolve(import.meta.dirname, "..")
-const explicitBase = process.env.CHANGELOG_BASE
-const BASE = explicitBase ?? "origin/main"
+import { forkPoint, git, REPO_ROOT } from "./lib/repo"
+
 const CHANGELOG = "apps/web/src/data/changelog.ts"
 
 if (process.env.SKIP_CHANGELOG === "true") {
@@ -24,27 +22,11 @@ if (process.env.SKIP_CHANGELOG === "true") {
   process.exit(0)
 }
 
-function git(args: string[]) {
-  return spawnSync("git", args, { cwd: REPO_ROOT, encoding: "utf8" })
-}
-
-if (git(["rev-parse", "--verify", "--quiet", BASE]).status !== 0) {
-  if (explicitBase) {
-    console.error(
-      `✗ check:changelog — base ref '${BASE}' not found. Ensure the ref is ` +
-        `fetched (e.g. actions/checkout fetch-depth: 0).`,
-    )
-    process.exit(1)
-  }
-  console.log(`check:changelog — base ref '${BASE}' not found; skipping.`)
-  process.exit(0)
-}
-
-// Diff from the merge base (only what this branch changed, not what main
-// gained since) to the working tree, plus untracked files, so a local run
-// before committing sees the same change set CI will. CI's tree is clean, so
-// there it equals `${BASE}...HEAD`.
-const mergeBase = git(["merge-base", BASE, "HEAD"]).stdout.trim()
+// To the working tree, plus untracked files, so a local run before committing
+// sees the same change set CI will. CI's tree is clean, so there it equals
+// `${base}...HEAD`.
+const mergeBase = forkPoint("check:changelog", process.env.CHANGELOG_BASE)
+if (!mergeBase) process.exit(0)
 const lines = (args: string[]) => git(args).stdout.split("\n").filter(Boolean)
 const changed = [
   ...new Set([

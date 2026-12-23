@@ -10,7 +10,7 @@
  * builds only resolve cache misses. See ./images for the resolvers.
  */
 
-import { ARCANE_INTERNALNAME_FIXES } from "../../data/curated/arcane-internalname-fixes"
+import { EXALTED_STANCES } from "../../data/curated/exalted-stances"
 import { IMAGE_FALLBACKS } from "../../data/curated/image-fallbacks"
 import type { DeManifestEntry, DeUpgrade } from "./de-types"
 import {
@@ -55,8 +55,6 @@ export async function resolveImages(opts: {
   wikiArcanesBlob: unknown
   /** DE arcane records, to key wiki arcane rows that lack an InternalName. */
   deArcanes: readonly DeUpgrade[]
-  /** curated.exaltedStances — only `wikiImage` is read here. */
-  exaltedStances: Record<string, { wikiImage: string }>
   /** uniqueName → wiki Image filename for records the wiki ships with an
    *  empty InternalName (Operators), which the module walk above can't key. */
   operatorWikiImages: ReadonlyMap<string, string>
@@ -73,7 +71,6 @@ export async function resolveImages(opts: {
     wikiModsBlob,
     wikiArcanesBlob,
     deArcanes,
-    exaltedStances,
     operatorWikiImages,
     cachePath,
     refresh = false,
@@ -109,7 +106,7 @@ export async function resolveImages(opts: {
 
   // Exalted-stance card images. Register under synthetic uniqueNames so they
   // route through the same resolve + sync:images path as every other image.
-  for (const { wikiImage } of Object.values(exaltedStances)) {
+  for (const { wikiImage } of Object.values(EXALTED_STANCES)) {
     const key = exaltedStanceImageKey(wikiImage)
     if (!wikiImageFileByUniqueName.has(key)) {
       wikiImageFileByUniqueName.set(key, wikiImage)
@@ -139,17 +136,12 @@ export async function resolveImages(opts: {
     wikiArcanesBlob,
     (r) => typeof r["Name"] === "string",
   )) {
-    // The wiki module sometimes mislabels a row's InternalName with a
-    // neighbour's uniqueName (a shifted column), landing the art on the wrong
-    // arcane. Correct the join key by the stable `Name` field — see
-    // data/curated/arcane-internalname-fixes.ts. New-update rows often ship
-    // with no InternalName yet; join those by Name against DE.
-    const name = record["Name"] as string
+    // New-update rows often ship with no InternalName yet; join those by Name
+    // against DE.
     const internalName = record["InternalName"]
     const un =
-      ARCANE_INTERNALNAME_FIXES[name] ||
       (typeof internalName === "string" && internalName) ||
-      deArcaneByName.get(name)
+      deArcaneByName.get(record["Name"] as string)
     if (!un) continue
     const image = record["Image"]
     if (typeof image === "string" && image.length > 0) {

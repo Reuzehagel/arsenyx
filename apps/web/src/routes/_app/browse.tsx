@@ -1,12 +1,16 @@
 import {
-  browseMeta,
+  browseHead,
   coerceBrowseCategory,
   type BrowseFilter,
 } from "@arsenyx/shared/seo/browse-meta"
 import { hasIncarnon } from "@arsenyx/shared/warframe/incarnon-data"
 import type { BrowseItem } from "@arsenyx/shared/warframe/types"
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import {
+  createFileRoute,
+  type SearchSchemaInput,
+  useNavigate,
+} from "@tanstack/react-router"
 import { useDeferredValue, useMemo, useRef } from "react"
 
 import {
@@ -50,7 +54,9 @@ type BrowseSearch = {
 }
 
 export const Route = createFileRoute("/_app/browse")({
-  validateSearch: (search: Record<string, unknown>): BrowseSearch => {
+  validateSearch: (
+    search: Partial<BrowseSearch> & SearchSchemaInput,
+  ): BrowseSearch => {
     const mastery = searchInt(search.mastery)
     return {
       category: coerceBrowseCategory(search.category),
@@ -62,14 +68,15 @@ export const Route = createFileRoute("/_app/browse")({
           : undefined,
       prime: searchFlag(search.prime),
       // "hide" is the pre-boolean spelling; old shared links still carry it.
-      vaulted: search.vaulted === "hide" ? true : searchFlag(search.vaulted),
+      vaulted:
+        (search.vaulted as unknown) === "hide" || searchFlag(search.vaulted),
       incarnon: searchFlag(search.incarnon),
     }
   },
   loader: ({ context }) => context.queryClient.ensureQueryData(itemsIndexQuery),
   // Each category view is its own indexable page; the canonical strips
   // search/sort/filter params so filtered variants collapse onto it.
-  head: ({ match }) => seo(browseMeta(match.search.category)),
+  head: ({ match }) => seo(browseHead(match.search.category)),
   component: BrowsePage,
 })
 

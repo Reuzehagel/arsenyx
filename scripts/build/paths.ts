@@ -2,7 +2,7 @@
 
 import { resolve } from "node:path"
 
-export const REPO_ROOT = resolve(import.meta.dirname, "../..")
+import { REPO_ROOT } from "../lib/repo"
 
 /** The committed catalog, repo-relative — the form git pathspecs and
  *  `git show <ref>:<path>` take. */
@@ -24,6 +24,3 @@ export const WIKI_IMAGE_CACHE = resolve(
   REPO_ROOT,
   "data/curated/wiki-image-urls.json",
 )
-
-/** Upstream version pins, one section per sync script (see pins.ts). */
-export const PINS_PATH = resolve(REPO_ROOT, "data/PINS.json")

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest"
 
 import { parseOverframeBuildUrl, scrapeOverframeFromNextData } from "./import"
 
-export const BUILD_URL = "https://overframe.gg/build/1005502/saryn-prime"
+const BUILD_URL = "https://overframe.gg/build/1005502/saryn-prime"
 
 // __NEXT_DATA__ shaped like a real Overframe build page.
-export function makeNextData() {
+function makeNextData() {
   return {
     props: {
       pageProps: {
@@ -58,69 +58,22 @@ describe("scrapeOverframeFromNextData", () => {
     expect(byId[9].polarity).toBe("vazarin") // code 2
   })
 
-  it('maps polarity code 9 to "any" (Universal forma), not zenurik', () => {
-    // The Universal ("Any") forma matches every mod, so Overframe still reports
-    // polarity_match === 2 for it — which is how code 9 was once mis-read as
-    // zenurik. It must map to "any" (matches everything, doubles aura), NOT
-    // "universal" (which means "slot cleared" in calculations.ts). See
-    // polarity.ts.
-    const nextData = {
-      props: {
-        pageProps: {
-          data: {
-            title: "T",
-            name: "Voruna Prime",
-            formas: 5,
-            slots: [{ slot_id: 9, mod: 303, rank: 5, polarity: 9 }],
-          },
-        },
-      },
+  // Each confirmed against real builds; see polarity.ts. Code 9 is the forma
+  // that matches everything ("any"), not "universal" (slot cleared).
+  it.each([
+    [4, "zenurik"],
+    [8, "umbra"],
+    [9, "any"],
+  ])("maps polarity code %i to %s", (code, polarity) => {
+    const data = {
+      name: "Voruna Prime",
+      slots: [{ slot_id: 3, mod: 6745, rank: 3, polarity: code }],
     }
-    const res = scrapeOverframeFromNextData(nextData, BUILD_URL)
-    expect(res.slots[0].polarity).toBe("any")
-    expect(res.slots[0].polarityCode).toBe(9)
-  })
-
-  it("maps polarity code 4 to zenurik", () => {
-    // Confirmed via Prey of Dynar (a zenurik augment) sitting in a code-4 slot
-    // with polarity_match === 2. Code 4 was previously unmapped, so the slot's
-    // zenurik forma was silently dropped and the forma count came up short.
-    const nextData = {
-      props: {
-        pageProps: {
-          data: {
-            title: "T",
-            name: "Voruna Prime",
-            formas: 5,
-            slots: [{ slot_id: 3, mod: 6745, rank: 3, polarity: 4 }],
-          },
-        },
-      },
-    }
-    const res = scrapeOverframeFromNextData(nextData, BUILD_URL)
-    expect(res.slots[0].polarity).toBe("zenurik")
-    expect(res.slots[0].polarityCode).toBe(4)
-  })
-
-  it("maps polarity code 8 to umbra", () => {
-    // Confirmed via Umbral Vitality / Umbral Intensify (umbra mods) in code-8
-    // slots. Previously unmapped, so an umbra-forma'd slot imported as a
-    // spurious "universal" (cleared) forma and the count came up short.
-    const nextData = {
-      props: {
-        pageProps: {
-          data: {
-            title: "T",
-            name: "Valkyr Prime",
-            formas: 5,
-            slots: [{ slot_id: 6, mod: 695, rank: 10, polarity: 8 }],
-          },
-        },
-      },
-    }
-    const res = scrapeOverframeFromNextData(nextData, BUILD_URL)
-    expect(res.slots[0].polarity).toBe("umbra")
-    expect(res.slots[0].polarityCode).toBe(8)
+    const res = scrapeOverframeFromNextData(
+      { props: { pageProps: { data } } },
+      BUILD_URL,
+    )
+    expect(res.slots[0]).toMatchObject({ polarity, polarityCode: code })
   })
 
   it("prefers the plain data.description guide over the link-marked guideMarkdown", () => {

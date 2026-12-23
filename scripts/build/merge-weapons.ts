@@ -18,31 +18,31 @@
  * Fail-loud assertions:
  *   - DE productCategory not in KNOWN_PRODUCT_CATEGORIES
  *   - Wiki Class not a key of CLASS_DEFAULT_POOLS (class-pools.ts)
- *   - A curated or routed pool not in KNOWN_MOD_POOLS (validateCuratedPools,
- *     once at build start)
+ *   - A curated or routed pool no mod carries (validateCuratedPools)
  *
  * Soft-loud assertions (logged warnings, not throws):
  *   - DE weapon with no wiki match — `displayClass` is null and most
  *     wiki-sourced fields (polarities, traits, attacks) are empty. If DE has
  *     given it a riven disposition (a real playable weapon), it still gets a
  *     generic per-slot mod pool by productCategory (see
- *     WIKILESS_PRODUCT_CATEGORIES in categorize.ts)
- *     so it stays MODDABLE until the wiki documents it; otherwise modPools is
- *     just its own name and `categorizeWeapon` drops it as noise.
+ *     data/curated/wikiless-weapons.ts) so it stays MODDABLE until the wiki
+ *     documents it; otherwise modPools is just its own name and `categorizeWeapon` drops it as noise.
  */
 
-import {
-  BEAST_CLAW_CLASS,
-  BEAST_CLAW_POOL,
-} from "@arsenyx/shared/warframe/mods"
-import { PLEXUS_POOL } from "@arsenyx/shared/warframe/plexus"
+import { BEAST_CLAW_CLASS } from "@arsenyx/shared/warframe/mods"
 import { LICH_PREFIXES } from "@arsenyx/shared/warframe/types"
 
-import { BEAST_CLAW_USER_POOLS } from "../../data/curated/beast-claws"
-import { CLASS_DEFAULT_POOLS } from "../../data/curated/class-pools"
+import {
+  BEAST_CLAW_STANCE_POLARITY,
+  BEAST_CLAW_USER_POOLS,
+} from "../../data/curated/beast-claws"
+import {
+  ASSAULT_RIFLE_CLASSES,
+  CLASS_DEFAULT_POOLS,
+} from "../../data/curated/class-pools"
 import { MOD_POOL_OVERRIDES } from "../../data/curated/mod-pools"
 import { WIKI_ALIASES } from "../../data/curated/wiki-aliases"
-import { WIKILESS_PRODUCT_CATEGORIES } from "./categorize"
+import { WIKILESS_PRODUCT_CATEGORIES } from "../../data/curated/wikiless-weapons"
 import type { DeWeapon } from "./de-types"
 import {
   buildDamageBlock,
@@ -53,91 +53,10 @@ import { ATMOSPHERE_SLOT, atmosphereVariantName, cleanDeName } from "./names"
 import { normalizePolarity, normalizePolarities } from "./polarity"
 import { KNOWN_PRODUCT_CATEGORIES } from "./read-de"
 
-/** Closed set of mod pools the build will route to. Asserted on; extend
- *  here when you also extend `CLASS_DEFAULT_POOLS` or `mod-pools.ts`. */
-const KNOWN_MOD_POOLS = new Set<string>([
-  // Generic per-slot pools
-  "Rifle",
-  "Shotgun",
-  "Pistol",
-  "Melee",
-  // Slot-wide pools (DE compatName for mods that fit any weapon in a slot —
-  // e.g. Hunter Munitions / Vigilante set / Aero Periphery are "PRIMARY", not
-  // "Rifle"). Supersets of the granular pools above; added by addSlotWidePools.
-  "PRIMARY",
-  "SECONDARY",
-  "MELEE",
-  // Refinements
-  "Sniper",
-  "Bow",
-  "Tome",
-  "Thrown",
-  "Assault Rifle",
-  "Rifle (No Aoe)",
-  "Pistol (No Aoe)",
-  // Stance compat (note PLURAL in DE compatName)
-  "Polearms",
-  "Hammers",
-  "Swords",
-  "Dual Swords",
-  "Heavy Blade",
-  "Heavy Scythe",
-  "Scythes",
-  "Daggers",
-  "Dual Daggers",
-  "Fists",
-  "Sparring",
-  "Staves",
-  "Nikanas",
-  "Dual Nikanas",
-  "Two-Handed Nikana",
-  "Tonfas",
-  "Rapiers",
-  "Glaives",
-  "Gunblade",
-  "Machetes",
-  "Whips",
-  "Blade And Whip",
-  "Warfans",
-  "Nunchaku",
-  "Sword And Shield",
-  "Thrown Melee",
-  "Claws",
-  "Assault Saw",
-  "Bayonet",
-  // Companion / archwing / railjack
-  "Archgun",
-  "Archmelee",
-  "Archwing",
-  "Sentinel",
-  "BEAST",
-  "COMPANION",
-  "ROBOTIC",
-  "Hound",
-  "Moa",
-  "Kavat",
-  "Kubrow",
-  "Kavat Claws",
-  "Kubrow Claws",
-  "Helminth Claws",
-  BEAST_CLAW_POOL,
-  // Operator / modular / synthetic
-  "Necramech",
-  "Parazon",
-  PLEXUS_POOL,
-  "Amp",
-  "K-Drive",
-  // Frame umbrella (matched by warframe items, not weapons — kept here so a
-  // Class entry that hits "Warframe" doesn't accidentally assert false)
-  "WARFRAME",
-  "AURA",
-  "ANY",
-])
-
 export interface MergedWeapon {
   uniqueName: string
   name: string
-  /** Wiki `Class`, e.g. "Arm-Cannon", "Sniper Rifle", "Polearm" — user-facing. */
+  /** Wiki `Class`, e.g. "Rifle", "Sniper Rifle", "Polearm" — user-facing. */
   displayClass: string | null
   /** DE compatNames this weapon's mod pool accepts. May include the weapon's
    *  own name to match weapon-specific augment mods. */
@@ -257,15 +176,6 @@ export function addSlotWidePools(pools: Set<string>): void {
   if (SECONDARY_GRANULAR_POOLS.some((p) => pools.has(p))) pools.add("SECONDARY")
   if (MELEE_GRANULAR_POOLS.some((p) => pools.has(p))) pools.add("MELEE")
 }
-
-/** Wiki Classes whose primaries take DE's "Assault Rifle" mods (Rifle Ammo
- *  Mutation, Tainted Mag, Tactical Reload, …). The pool is a subset of
- *  "Rifle": bows, crossbows and sniper rifles are excluded, launchers are
- *  in. Per wiki.warframe.com/w/Tainted_Mag ("does not work with Bows/Crossbows
- *  or Sniper Rifles", "will work on launchers like the Tonkor"), verified
- *  2026-11-17. Spearguns and companion (Robotic) weapons are left out until
- *  the wiki confirms them. */
-const ASSAULT_RIFLE_CLASSES = new Set(["Rifle", "Launcher"])
 
 /** Add the "Assault Rifle" pool to a Primary-slot Rifle/Launcher. Mutates in
  *  place. Per-name overrides (arm-cannons, exalted weapons) are exempt: they
@@ -472,13 +382,9 @@ export function mergeWikiOnlyWeapon(
     compatTags: wiki.CompatibilityTags,
   })
 
-  // Beast claws equip a Posture (stance) mod in a slot that is permanently
-  // Penjaga — DE/wiki don't emit a StancePolarity for them, so default it here
-  // so the editor surfaces the stance slot and a maxed Posture mod earns the
-  // doubled +10 capacity. (wiki.warframe.com/w/Companion: "Beast Claw Stance
-  // Mods and Slots all use the Penjaga Polarity".)
   const stance =
-    normalizePolarity(wiki.StancePolarity) ?? (isBeastClaw ? "penjaga" : null)
+    normalizePolarity(wiki.StancePolarity) ??
+    (isBeastClaw ? BEAST_CLAW_STANCE_POLARITY : null)
   const dmg = buildDamageBlock(wiki.Attacks)
   return {
     // Wiki InternalName is DE's uniqueName when present; otherwise synthesize
@@ -502,9 +408,9 @@ export function mergeWikiOnlyWeapon(
   }
 }
 
-/** Fail fast at build start on a curated or routed pool KNOWN_MOD_POOLS
- *  doesn't list, rather than mid-loop. */
-export function validateCuratedPools(): void {
+/** Fail on a curated or routed pool that no emitted mod has as its compatName:
+ *  a typo, or a pool DE renamed. */
+export function validateCuratedPools(compatNames: ReadonlySet<string>): void {
   const sources: Array<[string, readonly string[]]> = [
     ["class-pools.ts", Object.values(CLASS_DEFAULT_POOLS).flat()],
     ...Object.entries(MOD_POOL_OVERRIDES).map(
@@ -513,7 +419,7 @@ export function validateCuratedPools(): void {
     ),
     ["beast-claws.ts", BEAST_CLAW_USER_POOLS.flatMap((r) => r.pools)],
     [
-      "WIKILESS_PRODUCT_CATEGORIES (categorize.ts)",
+      "wikiless-weapons.ts",
       Object.values(WIKILESS_PRODUCT_CATEGORIES).flatMap((c) =>
         c.pool ? [c.pool] : [],
       ),
@@ -521,10 +427,9 @@ export function validateCuratedPools(): void {
   ]
   for (const [where, pools] of sources) {
     for (const pool of pools) {
-      if (!KNOWN_MOD_POOLS.has(pool)) {
+      if (!compatNames.has(pool)) {
         throw new Error(
-          `${where} mentions pool "${pool}" not in KNOWN_MOD_POOLS. ` +
-            `Either add it to KNOWN_MOD_POOLS in merge-weapons.ts or fix the typo.`,
+          `${where} mentions pool "${pool}", which no mod has as its compatName.`,
         )
       }
     }

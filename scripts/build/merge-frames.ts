@@ -28,11 +28,10 @@ import { normalizePolarity, normalizePolarities } from "./polarity"
 
 type FrameCategory = "warframes" | "archwing" | "necramechs" | "operators"
 
-interface FrameAbility {
+export interface FrameAbility {
   uniqueName: string
   name: string
   description: string
-  imageName?: string
   stats?: AbilityStat[]
 }
 
@@ -236,7 +235,6 @@ export function mergeFrame(de: DeFrame, opts: MergeFramesOpts): MergedFrame {
       uniqueName: a.abilityUniqueName,
       name: a.abilityName,
       description: a.description,
-      imageName: a.imageName,
     })),
     polarities,
     auraPolarity,

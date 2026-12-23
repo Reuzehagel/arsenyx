@@ -33,9 +33,9 @@ function clientIp(c: Context): string {
 // "social" covers cheap toggles (likes, dislikes, bookmarks).
 // "mutate" covers the heavier writes (build create/update/delete, org admin).
 // "import" covers the Overframe paste import (a 1.5 MB __NEXT_DATA__ parse).
-// "search" covers expensive read endpoints (typeahead, full-text scans) and
-//   IS applied to GET requests — anon traffic still slips through (no session
-//   to key on) and is expected to be throttled at the Cloudflare edge.
+// "search" covers expensive read endpoints (typeahead, full-text scans);
+//   anon traffic has no session to key on and is throttled by
+//   enforceAnonSearchLimit.
 const RATE_LIMITS = {
   social: 60,
   mutate: 20,
@@ -45,24 +45,12 @@ const RATE_LIMITS = {
 
 type RateLimitBucket = keyof typeof RATE_LIMITS
 
-type RateLimitOptions = {
-  // Set true for read endpoints whose work is expensive enough to warrant a
-  // per-user cap on GETs as well as writes.
-  includeSafeMethods?: boolean
-}
-
 // Best-effort rate limiter for session-cookie routes: the upsert is racy
 // across Workers isolates so short bursts can exceed the cap before any isolate
 // observes it. Fine for abuse throttling.
-export function rateLimitUser(
-  bucket: RateLimitBucket,
-  opts: RateLimitOptions = {},
-): MiddlewareHandler {
+export function rateLimitUser(bucket: RateLimitBucket): MiddlewareHandler {
   const limit = RATE_LIMITS[bucket]
-  const skipSafe = !opts.includeSafeMethods
   return async (c, next) => {
-    if (skipSafe && isSafeMethod(c)) return next()
-
     const session = await getSession(c)
     if (!session?.user) return next() // Let downstream handler return 401.
     const userId = session.user.id

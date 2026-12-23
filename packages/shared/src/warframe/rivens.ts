@@ -4,9 +4,8 @@ import type { BrowseCategory, Mod, Polarity } from "./types"
 
 const RIVEN_UNIQUE_NAME = "/riven"
 // Rivens are excluded from the catalog (no per-mod image in the pipeline), so
-// this is a bundled local icon under apps/web/public/ — DE's generic riven card
-// art (`OmegaMod.png`). A local `/img/` path is what `getImageUrl` trusts; the
-// old bare `"OmegaMod.png"` resolved to nothing and rendered the `?` placeholder.
+// this is a bundled local icon under apps/web/public/, DE's generic riven card
+// art. A local `/img/` path is what `getImageUrl` trusts.
 export const RIVEN_IMAGE_NAME = "/img/items/riven-mod.png"
 
 /** Polarities a riven mod can be rolled with. */

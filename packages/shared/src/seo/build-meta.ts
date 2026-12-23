@@ -1,9 +1,8 @@
-// Build-page SEO values shared by both head layers: the client route
-// (apps/web/src/routes/_app/builds.$slug.tsx) and the edge Worker
-// (apps/web/worker/index.ts). A JS-rendering crawler sees both, so they must
-// agree. Dependency-free so the Worker bundles it cheaply.
+// Build-page head values, shared by the client route
+// (apps/web/src/routes/_app/builds.$slug.tsx) and the edge Worker.
 
 import type { BuildVisibility } from "../api/build-dto"
+import type { PageHead } from "./head"
 import { clampCodePoints, collapseWhitespace } from "./site"
 
 /** The author/org fields needed to credit a build. Both
@@ -39,8 +38,8 @@ export function buildAuthor(b: BuildAuthorInput): string | null {
 }
 
 /**
- * Build-page title WITHOUT the " — Arsenyx" site suffix (both layers add it via
- * `pageTitle`). Whitespace is collapsed: author names can carry newlines.
+ * Build-page title without the site suffix. Whitespace is collapsed: author
+ * names can carry newlines.
  */
 export function buildMetaTitle(b: BuildTitleInput): string {
   const author = buildAuthor(b)
@@ -63,16 +62,27 @@ export function buildMetaDescription(b: {
   return clampCodePoints(`${lead}${body}`, 280)
 }
 
-/**
- * og:type for a build page: "article" only when it is publicly indexable, else
- * "website". Must be identical across the two head layers — a mismatch leaves
- * two conflicting og:type tags in the hydrated head and og's "first tag wins"
- * can pick the wrong one.
- */
-export function buildOgType(
-  visibility: BuildVisibility,
-): "article" | "website" {
-  return visibility === "PUBLIC" ? "article" : "website"
+/** Head for a build page. Only PUBLIC builds are indexable, so only they get a
+ *  canonical, an image and the "article" type. */
+export function buildHead(
+  b: BuildTitleInput &
+    Parameters<typeof buildMetaDescription>[0] & {
+      visibility: BuildVisibility
+    },
+  slug: string,
+  image: string | null,
+): PageHead {
+  const head = {
+    title: buildMetaTitle(b),
+    description: buildMetaDescription(b),
+  }
+  if (b.visibility !== "PUBLIC") return { ...head, noindex: true }
+  return {
+    ...head,
+    canonicalPath: `/builds/${slug}`,
+    image,
+    ogType: "article",
+  }
 }
 
 /** og:image source for a build: the catalog's current image for its item (by

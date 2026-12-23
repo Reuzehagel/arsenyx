@@ -1,9 +1,7 @@
 import { toast } from "sonner"
 
 /**
- * Write `text` to the clipboard and surface the outcome as a toast. Replaces
- * the old per-button "Copied" label flip — feedback now goes through the one
- * toast primitive everywhere.
+ * Write `text` to the clipboard and surface the outcome as a toast.
  *
  * `navigator.clipboard.writeText` is the happy path, but it rejects in a few
  * common situations: an insecure/iframed context where the API is missing,

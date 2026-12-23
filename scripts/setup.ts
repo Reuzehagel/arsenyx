@@ -15,13 +15,13 @@ import { readFile, writeFile } from "node:fs/promises"
 import { basename, resolve } from "node:path"
 
 import {
-  isDevDbUrl,
   isComposeDbUrl,
+  isLocalDbUrl,
   localDbUrl as containerDbUrl,
   pinIpv4,
 } from "./lib/dev-db"
+import { REPO_ROOT as REPO } from "./lib/repo"
 
-const REPO = resolve(import.meta.dirname, "..")
 const API_DIR = resolve(REPO, "apps/api")
 const API_ENV = resolve(API_DIR, ".env")
 const API_ENV_EXAMPLE = resolve(API_DIR, ".env.example")
@@ -35,11 +35,6 @@ const HEADER = `
 Arsenyx dev setup
 ─────────────────
 `
-
-// Must match the BETTER_AUTH_SECRET placeholder value in apps/api/.env.example —
-// if that string changes, update here too, or the wizard will treat the
-// placeholder as a real secret and skip regeneration.
-const SECRET_PLACEHOLDER = "generate with: openssl rand -base64 32"
 
 // Known-shape-only. Handles the UPPER_SNAKE_CASE="value" lines in .env.example.
 // Not a general-purpose .env parser — doesn't handle lowercase keys, multi-line
@@ -67,13 +62,6 @@ function renderEnv(template: string, values: Map<string, string>): string {
       return `${indent}${key}="${values.get(key!)}"`
     })
     .join("\n")
-}
-
-function looksLikeRealPostgresUrl(url: string | undefined): boolean {
-  if (!url) return false
-  if (!url.startsWith("postgres")) return false
-  if (url.includes("USER:PASS@")) return false // the .env.example placeholder
-  return true
 }
 
 // One database per checkout, so parallel worktrees never share state.
@@ -114,10 +102,6 @@ async function main() {
     console.log("✓ bun install (already done)")
   }
 
-  // Pre-commit format gate (.githooks/pre-commit); per-clone git config.
-  await run(["git", "config", "core.hooksPath", ".githooks"], REPO)
-  console.log("✓ git hooks enabled (.githooks)")
-
   if (!existsSync(API_ENV_EXAMPLE)) {
     throw new Error(`missing ${API_ENV_EXAMPLE}`)
   }
@@ -135,11 +119,13 @@ async function main() {
   // Default: this checkout's own database in the local container (compose.yaml).
   // An existing real URL is kept, except the retired Neon dev copy (replaced by
   // the container on 2026-11-03), which older checkouts still point at.
+  const placeholders = parseEnv(template)
   const currentDbUrl = existing.get("DATABASE_URL")
   let dbUrl = currentDbUrl
   if (
-    !looksLikeRealPostgresUrl(currentDbUrl) ||
-    new URL(currentDbUrl!).hostname.endsWith(".neon.tech")
+    !currentDbUrl?.startsWith("postgres") ||
+    currentDbUrl === placeholders.get("DATABASE_URL") ||
+    new URL(currentDbUrl).hostname.endsWith(".neon.tech")
   ) {
     dbUrl = localDbUrl()
     console.log(
@@ -148,16 +134,19 @@ async function main() {
   } else {
     console.log("✓ DATABASE_URL kept")
   }
-  if (!isDevDbUrl(dbUrl)) {
+  if (!isLocalDbUrl(dbUrl)) {
     throw new Error(
-      `DATABASE_URL host "${new URL(dbUrl!).hostname}" is not a dev database ` +
-        `(*.neon.tech or localhost) — refusing to db:push / seed against it.`,
+      `DATABASE_URL host "${new URL(dbUrl!).hostname}" is not ` +
+        `localhost — refusing to db:push / seed against it.`,
     )
   }
 
   const currentSecret = existing.get("BETTER_AUTH_SECRET") ?? ""
   let secret = currentSecret
-  if (!currentSecret || currentSecret === SECRET_PLACEHOLDER) {
+  if (
+    !currentSecret ||
+    currentSecret === placeholders.get("BETTER_AUTH_SECRET")
+  ) {
     secret = randomBytes(32).toString("base64")
     console.log("✓ BETTER_AUTH_SECRET generated")
   } else {

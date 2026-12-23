@@ -1,9 +1,11 @@
+import type { OrgBuildDeletion } from "@arsenyx/shared/api/orgs"
 import type { Context } from "hono"
 
 import { prisma } from "../db"
 import { Prisma } from "../generated/prisma/client"
 import { BuildVisibility, type OrgRole } from "../generated/prisma/enums"
 import { isCurrentAdmin } from "../lib/session"
+import { httpError } from "../lib/validate"
 
 /**
  * Every Visibility / access rule for Builds: who may see, act on, or mutate a
@@ -52,16 +54,7 @@ type Viewer = {
   isOrgAdmin?: boolean
   isAdmin?: boolean
   /** The Build's org's deletion settings; absent reads as the defaults. */
-  orgPolicy?: OrgDeletePolicy
-}
-
-/** An Organization's say over who besides its ADMINs may delete its Builds
- *  (`organizations.membersDeleteOwnBuilds` / `authorGraceMinutes`). */
-export type OrgDeletePolicy = {
-  /** A current member may delete, or move out, the org Builds they authored. */
-  membersDeleteOwnBuilds: boolean
-  /** The author's take-back window after a Build joins the org; 0 is none. */
-  authorGraceMinutes: number
+  orgPolicy?: OrgBuildDeletion
 }
 
 const mayMutate = (build: { userId: string }, viewer: Viewer) =>
@@ -69,12 +62,10 @@ const mayMutate = (build: { userId: string }, viewer: Viewer) =>
 
 /** How long after a Build joins an org its author may still take it back,
  *  unless the org sets its own `authorGraceMinutes`. */
-export const ORG_GRACE_MINUTES_DEFAULT = 60
-/** The longest grace an org may set: a week. */
-export const ORG_GRACE_MINUTES_MAX = 7 * 24 * 60
+const ORG_GRACE_MINUTES_DEFAULT = 60
 
 /** An org with no settings of its own: admin-only, the default hour. */
-export const DEFAULT_ORG_DELETE_POLICY: OrgDeletePolicy = {
+const DEFAULT_ORG_DELETE_POLICY: OrgBuildDeletion = {
   membersDeleteOwnBuilds: false,
   authorGraceMinutes: ORG_GRACE_MINUTES_DEFAULT,
 }
@@ -83,7 +74,7 @@ export const DEFAULT_ORG_DELETE_POLICY: OrgDeletePolicy = {
 export const orgDeletePolicyOf = (org: {
   membersDeleteOwnBuilds: boolean
   authorGraceMinutes: number | null
-}): OrgDeletePolicy => ({
+}): OrgBuildDeletion => ({
   membersDeleteOwnBuilds: org.membersDeleteOwnBuilds,
   authorGraceMinutes: org.authorGraceMinutes ?? ORG_GRACE_MINUTES_DEFAULT,
 })
@@ -91,13 +82,9 @@ export const orgDeletePolicyOf = (org: {
 /** Within the org's grace of the Build joining it. Measured from
  *  `organizationSince`, which only moves when the org does, so editing the
  *  build can't extend it. */
-export const inOrgGrace = (
-  build: Owned,
-  graceMinutes = ORG_GRACE_MINUTES_DEFAULT,
-  now = Date.now(),
-) =>
+const inOrgGrace = (build: Owned, graceMinutes: number) =>
   build.organizationSince != null &&
-  now - build.organizationSince.getTime() < graceMinutes * 60_000
+  Date.now() - build.organizationSince.getTime() < graceMinutes * 60_000
 
 /** Deleting a Build, or moving it out of its org: the author of a solo
  *  Build, an org ADMIN of an org Build. An org owns what is published under
@@ -150,7 +137,7 @@ export async function orgRole(
  *  answer: the author of an org Build who isn't its ADMIN. */
 async function orgDeletePolicy(
   organizationId: string,
-): Promise<OrgDeletePolicy> {
+): Promise<OrgBuildDeletion> {
   const org = await prisma.organization.findUnique({
     where: { id: organizationId },
     select: { membersDeleteOwnBuilds: true, authorGraceMinutes: true },
@@ -254,10 +241,33 @@ export async function canDeleteBuild(
   })
 }
 
-/** May this viewer ACT on the Build (like / bookmark / fork / see its
- *  partners)? Deliberately no admin bypass: an admin may VIEW any build to
- *  moderate it (GET /builds/:slug), but must not like, bookmark or fork a
- *  PRIVATE build they don't own. */
+/** The build when `userId` may edit it; throws 404 for a missing one, 403
+ *  otherwise. */
+export async function requireMutable<B extends Owned>(
+  build: B | null,
+  userId: string,
+): Promise<B> {
+  if (!build) throw httpError(404, "not_found")
+  if (!(await canMutateBuild(build, userId))) throw httpError(403, "forbidden")
+  return build
+}
+
+/** {@link requireMutable} for deleting or reverting (see mayDelete). */
+export async function requireDeletable<B extends Owned>(
+  build: B | null,
+  userId: string,
+): Promise<B> {
+  if (!build) throw httpError(404, "not_found")
+  if (!(await canDeleteBuild(build, userId))) {
+    throw httpError(403, build.organizationId ? "org_admin_only" : "forbidden")
+  }
+  return build
+}
+
+/** May this viewer ACT on the Build (like / bookmark / fork)? Deliberately no
+ *  admin bypass: an admin may VIEW any build to moderate it
+ *  (GET /builds/:slug), but must not like, bookmark or fork a PRIVATE build
+ *  they don't own. */
 export async function canActOnBuild(
   build: AccessBuild,
   viewerId: string | undefined,

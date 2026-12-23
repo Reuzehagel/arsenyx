@@ -1,16 +1,22 @@
+import type { PublicUser } from "@arsenyx/shared/api/common"
+import { DELETION_RETENTION_DAYS } from "@arsenyx/shared/api/limits"
 import type { OrgDeletedBuild } from "@arsenyx/shared/api/orgs"
-import type { PublicUser } from "@arsenyx/shared/api/users"
 import type { Context } from "hono"
 
-import { prisma } from "../db"
+import { prisma, sometimesInBackground } from "../db"
 import { Prisma } from "../generated/prisma/client"
 import type { BuildVisibility } from "../generated/prisma/enums"
-import { DELETION_RETENTION_DAYS, invalidateBuilds } from "./_build-snapshot"
+import { BUILD_USER_SELECT } from "./_build-list"
+import {
+  AFFECTED_SELECT,
+  affectedSlugs,
+  invalidateBuilds,
+} from "./_build-snapshot"
+import { jsonObjectSql } from "./_query"
 
-// Reading and undoing BuildDeletion tombstones (written by deleteBuild in
-// _build-snapshot.ts). An org's admins see the org's recently deleted builds
-// and can bring one back; nothing here deletes a tombstone, so the record of
-// who deleted what outlives a restore.
+// Deleting a build, and the BuildDeletion tombstone that lets an org's admins
+// bring it back. A restore keeps its tombstone, so the record of who deleted
+// what outlives it.
 
 /** The tombstone's `build` JSON: the builds row as Prisma returned it
  *  (dates as ISO strings), plus the relations deleteBuild includes. Votes and
@@ -59,6 +65,56 @@ const LIST_LIMIT = 200
 const retentionCutoff = () =>
   new Date(Date.now() - DELETION_RETENTION_DAYS * 86_400_000)
 
+/** Deletes one build, logging a BuildDeletion tombstone in the same
+ *  transaction, and refreshes it (dropping its snapshot) and its partners'
+ *  strips. False when there was no such build. */
+export async function deleteBuild(
+  c: Context,
+  where: { id: string } | { slug: string },
+  deletedById: string,
+): Promise<boolean> {
+  const found = await prisma.build.findUnique({
+    where,
+    select: { id: true, ...AFFECTED_SELECT },
+  })
+  if (!found) return false
+  const deleted = await prisma.$transaction(async (tx) => {
+    // Row lock: an edit committing mid-delete would otherwise be missing from
+    // the tombstone, and a concurrent delete waits here, then finds nothing.
+    await tx.$executeRaw`SELECT 1 FROM builds WHERE id = ${found.id} FOR UPDATE`
+    const build = await tx.build.findUnique({
+      where: { id: found.id },
+      // Partner ids ride along so an undo can relink the strip (_PartnerBuilds),
+      // and votes and bookmarks so it can bring them back (restoreOrgDeletion).
+      include: {
+        buildGuide: true,
+        partnerBuilds: { select: { id: true } },
+        likes: { select: { userId: true, value: true, createdAt: true } },
+        bookmarks: { select: { userId: true, createdAt: true } },
+      },
+    })
+    if (!build) return false
+    await tx.buildDeletion.create({
+      data: {
+        buildId: build.id,
+        slug: build.slug,
+        deletedById,
+        build: build as unknown as Prisma.InputJsonValue,
+      },
+    })
+    await tx.build.delete({ where: { id: build.id } })
+    return true
+  })
+  if (!deleted) return false
+  invalidateBuilds(c, affectedSlugs(found))
+  sometimesInBackground(0.1, "build deletion prune", () =>
+    prisma.buildDeletion.deleteMany({
+      where: { deletedAt: { lt: retentionCutoff() } },
+    }),
+  )
+  return true
+}
+
 type DeletedRow = {
   id: string
   slug: string
@@ -74,10 +130,8 @@ type DeletedRow = {
 }
 
 const userJson = (alias: string) =>
-  Prisma.raw(`CASE WHEN ${alias}.id IS NULL THEN NULL ELSE json_build_object(
-    'id', ${alias}.id, 'name', ${alias}.name, 'username', ${alias}.username,
-    'displayUsername', ${alias}."displayUsername", 'image', ${alias}.image
-  ) END`)
+  Prisma.sql`CASE WHEN ${Prisma.raw(alias)}.id IS NULL THEN NULL
+    ELSE ${jsonObjectSql(BUILD_USER_SELECT, alias)} END`
 
 /** Builds deleted from `organizationId` within the restore window whose slug
  *  isn't live again (restored, by this or by hand), newest first. A build
@@ -126,6 +180,24 @@ export async function listOrgDeletions(
     likeCount: r.likeCount,
   }))
 }
+
+/** Every column a restore must set, so a new one fails to compile here rather
+ *  than coming back as its default. The rest is relations a tombstone doesn't
+ *  hold. */
+type RestoredColumns = Record<
+  Exclude<
+    keyof Prisma.BuildUncheckedCreateInput,
+    | "buildGuide"
+    | "forks"
+    | "linkedFrom"
+    | "linkedTo"
+    | "overframeLinks"
+    | "partneredBy"
+    | "revisions"
+    | "viewDays"
+  >,
+  unknown
+>
 
 export type RestoreResult =
   | { ok: true; slug: string }
@@ -248,7 +320,7 @@ export async function restoreOrgDeletion(
         // Prisma's implicit self-M:N writes one side of the join row; the
         // partners' own side is mirrored below (as the partner routes do).
         partnerBuilds: { connect: partners.map((p) => ({ id: p.id })) },
-      },
+      } satisfies RestoredColumns,
     })
     for (const p of partners) {
       await tx.build.update({

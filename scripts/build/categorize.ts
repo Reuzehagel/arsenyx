@@ -6,26 +6,10 @@
 import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
 
 import { NON_BUILDABLE_FRAMES } from "../../data/curated/frames"
+import { WIKILESS_PRODUCT_CATEGORIES } from "../../data/curated/wikiless-weapons"
 import type { MergedFrame } from "./merge-frames"
 import type { MergedWeapon } from "./merge-weapons"
 import { ATMOSPHERE_SLOT } from "./names"
-
-/** Routing for a weapon the wiki doesn't document yet, by DE productCategory:
- *  its browse category, and the generic per-slot mod pool that keeps it
- *  MODDABLE until the wiki catches up (merge-weapons.ts; applied only to
- *  weapons with a riven disposition). `SentinelWeapons` has no pool: which
- *  generic pool sentinel weapons accept is a game-mechanic fact we won't guess
- *  — add it (verified) the day a wikiless sentinel weapon ships. */
-export const WIKILESS_PRODUCT_CATEGORIES: Readonly<
-  Record<string, { category: BrowseCategory; pool?: string }>
-> = {
-  LongGuns: { category: "primary", pool: "Rifle" },
-  Pistols: { category: "secondary", pool: "Pistol" },
-  Melee: { category: "melee", pool: "Melee" },
-  SentinelWeapons: { category: "companion-weapons" },
-  SpaceGuns: { category: "archwing", pool: "Archgun" },
-  SpaceMelee: { category: "archwing", pool: "Archmelee" },
-}
 
 /** Build the set of weapon uniqueNames that are exalted, by union'ing every
  *  warframe + necramech's `exalted` array. The wiki sometimes classifies

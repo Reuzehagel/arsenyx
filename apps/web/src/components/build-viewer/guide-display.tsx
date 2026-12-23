@@ -1,8 +1,8 @@
 import type { BuildDetailResponse } from "@arsenyx/shared/api/build-dto"
 import type { SavedVariant } from "@arsenyx/shared/warframe/build-data"
 
-import { MarkdownBody } from "@/components/markdown-body"
-import { resolveGuide } from "@/lib/guide"
+import { MarkdownBody } from "@/components/build-loadout/markdown-body"
+import { GUIDE_PROSE_CLASS, resolveGuide } from "@/lib/guide"
 import type { GuideRefResolver } from "@/lib/guide-refs"
 
 /**
@@ -38,7 +38,7 @@ export function GuideDisplay({
       {effectiveDescription ? (
         <MarkdownBody
           source={effectiveDescription}
-          className="prose prose-sm dark:prose-invert max-w-none"
+          className={GUIDE_PROSE_CLASS}
           resolveGuideRef={resolveGuideRef}
         />
       ) : null}

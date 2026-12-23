@@ -1,8 +1,4 @@
 import {
-  DAMAGE_TYPE_ICON,
-  DAMAGE_TYPE_STYLE,
-} from "@/components/build-loadout/damage-style"
-import {
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -21,12 +17,13 @@ import {
 import { formatStat } from "@/lib/util/format"
 import { cn } from "@/lib/util/utils"
 
-import { useAbilityStatReorder } from "./ability-stat-reorder"
+import { DAMAGE_TYPE_ICON, DAMAGE_TYPE_STYLE } from "./damage-style"
 import { GroupedContribs, StatLine } from "./stat-display"
 import {
   useAbilityStatOrder,
   type AbilityStatKey,
 } from "./use-ability-stat-order"
+import { useListReorder } from "./use-list-reorder"
 
 export function CompanionStatsPanel({ stats }: { stats: CompanionStats }) {
   return (
@@ -49,14 +46,26 @@ export function CompanionStatsPanel({ stats }: { stats: CompanionStats }) {
 
 export function WarframeStatsPanel({ stats }: { stats: WarframeStats }) {
   const [order, setOrder] = useAbilityStatOrder()
-  const reorder = useAbilityStatReorder(order, setOrder)
-
   const rows: Record<AbilityStatKey, { label: string; value: StatValue }> = {
     strength: { label: "Strength", value: stats.abilityStrength },
     duration: { label: "Duration", value: stats.abilityDuration },
     efficiency: { label: "Efficiency", value: stats.abilityEfficiency },
     range: { label: "Range", value: stats.abilityRange },
   }
+  const { ghost, rowProps } = useListReorder({
+    items: order,
+    onReorder: setOrder,
+    renderGhost: (key) => (
+      <div className="flex min-w-[8rem] items-baseline justify-between gap-3">
+        <span className="text-muted-foreground">{rows[key].label}</span>
+        <span className="font-medium tabular-nums">
+          {formatStat(rows[key].value.modified, 1)}%
+        </span>
+      </div>
+    ),
+    ghostClassName: "bg-popover rounded px-2 py-0.5 text-xs",
+    targetClassName: "ring-primary/40 rounded-sm ring-1",
+  })
 
   return (
     <>
@@ -71,17 +80,10 @@ export function WarframeStatsPanel({ stats }: { stats: WarframeStats }) {
       <Separator />
 
       <div className="flex flex-col gap-1 text-xs">
-        {order.map((key) => {
+        {order.map((key, i) => {
           const row = rows[key]
           return (
-            <div
-              key={key}
-              {...reorder.rowProps(
-                key,
-                row.label,
-                `${formatStat(row.value.modified, 1)}%`,
-              )}
-            >
+            <div key={key} {...rowProps(i)}>
               <StatLine
                 label={row.label}
                 value={row.value}
@@ -92,7 +94,7 @@ export function WarframeStatsPanel({ stats }: { stats: WarframeStats }) {
           )
         })}
       </div>
-      {reorder.ghost}
+      {ghost}
     </>
   )
 }

@@ -74,7 +74,7 @@ export const Route = createFileRoute("/_app/admin")({
 })
 
 /** Merge a partial search patch into the current admin URL search, replacing
- *  history. Shared by the per-tab search/pagination controls. */
+ *  history. */
 function useAdminSearchUpdate() {
   const navigate = useNavigate({ from: Route.fullPath })
   return (next: Partial<AdminSearch>) => {
@@ -181,8 +181,6 @@ function SearchBar({
   )
 }
 
-// ---------------- Users
-
 function UsersTab({ page, q }: { page: number; q: string }) {
   const { data } = useSuspenseQuery(adminUsersQuery({ page, q }))
   const { data: session } = authClient.useSession()
@@ -205,12 +203,7 @@ function UsersTab({ page, q }: { page: number; q: string }) {
           ))}
         </div>
       )}
-      <Pagination
-        page={page}
-        total={data.total}
-        limit={data.limit}
-        onPage={(p) => updateSearch({ page: p > 1 ? p : undefined })}
-      />
+      <Pagination page={page} total={data.total} limit={data.limit} replace />
     </div>
   )
 }
@@ -223,8 +216,6 @@ function UserRow({ user, isSelf }: { user: AdminUser; isSelf: boolean }) {
   function toggle(flag: AdminUserFlag) {
     patch.mutate({ id: user.id, patch: { [flag]: !user[flag] } })
   }
-
-  const error = patch.error instanceof Error ? patch.error.message : null
 
   return (
     <div className="flex flex-col gap-3 rounded-lg border p-3 md:flex-row md:items-center">
@@ -242,7 +233,7 @@ function UserRow({ user, isSelf }: { user: AdminUser; isSelf: boolean }) {
           {user.email} · {user.buildCount} builds ·{" "}
           {new Date(user.createdAt).toLocaleDateString()}
         </span>
-        {error ? <FieldError>{error}</FieldError> : null}
+        {patch.error ? <FieldError>{patch.error.message}</FieldError> : null}
       </div>
       <div className="flex flex-wrap gap-1.5">
         <FlagButton
@@ -365,8 +356,6 @@ function ConfirmDeleteDialog({
   )
 }
 
-// ---------------- Content (builds)
-
 function ContentTab({ page, q }: { page: number; q: string }) {
   const { data } = useSuspenseQuery(adminBuildsQuery({ page, q }))
   const del = useAdminDeleteBuild()
@@ -426,17 +415,10 @@ function ContentTab({ page, q }: { page: number; q: string }) {
           })}
         </div>
       )}
-      <Pagination
-        page={page}
-        total={data.total}
-        limit={data.limit}
-        onPage={(p) => updateSearch({ page: p > 1 ? p : undefined })}
-      />
+      <Pagination page={page} total={data.total} limit={data.limit} replace />
     </div>
   )
 }
-
-// ---------------- Orgs
 
 function OrgsTab({ page, q }: { page: number; q: string }) {
   const { data } = useSuspenseQuery(adminOrgsQuery({ page, q }))
@@ -458,12 +440,7 @@ function OrgsTab({ page, q }: { page: number; q: string }) {
           ))}
         </div>
       )}
-      <Pagination
-        page={page}
-        total={data.total}
-        limit={data.limit}
-        onPage={(p) => updateSearch({ page: p > 1 ? p : undefined })}
-      />
+      <Pagination page={page} total={data.total} limit={data.limit} replace />
     </div>
   )
 }
@@ -471,7 +448,6 @@ function OrgsTab({ page, q }: { page: number; q: string }) {
 function OrgRow({ org }: { org: AdminOrg }) {
   const del = useAdminDeleteOrg()
   const setVerified = useAdminSetOrgVerified()
-  const error = setVerified.error instanceof Error ? setVerified.error : null
   return (
     <div className="flex items-center gap-3 rounded-lg border p-3">
       <UserAvatar
@@ -492,7 +468,9 @@ function OrgRow({ org }: { org: AdminOrg }) {
         <span className="text-muted-foreground truncate text-xs">
           /{org.slug} · {org.memberCount} members · {org.buildCount} builds
         </span>
-        {error ? <FieldError>{error.message}</FieldError> : null}
+        {setVerified.error ? (
+          <FieldError>{setVerified.error.message}</FieldError>
+        ) : null}
       </div>
       <FlagButton
         label="Verified"
@@ -516,8 +494,6 @@ function OrgRow({ org }: { org: AdminOrg }) {
     </div>
   )
 }
-
-// ---------------- Stats
 
 function StatsTab() {
   const { data } = useSuspenseQuery(adminStatsQuery())

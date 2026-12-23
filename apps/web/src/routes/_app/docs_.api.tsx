@@ -1,8 +1,20 @@
+import type {
+  BuildDetailResponse,
+  BuildListItemResponse,
+  BuildListResponse,
+} from "@arsenyx/shared/api/build-dto"
+import {
+  LIST_LIMIT,
+  LIST_SORTS,
+  MAX_PAGE,
+} from "@arsenyx/shared/api/build-list"
+import { BUILD_SEARCH_Q_MAX } from "@arsenyx/shared/api/limits"
+import type { OrgDirectoryResponse, OrgProfile } from "@arsenyx/shared/api/orgs"
 import { API_ORIGIN } from "@arsenyx/shared/seo/site"
+import { BROWSE_CATEGORY_IDS } from "@arsenyx/shared/warframe/categories"
 import { createFileRoute } from "@tanstack/react-router"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, Github } from "lucide-react"
 
-import { Icons } from "@/components/icons"
 import { Link } from "@/components/link"
 import { Button } from "@/components/ui/button"
 import { pageSeo } from "@/lib/seo"
@@ -14,89 +26,87 @@ export const Route = createFileRoute("/_app/docs_/api")({
 })
 
 type Endpoint = {
-  method: "GET" | "POST" | "PUT"
   path: string
   summary: string
-  example: string
+  example: object
 }
+
+/** A response with fields left out at any depth; the names stay checked. */
+type Abridged<T> = T extends (infer U)[]
+  ? Abridged<U>[]
+  : T extends object
+    ? { [K in keyof T]?: Abridged<T[K]> }
+    : T
+
+const EXAMPLE_BUILD = {
+  slug: "...",
+  name: "...",
+  visibility: "PUBLIC",
+  item: {
+    uniqueName: "/Lotus/Powersuits/Ninja/Ninja",
+    name: "Ash",
+    category: "warframes",
+    imageName: "...",
+  },
+  formaCount: 4,
+  hasGuide: true,
+  hasShards: false,
+  user: { username: "...", displayUsername: "..." },
+  organization: null,
+} satisfies Abridged<BuildListItemResponse>
+
+const listExample = (total: number) =>
+  ({
+    builds: [EXAMPLE_BUILD],
+    total,
+    page: 1,
+    limit: LIST_LIMIT,
+  }) satisfies Abridged<BuildListResponse>
 
 const PUBLIC_ENDPOINTS: Endpoint[] = [
   {
-    method: "GET",
     path: "/builds",
     summary:
       "List public builds. See the parameter table below for the full filter set.",
-    example: `{
-  "builds": [
-    {
-      "slug": "...",
-      "name": "...",
-      "item": {
-        "uniqueName": "/Lotus/Powersuits/Ninja/Ninja",
-        "name": "Ash",
-        "category": "warframes",
-        "imageName": "..."
-      },
-      "hasGuide": true,
-      "hasShards": false,
-      "user": { ... },
-      "organization": null
-    }
-  ],
-  "total": 1234,
-  "page": 1,
-  "limit": 24
-}`,
+    example: listExample(1234),
   },
   {
-    method: "GET",
     path: "/builds/:slug",
-    summary: "Fetch a single public build by slug.",
-    example: `{
-  "slug": "...",
-  "title": "...",
-  "category": "warframe",
-  "items": [...],
-  "mods": [...],
-  "arcanes": [...]
-}`,
+    summary:
+      "Fetch a single public or unlisted build by slug. buildData holds the loadout: mods, arcanes, shards and variants.",
+    example: {
+      ...EXAMPLE_BUILD,
+      description: null,
+      buildData: {},
+      guide: { summary: "...", description: "..." },
+    } satisfies Abridged<BuildDetailResponse>,
   },
   {
-    method: "GET",
     path: "/orgs/public",
     summary:
       "Directory of all organizations. Paginated, with ?q for name/slug search.",
-    example: `{
-  "orgs": [
-    { "slug": "...", "name": "...", "memberCount": 12, "buildCount": 34, ... }
-  ],
-  "total": 7,
-  "page": 1,
-  "limit": 20
-}`,
+    example: {
+      orgs: [{ slug: "...", name: "...", memberCount: 12, buildCount: 34 }],
+      total: 7,
+      page: 1,
+      limit: 20,
+    } satisfies Abridged<OrgDirectoryResponse>,
   },
   {
-    method: "GET",
     path: "/orgs/:slug",
     summary: "Organization profile: members, description, public build count.",
-    example: `{
-  "slug": "...",
-  "name": "...",
-  "members": [ { "role": "ADMIN" | "MEMBER", "user": {...} } ],
-  "buildCount": 34
-}`,
+    example: {
+      slug: "...",
+      name: "...",
+      members: [{ role: "ADMIN", user: { username: "..." } }],
+      buildCount: 34,
+    } satisfies Abridged<OrgProfile>,
   },
   {
-    method: "GET",
     path: "/orgs/:slug/builds",
     summary:
       "Public builds authored under an organization. Same filters as /builds.",
-    example: `{
-  "builds": [...],
-  "total": 34,
-  "page": 1,
-  "limit": 24
-}`,
+    example: listExample(34),
   },
 ]
 
@@ -106,35 +116,31 @@ type QueryParam = {
   notes: string
 }
 
-// Keep in sync with parseListQuery in apps/api/src/routes/_build-list.ts.
+// What parseListQuery (apps/api/src/routes/_build-list.ts) accepts.
 const BUILD_LIST_PARAMS: QueryParam[] = [
   {
     name: "page",
-    values: "1–500",
-    notes:
-      "Defaults to 1. Clamped at 500 — paging is offset-based, so deeper pages are refused rather than scanned.",
+    values: `1–${MAX_PAGE}`,
+    notes: `Defaults to 1. Clamped at ${MAX_PAGE} — paging is offset-based, so deeper pages are refused rather than scanned.`,
   },
   {
     name: "limit",
-    values: "1–24",
-    notes: "Defaults to 24, which is also the maximum.",
+    values: `1–${LIST_LIMIT}`,
+    notes: `Defaults to ${LIST_LIMIT}, which is also the maximum.`,
   },
   {
     name: "sort",
-    values:
-      "newest | updated | top | trending | bookmarked | viewed | forma-asc | forma-desc | name-asc | name-desc",
+    values: LIST_SORTS.join(" | "),
     notes: "Defaults to newest.",
   },
   {
     name: "q",
     values: "free text",
-    notes:
-      "Full-text search over build name, item name and description. Truncated at 200 characters.",
+    notes: `Full-text search over build name, item name and description. Truncated at ${BUILD_SEARCH_Q_MAX} characters.`,
   },
   {
     name: "category",
-    values:
-      "warframes | primary | secondary | melee | necramechs | companions | companion-weapons | exalted-weapons | archwing | railjack",
+    values: BROWSE_CATEGORY_IDS.join(" | "),
     notes: "Matches the build's item category.",
   },
   {
@@ -161,13 +167,13 @@ function EndpointCard({ ep }: { ep: Endpoint }) {
     <li className="border-border bg-card flex flex-col gap-2 rounded-lg border p-4">
       <div className="flex flex-wrap items-center gap-2">
         <span className="bg-muted rounded px-2 py-0.5 font-mono text-xs font-semibold">
-          {ep.method}
+          GET
         </span>
         <code className="text-sm font-medium">{ep.path}</code>
       </div>
       <p className="text-muted-foreground text-sm">{ep.summary}</p>
       <pre className="bg-muted/50 overflow-x-auto rounded p-3 text-xs leading-relaxed">
-        <code>{ep.example}</code>
+        <code>{JSON.stringify(ep.example, null, 2)}</code>
       </pre>
     </li>
   )
@@ -201,7 +207,7 @@ function DocsApiPage() {
         </p>
         <ul className="not-prose flex list-none flex-col gap-4 pl-0">
           {PUBLIC_ENDPOINTS.map((ep) => (
-            <EndpointCard key={`${ep.method} ${ep.path}`} ep={ep} />
+            <EndpointCard key={ep.path} ep={ep} />
           ))}
         </ul>
         <p className="text-sm opacity-75">
@@ -257,8 +263,8 @@ function DocsApiPage() {
         <p>
           Requests are rate-limited per minute. Exceeding the limit returns{" "}
           <code>429</code> with body{" "}
-          <code>{`{ "error": "rate_limited" }`}</code> and a{" "}
-          <code>Retry-After</code> header.
+          <code>{`{ "error": "rate_limited" }`}</code>. Wait for the next minute
+          before retrying.
         </p>
         <p>
           <strong>If you are calling this API without credentials</strong> —
@@ -275,7 +281,8 @@ function DocsApiPage() {
           <Link href="#game-data">game data files</Link> are not rate-limited at
           all, so anything you can answer from <code>items-index.json</code>{" "}
           costs you no budget. Cache list responses on your side — they change
-          slowly, and we already cache them at the edge for 10 seconds.
+          slowly, and we already cache <code>/builds</code> at the edge for two
+          minutes.
         </p>
         <p>
           Signed-in traffic from the web app is separately bucketed by operation
@@ -385,7 +392,7 @@ const items = await fetch(
             }
             nativeButton={false}
           >
-            <Icons.github data-icon="inline-start" />
+            <Github data-icon="inline-start" />
             View on GitHub
           </Button>
         </div>

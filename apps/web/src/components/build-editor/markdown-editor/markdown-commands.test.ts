@@ -94,7 +94,7 @@ describe("setHeading", () => {
     expect(view.state.doc.toString()).toBe("### Title")
   })
 
-  test("replaces a conflicting list marker", () => {
+  test("goes in front of a list marker", () => {
     const view = makeView("- item", 0)
     setHeading(view, 2)
     expect(view.state.doc.toString()).toBe("## - item")

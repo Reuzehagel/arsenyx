@@ -27,8 +27,7 @@ import type { Polarity } from "@arsenyx/shared/warframe/polarities"
 //
 // Codes 6, 7 are not yet observed; unairu (and any others) remain unknown.
 // Add them once a build with a confirmed match surfaces.
-const OVERFRAME_POLARITY_CODE_MAP: Record<number, Polarity | undefined> = {
-  0: undefined,
+const OVERFRAME_POLARITY_CODE_MAP: Partial<Record<number, Polarity>> = {
   1: "madurai",
   2: "vazarin",
   3: "naramon",

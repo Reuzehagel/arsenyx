@@ -1,13 +1,16 @@
 import type { BuildListResponse } from "@arsenyx/shared/api/build-dto"
+import type { OrgRole } from "@arsenyx/shared/api/common"
+import { MAX_ORGS_PER_USER } from "@arsenyx/shared/api/limits"
 import type {
   MyOrgsResponse,
   OrgBuildDeletion,
   OrgDeletedBuildsResponse,
   OrgDirectoryResponse,
   OrgProfile,
-  OrgRole,
+  OrgWriteRequest,
 } from "@arsenyx/shared/api/orgs"
 import {
+  type QueryClient,
   queryOptions,
   useMutation,
   useQueryClient,
@@ -15,13 +18,15 @@ import {
 
 import {
   apiCall,
-  type ApiErrorPolicy,
+  apiCallError,
+  apiErrorInfo,
+  apiFetch,
   type ApiFetchInit,
 } from "@/lib/util/api-client"
 import { directoryQueryString } from "@/lib/util/directory-search"
 
-import { buildKeys } from "./build-query"
-import { type BuildListParams, listQueryString } from "./builds-list-query"
+import { buildKeys, type BuildListParams } from "./build-keys"
+import { listQueryString } from "./builds-list-query"
 
 /** Org slugs are case-insensitive, so keys lowercase them: every caller hits
  *  one cache entry whatever casing the URL used. */
@@ -32,6 +37,20 @@ export const orgKeys = {
   mine: ["orgs", "mine"] as const,
   detail: (slug: string) => ["org", slug.toLowerCase()] as const,
   deleted: (slug: string) => ["org", slug.toLowerCase(), "deleted"] as const,
+}
+
+/** After an org's name, slug, logo or badge changes: its page, the directory,
+ *  the viewer's memberships, and every build card that credits it. */
+export function invalidateOrg(qc: QueryClient, slug: string) {
+  void qc.invalidateQueries({ queryKey: orgKeys.detail(slug) })
+  void qc.invalidateQueries({ queryKey: orgKeys.all })
+  void qc.invalidateQueries({ queryKey: buildKeys.lists })
+}
+
+/** After an org is deleted. */
+export function dropOrg(qc: QueryClient, slug: string) {
+  qc.removeQueries({ queryKey: orgKeys.detail(slug) })
+  invalidateOrg(qc, slug)
 }
 
 const orgPath = (slug: string) => `/orgs/${encodeURIComponent(slug)}`
@@ -89,21 +108,39 @@ export const myOrgsQuery = () =>
     staleTime: 5 * 60_000,
   })
 
-// ---------------- Mutations: the settings forms show the server's message.
+// ---------------- Mutations: the forms show the error's message.
 
-const ORG_ERRORS: ApiErrorPolicy = {
-  serverMessage: true,
-  codes: { default: "http_unknown" },
+const ORG_ERROR_MESSAGES: Record<string, string> = {
+  org_limit: `You already run ${MAX_ORGS_PER_USER} organizations, which is the most one account can own.`,
+  slug_taken: "That slug is already taken.",
+  invalid_slug: "Slugs can only contain lowercase letters, digits, and dashes.",
+  invalid_name: "Enter a name for the organization.",
+  invalid_image_url: "The avatar must be a public https:// address.",
+  invalid_username: "Enter a username.",
+  user_not_found: "No user has that username.",
+  already_member: "That user is already a member.",
+  not_member: "That user is no longer a member.",
+  last_admin: "An organization needs at least one admin.",
+  forbidden: "Only the organization's admins can do that.",
+  rate_limited: "Too many changes at once. Try again in a minute.",
 }
 
-const orgCall = <T = void>(path: string, init: ApiFetchInit) =>
-  apiCall<T>(path, { ...init, ...ORG_ERRORS })
+/** The API's error code behind a failed org mutation. */
+export const orgErrorCode = (error: Error | null) =>
+  apiErrorInfo(error?.cause).code
 
-type OrgWriteInput = {
-  name: string
-  slug: string
-  description?: string | null
-  image?: string | null
+async function orgCall<T = void>(path: string, init: ApiFetchInit): Promise<T> {
+  try {
+    return await apiFetch<T>(path, init)
+  } catch (err) {
+    const message = ORG_ERROR_MESSAGES[apiErrorInfo(err).code ?? ""]
+    throw message
+      ? new Error(message, { cause: err })
+      : apiCallError(err, {
+          serverMessage: true,
+          codes: { default: "http_unknown" },
+        })
+  }
 }
 
 type OrgWriteResponse = { id: string; slug: string }
@@ -111,10 +148,10 @@ type OrgWriteResponse = { id: string; slug: string }
 export function useCreateOrg() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: OrgWriteInput) =>
+    mutationFn: (input: OrgWriteRequest) =>
       orgCall<OrgWriteResponse>(`/orgs`, { method: "POST", json: input }),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: orgKeys.mine })
+      void qc.invalidateQueries({ queryKey: orgKeys.all })
     },
   })
 }
@@ -122,17 +159,16 @@ export function useCreateOrg() {
 export function useUpdateOrg(slug: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (input: Partial<OrgWriteInput>) =>
+    mutationFn: (input: Partial<OrgWriteRequest>) =>
       orgCall<OrgWriteResponse>(orgPath(slug), {
         method: "PATCH",
         json: input,
       }),
     onSuccess: (data) => {
-      void qc.invalidateQueries({ queryKey: orgKeys.detail(slug) })
+      invalidateOrg(qc, slug)
       if (data.slug.toLowerCase() !== slug.toLowerCase()) {
         void qc.invalidateQueries({ queryKey: orgKeys.detail(data.slug) })
       }
-      void qc.invalidateQueries({ queryKey: orgKeys.mine })
     },
   })
 }
@@ -157,9 +193,7 @@ export function useDeleteOrg(slug: string) {
   return useMutation({
     mutationFn: () => orgCall(orgPath(slug), { method: "DELETE" }),
     onSuccess: () => {
-      qc.removeQueries({ queryKey: orgKeys.detail(slug) })
-      void qc.invalidateQueries({ queryKey: orgKeys.mine })
-      void qc.invalidateQueries({ queryKey: buildKeys.lists })
+      dropOrg(qc, slug)
     },
   })
 }

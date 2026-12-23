@@ -3,6 +3,28 @@ import type { Context, MiddlewareHandler } from "hono"
 import { registerBackgroundWork } from "../db"
 import { getSession } from "./session"
 
+// How long anonymous public reads stay cached.
+//
+// Every miss runs the Worker handler (a KV snapshot read for a build's detail,
+// plain SQL for lists and profiles), so TTL is the main lever on API CPU: at
+// 120 s for details the API Worker sat over the Workers Paid CPU allowance.
+
+/** `GET /builds/:slug`. Safe to keep long: invalidateBuilds evicts every
+ *  variant on write and signed-in viewers bypass the cache, so the residual
+ *  staleness is other colos, whose entries a purge doesn't reach.
+ *
+ *  A hit never runs maybeIncrementView, so raising this undercounts views by
+ *  roughly the hit rate. Accepted: views are already deduped per browser. */
+export const DETAIL_TTL = 600
+
+/** List-shaped responses: `GET /builds`, `GET /builds/:slug/partners`,
+ *  `GET /users`. None is purged on write (see purgeEdge), so a PRIVATE flip or
+ *  a delete can linger for the whole TTL; that is why this stays well under
+ *  DETAIL_TTL. The detail payload embeds the partner strip too, so a partner
+ *  going PRIVATE can linger there for DETAIL_TTL in other colos. Accepted: the
+ *  strip shows a title and thumbnail, never a loadout. */
+export const LIST_TTL = 120
+
 // Best-effort edge caching for anonymous public reads, using the Cloudflare
 // Cache API (`caches.default`). A cache HIT never runs the handler, so it
 // constructs no PrismaClient and opens no Postgres connection — the bulk of a

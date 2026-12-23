@@ -1,4 +1,7 @@
-import type { BuildRevisionResponse } from "@arsenyx/shared/api/build-dto"
+import type {
+  BuildRevisionResponse,
+  BuildRevisionsResponse,
+} from "@arsenyx/shared/api/build-dto"
 import {
   diffBuildData,
   mergeChanges,
@@ -7,6 +10,7 @@ import {
 } from "@arsenyx/shared/warframe/build-diff"
 
 import { prisma, sometimesInBackground } from "../db"
+import type { Prisma } from "../generated/prisma/client"
 import type {
   BuildRevisionKind,
   BuildVisibility,
@@ -67,33 +71,16 @@ export const SNAPSHOT_SELECT = {
   buildGuide: { select: { summary: true, description: true } },
 } as const
 
+type SnapshotRow = Prisma.BuildGetPayload<{ select: typeof SNAPSHOT_SELECT }>
+
 /** The build as it was before a save, stored on that save's revision
  *  (BuildRevision.snapshot). */
-export type BuildSnapshot = {
-  name: string
-  description: string | null
-  visibility: BuildVisibility
+export type BuildSnapshot = Omit<SnapshotRow, "buildGuide" | "buildData"> & {
   buildData: InputJsonValue
-  hasShards: boolean
-  formaCount: number
-  formaCalcVersion: number
-  catalogVersion: string | null
-  itemImageName: string | null
   guide: GuideInput | null
 }
 
-export function snapshotOf(b: {
-  name: string
-  description: string | null
-  visibility: BuildVisibility
-  buildData: unknown
-  hasShards: boolean
-  formaCount: number
-  formaCalcVersion: number
-  catalogVersion: string | null
-  itemImageName: string | null
-  buildGuide: GuideInput | null
-}): BuildSnapshot {
+export function snapshotOf(b: SnapshotRow): BuildSnapshot {
   return {
     name: b.name,
     description: b.description,
@@ -112,8 +99,11 @@ export function snapshotOf(b: {
 }
 
 /** The PATCH that puts a snapshot back. A build that had no guide gets an
- *  empty one, which reads as none (hasGuide false). */
-export function patchFromSnapshot(s: BuildSnapshot): BuildPatch {
+ *  empty one, which reads as none (hasGuide false). Field by field, not a
+ *  spread: a stored snapshot can hold a column that has since been dropped. */
+export function patchFromSnapshot(
+  s: BuildSnapshot,
+): BuildSnapshot & { guide: GuideInput } {
   return {
     name: s.name,
     description: s.description,
@@ -286,7 +276,9 @@ export type RevisionRow = {
 
 /** The newest slice of a build's log, already folded, plus whether older
  *  entries exist beyond it. */
-export async function readRevisions(buildId: string) {
+export async function readRevisions(
+  buildId: string,
+): Promise<BuildRevisionsResponse> {
   // Which rows carry a snapshot, without reading the snapshots themselves.
   const withSnapshot = await prisma.$queryRaw<{ id: string }[]>`
     SELECT id FROM build_revisions

@@ -1,11 +1,8 @@
-import type { HelminthAbility } from "@arsenyx/shared/warframe/build-data"
-import type { Ability } from "@arsenyx/shared/warframe/types"
+import type { Ability, HelminthAbility } from "@arsenyx/shared/warframe/types"
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query"
 import { Undo2, Zap } from "lucide-react"
 import { Suspense, useMemo, useState } from "react"
 
-import { StatText } from "@/components/stat-text"
-import { TapPopover } from "@/components/tap-popover"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { getImageUrl } from "@/lib/image-url"
@@ -13,10 +10,42 @@ import { helminthQuery } from "@/lib/queries/helminth-query"
 import { abilityStatRows, type AbilityTotals } from "@/lib/stats"
 import { cn } from "@/lib/util/utils"
 
-export function AbilityIcon({
+import { StatText } from "./stat-text"
+import { TapPopover } from "./tap-popover"
+
+/** The frame's four abilities, a subsumed one replaced. */
+export function AbilityRow({
+  abilities,
+  helminth,
+  totals,
+  onSelectHelminth,
+}: {
+  abilities: Ability[]
+  helminth: Record<number, HelminthAbility>
+  /** The build's ability totals; stats are hidden without them. */
+  totals?: AbilityTotals
+  /** Absent when the slots can't take a subsume (viewing a build, or a body
+   *  without Helminth). */
+  onSelectHelminth?: (index: number, ability: HelminthAbility | null) => void
+}) {
+  return abilities
+    .slice(0, 4)
+    .map((ability, i) => (
+      <AbilityIcon
+        key={i}
+        ability={helminth[i] ?? ability}
+        isHelminth={Boolean(helminth[i])}
+        totals={totals}
+        onSelectHelminth={
+          onSelectHelminth && ((picked) => onSelectHelminth(i, picked))
+        }
+      />
+    ))
+}
+
+function AbilityIcon({
   ability,
   isHelminth,
-  canSubsume,
   onSelectHelminth,
   totals,
 }: {
@@ -25,9 +54,7 @@ export function AbilityIcon({
     "uniqueName" | "name" | "description" | "imageName" | "stats"
   >
   isHelminth: boolean
-  canSubsume: boolean
-  onSelectHelminth: (ability: HelminthAbility | null) => void
-  /** The build's ability totals; stats are hidden without them. */
+  onSelectHelminth?: (ability: HelminthAbility | null) => void
   totals?: AbilityTotals
 }) {
   const statList = totals && (
@@ -65,7 +92,7 @@ export function AbilityIcon({
     <TapPopover
       trigger={triggerButton}
       tooltipClassName="max-w-xs"
-      popoverClassName={canSubsume ? "w-72" : "max-w-xs p-3"}
+      popoverClassName={onSelectHelminth ? "w-72" : "max-w-xs p-3"}
       tooltip={
         <>
           <p className="font-semibold">{ability.name}</p>
@@ -76,7 +103,7 @@ export function AbilityIcon({
         </>
       }
       popover={(close) =>
-        canSubsume ? (
+        onSelectHelminth ? (
           <Suspense
             fallback={<p className="text-muted-foreground text-xs">Loading…</p>}
           >
@@ -105,7 +132,7 @@ export function AbilityIcon({
   )
 }
 
-export function AbilityStatList({
+function AbilityStatList({
   ability,
   isHelminth,
   totals,

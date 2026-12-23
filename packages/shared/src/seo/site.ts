@@ -1,8 +1,6 @@
 // Site identity and per-page head meta, shared by the three places that emit
-// it: the client route heads (apps/web/src/lib/seo.ts), the edge Worker
-// (apps/web/worker/index.ts) and the build-time sitemap (apps/web/vite.config.ts).
-// A JS-rendering crawler sees both head layers, so they must emit identical
-// values — deriving them from this one module makes drift impossible.
+// it: the client route heads and the edge Worker (both through head.ts) and the
+// build-time sitemap (apps/web/vite.config.ts).
 
 // Import-free on purpose: vite.config.ts loads it through Node's native TS
 // support, which can't resolve this package's extensionless imports.
@@ -60,8 +58,8 @@ export function absoluteImage(
   }
 }
 
-/** `?embed=` truthiness shared by the SPA's `validateSearch` and the Worker,
- *  so both agree on what counts as an embed request. */
+/** `?embed=` truthiness, shared by the Worker and the dev server's embed
+ *  rewrite (vite.config.ts). */
 export function isEmbedParam(v: unknown): boolean {
   return v === true || v === "1" || v === "true"
 }
@@ -84,6 +82,11 @@ export function extractBuildSlug(pathname: string): string | null {
   if (!slug || slug.length > MAX_SLUG_LENGTH) return null
   if (RESERVED_BUILD_SUBPATHS.has(slug)) return null
   return slug
+}
+
+/** Site-relative URL of a `/browse` category view. */
+export function getBrowseUrl(category: string): string {
+  return `/browse?category=${category}`
 }
 
 /** Site-relative path of an item detail page. */

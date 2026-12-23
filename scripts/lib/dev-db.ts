@@ -15,20 +15,13 @@ export function isComposeDbUrl(url: string | undefined): boolean {
   return hostname === LOCAL_DB_HOST && port === LOCAL_DB_PORT
 }
 
-/** Any loopback Postgres, as opposed to a Neon dev copy. */
+/** Any loopback Postgres. Anything else (e.g. *.psdb.cloud = prod) must never
+ *  get db:push, a seeded admin or sample data. */
 export function isLocalDbUrl(url: string | undefined): boolean {
   if (!url) return false
   return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(
     new URL(url).hostname,
   )
-}
-
-/** Dev DBs are Neon or local; anything else (e.g. *.psdb.cloud = prod) must
- *  never get db:push or a seeded admin. Used by setup.ts and
- *  apps/api/scripts/seed-admin.ts. */
-export function isDevDbUrl(url: string | undefined): boolean {
-  if (!url) return false
-  return new URL(url).hostname.endsWith(".neon.tech") || isLocalDbUrl(url)
 }
 
 /** workerd (wrangler ≥4.157) tries ::1 first for "localhost" and stalls ~2 s

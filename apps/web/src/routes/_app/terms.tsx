@@ -1,3 +1,4 @@
+import { MAX_ORGS_PER_USER } from "@arsenyx/shared/api/limits"
 import { createFileRoute } from "@tanstack/react-router"
 
 import { Link } from "@/components/link"
@@ -52,10 +53,10 @@ function TermsPage() {
             somewhere else.
           </p>
           <p>
-            Each account can own up to three organizations. They are meant for
-            clans, content creators, and communities with a shared set of
-            builds; spinning up throwaway orgs to fill the directory is not a
-            use we support, and we&apos;ll remove them.
+            Each account can own up to {MAX_ORGS_PER_USER} organizations. They
+            are meant for clans, content creators, and communities with a shared
+            set of builds; spinning up throwaway orgs to fill the directory is
+            not a use we support, and we&apos;ll remove them.
           </p>
 
           <h2>Your content</h2>

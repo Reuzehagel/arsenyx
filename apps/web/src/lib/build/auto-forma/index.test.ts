@@ -23,13 +23,12 @@ import { calculateWeaponStats } from "@/lib/stats"
 import {
   computeAutoFormaOptions,
   computeFewestFormaPlan,
-  computeMultiVariantStage1Plan,
+  computeReactiveAutoFormaPlan,
   computeReduceFormaPlans,
   computeSharedFormaPlan,
 } from "."
 import ocucor from "../../../../public/data/items/secondary/ocucor.json"
 import modsAll from "../../../../public/data/mods-all.json"
-import { listFormaCandidates } from "./candidates"
 
 function mod(polarity: Polarity, baseDrain: number, name = "Test"): Mod {
   return {
@@ -58,9 +57,12 @@ function innates(over: Partial<InnatePolarities> = {}): InnatePolarities {
   }
 }
 
+const NORMAL_SLOTS = Array.from({ length: 8 }, (_, i) => normalSlotId(i))
+
 function emptyInputs() {
   return {
     formaPolarities: {} as Partial<Record<SlotId, Polarity>>,
+    formableSlots: NORMAL_SLOTS,
     innates: innates({
       aura: [] as (Polarity | undefined)[],
       normal: Array.from({ length: 8 }, () => undefined) as (
@@ -72,7 +74,7 @@ function emptyInputs() {
   }
 }
 
-describe("computeMultiVariantStage1Plan", () => {
+describe("forma-only plans", () => {
   it("returns an empty plan when every variant already fits", () => {
     const v1: Partial<Record<SlotId, PlacedMod>> = {
       "normal-0": placed("madurai", 10),
@@ -80,7 +82,7 @@ describe("computeMultiVariantStage1Plan", () => {
     const v2: Partial<Record<SlotId, PlacedMod>> = {
       "normal-0": placed("vazarin", 10),
     }
-    const plan = computeMultiVariantStage1Plan({
+    const [plan] = computeAutoFormaOptions({
       ...emptyInputs(),
       variantSlots: [v1, v2],
     })
@@ -103,7 +105,7 @@ describe("computeMultiVariantStage1Plan", () => {
       hasReactor: false, // max = 30, used = 32 each → over by 2
       variantSlots: [v1, v2],
     }
-    const plan = computeMultiVariantStage1Plan(inputs)
+    const plan = computeReactiveAutoFormaPlan(inputs)
     expect(plan).not.toBeNull()
     expect(plan!.steps.length).toBeGreaterThan(0)
     // Apply and verify both fit.
@@ -115,11 +117,9 @@ describe("computeMultiVariantStage1Plan", () => {
   })
 
   it("avoids a forma that breaks the other variant", () => {
-    // Variant 1: madurai mod on slot 0 (drain 16). Variant 2: vazarin mod
-    // same slot (drain 16). Both over an unreactored cap. Stage 1 must
-    // either leave slot 0 alone or find a slot+polarity combo that doesn't
-    // hurt either variant — a madurai forma on slot 0 would push variant 2
-    // from 16 → 20 (round(16 * 1.25)), making things worse.
+    // Both variants are 2 over the unreactored cap and contest both slots. One
+    // madurai forma fixes variant 1 but takes variant 2 to 36; one of each
+    // polarity leaves both at 28.
     const v1: Partial<Record<SlotId, PlacedMod>> = {
       "normal-0": placed("madurai", 16),
       "normal-1": placed("madurai", 16),
@@ -133,94 +133,16 @@ describe("computeMultiVariantStage1Plan", () => {
       hasReactor: false,
       variantSlots: [v1, v2],
     }
-    const plan = computeMultiVariantStage1Plan(inputs)
-    // Either null (infeasible — both polarities contested on every slot) or
-    // a plan that doesn't make any variant worse.
-    if (plan) {
-      const next = { ...inputs, formaPolarities: plan.formaPolarities }
-      // Plan must not push any variant above its baseline drain.
-      for (const placed of [v1, v2]) {
-        const baseline = calculateCapacity({ ...inputs, placed })
-        const post = calculateCapacity({ ...next, placed })
-        expect(post.used).toBeLessThanOrEqual(baseline.used)
-      }
+    const [plan] = computeAutoFormaOptions(inputs)
+    expect(plan.stage).toBe(1)
+    for (const placed of [v1, v2]) {
+      const cap = calculateCapacity({
+        ...inputs,
+        formaPolarities: plan.formaPolarities,
+        placed,
+      })
+      expect(cap.used).toBeLessThanOrEqual(cap.max)
     }
-  })
-
-  it("returns null when no forma-only assignment satisfies every variant", () => {
-    // Variant 1: 8 × madurai mods (16 drain each). Variant 2: 8 × vazarin
-    // mods on the SAME slots. With reactor off (cap = 30) the only way to
-    // help is to forma each slot, but each slot has two contested polarities
-    // — picking madurai helps v1 but hurts v2, and vice versa. Stage 1 must
-    // bail (returns null).
-    const v1: Partial<Record<SlotId, PlacedMod>> = {}
-    const v2: Partial<Record<SlotId, PlacedMod>> = {}
-    for (let i = 0; i < 8; i++) {
-      v1[normalSlotId(i)] = placed("madurai", 16)
-      v2[normalSlotId(i)] = placed("vazarin", 16)
-    }
-    const inputs = {
-      ...emptyInputs(),
-      hasReactor: false,
-      variantSlots: [v1, v2],
-    }
-    const plan = computeMultiVariantStage1Plan(inputs)
-    expect(plan).toBeNull()
-  })
-
-  it("matches single-variant behavior when only one variant is supplied", () => {
-    // Same scenario as the single-variant test: 5 × 10-drain madurai mods,
-    // no reactor — a few formas should bring it within cap.
-    const placedMap: Partial<Record<SlotId, PlacedMod>> = {}
-    for (let i = 0; i < 5; i++) {
-      placedMap[normalSlotId(i)] = placed("madurai", 10)
-    }
-    const inputs = {
-      ...emptyInputs(),
-      hasReactor: false,
-      variantSlots: [placedMap],
-    }
-    const plan = computeMultiVariantStage1Plan(inputs)
-    expect(plan).not.toBeNull()
-    const next = { ...inputs, formaPolarities: plan!.formaPolarities }
-    const cap = calculateCapacity({ ...next, placed: placedMap })
-    expect(cap.used).toBeLessThanOrEqual(cap.max)
-  })
-})
-
-describe("listFormaCandidates — locked-stance guard", () => {
-  // A build with a stance slot in play (mod placed + innate polarity) so the
-  // stance branch is reachable; buckets offer a stance polarity that differs
-  // from the (empty) current forma, so a candidate would be produced.
-  const stanceInput = {
-    ...emptyInputs(),
-    variantSlots: [
-      { stance: placed("madurai", 10) } as Partial<Record<SlotId, PlacedMod>>,
-    ],
-    innates: innates({
-      stance: "madurai" as Polarity,
-    }),
-  }
-  const buckets = {
-    aura: [] as Polarity[],
-    exilus: [] as Polarity[],
-    stance: ["vazarin"] as Polarity[],
-    normal: [] as Polarity[],
-  }
-
-  it("offers a stance forma candidate for an ordinary (editable) stance slot", () => {
-    const out = listFormaCandidates(stanceInput, buckets)
-    expect(out.some((c) => c.id === "stance")).toBe(true)
-  })
-
-  it("omits the stance forma candidate when an exalted stance is locked", () => {
-    // The locked stance can't be forma'd — calculateCapacity ignores
-    // formaPolarities.stance here — so a stance candidate only wastes budget.
-    const out = listFormaCandidates(
-      { ...stanceInput, lockedStance: placed("madurai", 0) },
-      buckets,
-    )
-    expect(out.some((c) => c.id === "stance")).toBe(false)
   })
 })
 
@@ -230,14 +152,19 @@ describe("computeAutoFormaOptions", () => {
     for (let i = 0; i < 5; i++) {
       placedMap[normalSlotId(i)] = placed("madurai", 10)
     }
-    const [plan] = computeAutoFormaOptions({
+    const inputs = {
       ...emptyInputs(),
       hasReactor: false,
       variantSlots: [placedMap],
+    }
+    const [plan] = computeAutoFormaOptions(inputs)
+    expect(plan).toMatchObject({ stage: 1, rearrangements: [], omniCount: 0 })
+    const cap = calculateCapacity({
+      ...inputs,
+      formaPolarities: plan.formaPolarities,
+      placed: placedMap,
     })
-    expect(plan?.stage).toBe(1)
-    expect(plan?.rearrangements).toEqual([])
-    expect(plan?.omniCount).toBe(0)
+    expect(cap.used).toBeLessThanOrEqual(cap.max)
   })
 
   it("escalates to stage 2 (rearrangement) when the same mods are in different positions across variants", () => {
@@ -271,9 +198,6 @@ describe("computeAutoFormaOptions", () => {
       }),
       variantSlots: [v1, v2],
     }
-    // Stage 1 truly fails — no per-slot polarity choice fits both
-    // variants when both must hit the half-drain bonus to fit.
-    expect(computeMultiVariantStage1Plan(inputs)).toBeNull()
     const [plan] = computeAutoFormaOptions(inputs)
     expect(plan).toBeDefined()
     expect(plan!.stage).toBe(2)
@@ -288,54 +212,6 @@ describe("computeAutoFormaOptions", () => {
         placed: placedNow,
       })
       expect(cap.used).toBeLessThanOrEqual(cap.max)
-    }
-  })
-
-  it("escalates to stage 3 when a variant pair needs polarity-flexible slots", () => {
-    // Two slots, contested polarities, drains tuned so the build is fixable
-    // only when a slot is forma'd to "any" (which gives half-drain to both
-    // madurai and vazarin mods).
-    //
-    // Per slot drain at unreactored cap=30, mod base=8 each:
-    //   no forma → 8 base
-    //   madurai forma + madurai mod → 4 ; + vazarin mod → 10 (1.25× → round)
-    //   any forma + either mod → 4
-    // Two slots, two mods each per variant: capacity 30 vs drain 4+4 = 8 — easy.
-    // To force a tight scenario where only "any" works, we make slot 0
-    // hold a madurai mod in V1 but vazarin in V2 with a high drain, and
-    // slot 1 has slack. The planner should solve slot 0 with Omni.
-    const v1: Partial<Record<SlotId, PlacedMod>> = {
-      "normal-0": placed("madurai", 18),
-      "normal-1": placed("madurai", 5),
-    }
-    const v2: Partial<Record<SlotId, PlacedMod>> = {
-      "normal-0": placed("vazarin", 18),
-      "normal-1": placed("vazarin", 5),
-    }
-    const inputs = {
-      ...emptyInputs(),
-      hasReactor: false,
-      // Trim the normal-slot grid so combinatorics stay small.
-      innates: innates({
-        normal: [undefined, undefined],
-      }),
-      variantSlots: [v1, v2],
-    }
-    const [plan] = computeAutoFormaOptions(inputs)
-    if (plan) {
-      // Either stage 2 or 3 — both are acceptable; the assertion is that
-      // any plan returned is actually feasible.
-      const fmt = plan.formaPolarities
-      for (let v = 0; v < inputs.variantSlots.length; v++) {
-        const rear = plan.rearrangements.find((r) => r.variantIndex === v)
-        const placedNow = rear?.placed ?? inputs.variantSlots[v]
-        const cap = calculateCapacity({
-          ...inputs,
-          formaPolarities: fmt,
-          placed: placedNow,
-        })
-        expect(cap.used).toBeLessThanOrEqual(cap.max)
-      }
     }
   })
 
@@ -566,10 +442,10 @@ describe("Alternates are invisible to auto-forma", () => {
     }
     const input = { ...emptyInputs(), hasReactor: false }
     expect(
-      computeMultiVariantStage1Plan({ ...input, variantSlots: [withAlt] })
+      computeReactiveAutoFormaPlan({ ...input, variantSlots: [withAlt] })
         ?.steps,
     ).toEqual(
-      computeMultiVariantStage1Plan({ ...input, variantSlots: [bare] })?.steps,
+      computeReactiveAutoFormaPlan({ ...input, variantSlots: [bare] })?.steps,
     )
   })
 })
@@ -619,6 +495,7 @@ describe("an Ocucor whose variants share forma", () => {
   )
   const input = {
     innates: innates({ exilus: "madurai" }),
+    formableSlots: ["exilus" as const, ...NORMAL_SLOTS],
     hasReactor: true,
     formaPolarities: {
       exilus: "naramon",

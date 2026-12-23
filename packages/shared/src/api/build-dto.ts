@@ -9,7 +9,7 @@
 // though the in-memory serializer rows hold `Date` objects.
 
 import type { BuildChange } from "../warframe/build-diff"
-import type { PublicUser } from "./users"
+import type { OrgBadge, PublicUser } from "./common"
 
 export const BUILD_VISIBILITIES = ["PUBLIC", "PRIVATE", "UNLISTED"] as const
 
@@ -26,14 +26,7 @@ export function isBuildVisibility(v: unknown): v is BuildVisibility {
 export type BuildUserSummary = PublicUser
 
 /** Organization summary embedded in build detail/list rows. */
-export type BuildOrganizationSummary = {
-  id: string
-  name: string
-  slug: string
-  image: string | null
-  /** Admin-granted trust flag — verified orgs render purple, others muted. */
-  verified: boolean
-}
+export type BuildOrganizationSummary = OrgBadge
 
 export type BuildItemSummary = {
   /** Stable DE identifier — used to resolve the CURRENT catalog image at
@@ -75,8 +68,8 @@ export type BuildDetailResponse = {
   guide: BuildGuideSummary | null
   isOwner: boolean
   /** May delete the build: the author of a solo build, an org admin of an
-   *  org build. Absent on snapshots cached before it was added. */
-  canDelete?: boolean
+   *  org build. */
+  canDelete: boolean
   viewerHasLiked: boolean
   viewerHasDisliked: boolean
   viewerHasBookmarked: boolean
@@ -90,6 +83,51 @@ export type BuildDetailResponse = {
  *  partner build). Omitted / 0 = default variant. */
 export type PartnerBuild = BuildListItemResponse & { variant?: number }
 
+/** `GET /builds/:slug/partners` and `GET /builds/search`. */
+export type PartnersResponse = { builds: PartnerBuild[] }
+
+/** Body of `POST /builds`. The API reads every field defensively: a missing
+ *  or malformed optional one falls back rather than failing the save. */
+export type BuildCreateRequest = BuildUpdateRequest & {
+  name: string
+  itemUniqueName: string
+  itemCategory: string
+  itemName: string
+  buildData: unknown
+}
+
+/** Body of `PATCH /builds/:slug`. An absent field is left alone. */
+export type BuildUpdateRequest = {
+  name?: string
+  description?: string | null
+  visibility?: BuildVisibility
+  organizationId?: string | null
+  hideAuthor?: boolean
+  buildData?: unknown
+  /** Computed client-side, the only place with the game catalog. */
+  formaCount?: number
+  /** The catalog version `formaCount` was computed against. */
+  catalogVersion?: string
+  guide?: { summary: string | null; description: string | null }
+  itemImageName?: string | null
+  /** Shown in the edit log. */
+  revisionNote?: string
+}
+
+/** What every build write answers with. */
+export type BuildWriteResponse = { id: string; slug: string }
+
+/** `POST`/`DELETE /builds/:slug/like` and `/dislike`. */
+export type LikeResponse = {
+  hasLiked: boolean
+  hasDisliked: boolean
+  likeCount: number
+  dislikeCount: number
+}
+
+/** `POST`/`DELETE /builds/:slug/bookmark`. */
+export type BookmarkResponse = { hasBookmarked: boolean; bookmarkCount: number }
+
 /** Response shape of `GET /builds/:slug?meta=1`: the slim payload the web
  *  edge Worker reads to inject unfurl meta (apps/web/worker/index.ts). */
 export type BuildMetaResponse = {
@@ -100,7 +138,7 @@ export type BuildMetaResponse = {
   likeCount: number
   viewCount: number
   item: BuildItemSummary
-  /** A redacted (hideAuthor) author keeps its full placeholder shape. */
+  /** All null when the author is redacted (hideAuthor). */
   user: Pick<BuildUserSummary, "name" | "username" | "displayUsername">
   organization: { name: string; verified: boolean } | null
   guide: { summary: string | null } | null

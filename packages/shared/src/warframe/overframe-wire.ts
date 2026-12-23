@@ -1,20 +1,20 @@
-// Wire DTOs for the Overframe scrape endpoint — shared so the api producer and
-// the web consumer can't drift (they previously kept separate copies, and the
-// web `type` field had silently widened to `string`).
+// Wire shapes and Overframe facts the api producer and the web consumer share.
 
 import type { OverframeSlotType } from "./overframe-slots"
 import type { Polarity } from "./polarities"
 
+export const OVERFRAME_HOSTS: readonly string[] = [
+  "overframe.gg",
+  "www.overframe.gg",
+]
+
+/** Overframe's polarity code for "no polarity". A code without a mapped
+ *  `polarity` that isn't this one is unknown to us. */
+export const OVERFRAME_NO_POLARITY = 0
+
 export interface OverframeImportWarning {
-  type:
-    | "build_data_missing"
-    | "buildstring_missing"
-    | "buildstring_decode_failed"
-    | "item_not_found"
-    | "mod_not_found"
-    | "helminth_ability_not_found"
+  type: "buildstring_missing" | "buildstring_decode_failed"
   message: string
-  details?: Record<string, unknown>
 }
 
 /**
@@ -47,7 +47,6 @@ export interface OverframeScrapeResponse {
   source: {
     url: string
     pageTitle?: string
-    pageDescription?: string
     guideDescription?: string
     buildId?: string
     buildString?: string
@@ -57,4 +56,17 @@ export interface OverframeScrapeResponse {
   slots: OverframeRawSlot[]
   helminthAbility?: { slotIndex: number; uniqueName: string }
   warnings: OverframeImportWarning[]
+}
+
+/** `GET /imports/overframe/:id/targets`: the caller's builds of the item that
+ *  an import of Overframe build `:id` can update. */
+export interface OverframeTargetsResponse {
+  builds: OverframeTarget[]
+}
+
+export interface OverframeTarget {
+  slug: string
+  name: string
+  /** The variant that Overframe build is linked to, on the linked build. */
+  linkedVariantId: string | null
 }

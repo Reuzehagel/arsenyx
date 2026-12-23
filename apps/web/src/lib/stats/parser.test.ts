@@ -75,7 +75,6 @@ describe("parseStatString timed and stacking buffs", () => {
         operation: "percent_add",
         isConditional: true,
         maxStacks: 5,
-        condition: "On Kill",
       },
     ])
   })

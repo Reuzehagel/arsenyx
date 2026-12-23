@@ -1,6 +1,3 @@
-// Warframe item types for browseable equipment
-
-import type { HelminthAbility } from "./build-data"
 import type { Polarity } from "./polarities"
 
 export type BrowseCategory =
@@ -16,7 +13,6 @@ export type BrowseCategory =
   | "archwing"
   | "railjack"
 
-// Base item interface with common fields
 export interface BaseItem {
   uniqueName: string
   name: string
@@ -25,16 +21,11 @@ export interface BaseItem {
   category?: string
   tradable: boolean
   masteryReq?: number
-  buildPrice?: number
-  buildTime?: number
   isPrime?: boolean
   vaulted?: boolean
   releaseDate?: string
-  wikiaUrl?: string
-  wikiaThumbnail?: string
 }
 
-// Warframe-specific fields
 export interface Warframe extends BaseItem {
   health: number
   shield: number
@@ -45,7 +36,6 @@ export interface Warframe extends BaseItem {
   aura?: string | string[]
   polarities?: string[]
   passiveDescription?: string
-  sex?: "Male" | "Female"
   exalted?: string[]
   /** Twin-frames (e.g. Sirius & Orion) ship as two switchable forms with
    *  distinct abilities. When present, `forms[0]` is the primary form and
@@ -90,6 +80,18 @@ export interface AbilityStat {
   round?: number
 }
 
+/** One entry of `helminth-abilities.json`, also stored per slot index in a
+ *  build's `helminth` map. */
+export interface HelminthAbility {
+  uniqueName: string
+  name: string
+  imageName?: string
+  description: string
+  /** "Helminth" for Helminth-native abilities, or the source warframe name. */
+  source: string
+  stats?: AbilityStat[]
+}
+
 /** One switchable form of a twin-frame. Mods/auras/arcanes are tracked on the
  *  build (per-variant). Forms have separate upgrade menus in game, so the
  *  ability-set, passive, exalted, AND polarities differ per form (Sirius aura
@@ -104,7 +106,6 @@ export interface FrameForm {
   exilusPolarity?: string | null
 }
 
-// Weapon base interface
 export interface Weapon extends BaseItem {
   slot?: number
   totalDamage?: number
@@ -153,7 +154,6 @@ export interface Attack {
   damage?: DamageTypes | string
 }
 
-// Gun-specific (Primary/Secondary)
 export interface Gun extends Weapon {
   magazineSize?: number
   reloadTime?: number
@@ -163,22 +163,12 @@ export interface Gun extends Weapon {
   projectile?: "Hitscan" | "Projectile" | "Thrown" | "Discharge"
 }
 
-// Melee-specific
 export interface Melee extends Weapon {
   stancePolarity?: string
   blockingAngle?: number
   comboDuration?: number
-  followThrough?: number
   range?: number
   slamAttack?: number
-  slamRadialDamage?: number
-  slamRadius?: number
-  slideAttack?: number
-  heavyAttackDamage?: number
-  heavySlamAttack?: number
-  heavySlamRadialDamage?: number
-  heavySlamRadius?: number
-  windUp?: number
 }
 
 // ---------------------------------------------------------------------------
@@ -337,7 +327,6 @@ export interface Mod {
   modSet?: string
   modSetStats?: string[]
   rivenStats?: RivenStats
-  transmutable?: boolean
   stats?: string[]
   drops?: Array<{
     chance: number
@@ -345,7 +334,6 @@ export interface Mod {
     rarity: string
     type: string
   }>
-  wikiaThumbnail?: string
 }
 
 export interface Arcane {
@@ -370,16 +358,6 @@ export interface Arcane {
   }>
 }
 
-export type SlotType = "aura" | "exilus" | "stance" | "normal" | "arcane"
-
-export interface ModSlot {
-  id: string
-  type: SlotType
-  innatePolarity?: Polarity
-  formaPolarity?: Polarity // User-applied forma polarity
-  mod?: BuildStateMod
-}
-
 export interface RivenStatEntry {
   stat: string
   value: number
@@ -391,104 +369,6 @@ export interface RivenStats {
   /** Confirmed in the riven dialog, which shows the post-disposition roll
    *  ranges. Rivens without it may predate the disposition removal. */
   checkedAgainstRanges?: true
-}
-
-export interface BuildStateMod {
-  uniqueName: string
-  name: string
-  imageName?: string
-  polarity: Polarity
-  baseDrain: number
-  fusionLimit: number
-  rank: number // Current rank (0 to fusionLimit)
-  rarity: string
-  compatName?: string
-  type?: string
-  levelStats?: Array<{ stats: string[] }>
-  modSet?: string
-  modSetStats?: string[]
-  isExilus?: boolean
-  isUtility?: boolean // Also indicates exilus-compatible mods in the source data
-  rivenStats?: RivenStats
-}
-
-export interface BuildStateArcane {
-  uniqueName: string
-  name: string
-  imageName?: string
-  rank: number
-}
-
-export interface BuildState {
-  // Item info
-  itemUniqueName: string
-  itemName: string
-  itemCategory: BrowseCategory
-  itemImageName?: string
-
-  // Enhancement status
-  hasReactor: boolean // Orokin Reactor (Warframe) or Catalyst (Weapon)
-
-  // Mod slots
-  auraSlots: ModSlot[] // Warframes: 1 slot (2 for Jade)
-  exilusSlot?: ModSlot
-  stanceSlot?: ModSlot
-  normalSlots: ModSlot[] // 8 slots (12 for Necramechs)
-  arcaneSlots: (BuildStateArcane | null)[] // Warframes: 2 slots, Weapons: 1 slot
-
-  // Archon Shards (Warframes only) - 5 slots
-  shardSlots: (PlacedShard | null)[]
-
-  // Capacity tracking
-  maxLevelCap?: number // 30 default, 40 for Kuva/Tenet/Coda weapons
-  baseCapacity: number // 30 base, 60 with reactor (80 for maxLevelCap 40)
-  currentCapacity: number // Remaining after mods
-
-  // Metadata
-  buildName?: string
-  createdAt?: string
-  updatedAt?: string
-
-  // Forma tracking (computed from slot polarity changes)
-  formaCount: number
-
-  // Helminth ability replacement (only for warframes)
-  helminthAbility?: {
-    slotIndex: number // 0-3, which ability slot was replaced
-    // Share links may omit the description; the catalog entry always has one.
-    ability: Omit<HelminthAbility, "description" | "stats"> & {
-      description?: string
-    }
-  }
-
-  // Zaw component selection (Zaw melee weapons only).
-  // Strike is derived from the build's item — it's not stored here.
-  zawComponents?: {
-    grip: string
-    link: string
-  }
-
-  // Kitgun component selection (Kitgun primary/secondary only).
-  // Chamber is derived from the build's item — it's not stored here.
-  kitgunComponents?: {
-    grip: string
-    loader: string
-  }
-
-  // Bonus element on Kuva/Tenet/Coda weapons (maxLevelCap: 40).
-  lichBonusElement?: LichBonusElement
-
-  // Incarnon adapter installed + per-tier perk selections (incarnon weapons
-  // only). `incarnonPerks[i]` is the picked perk name for tier i+1, or null.
-  // Index 0 (tier 1) is always null — tier 1 has no choice.
-  incarnonEnabled?: boolean
-  incarnonPerks?: (string | null)[]
-
-  // Arch-Gun deployment context. Only meaningful for arch-guns with a
-  // divergent atmospheric damage profile.
-  deploymentContext?: DeploymentContext
-  operatorAmp?: string
-  focusSchool?: string
 }
 
 export type DeploymentContext = "archwing" | "atmospheric"

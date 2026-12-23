@@ -1,9 +1,11 @@
 import type { SavedBuildData } from "@arsenyx/shared/warframe/build-data"
 import { clampVariantIndex } from "@arsenyx/shared/warframe/build-doc"
+import { getVariants } from "@arsenyx/shared/warframe/variants"
 import { useQuery } from "@tanstack/react-query"
 import { ChevronDown, Link2, X } from "lucide-react"
 import { useState } from "react"
 
+import { useListReorder } from "@/components/build-loadout/use-list-reorder"
 import { Button } from "@/components/ui/button"
 import {
   Command,
@@ -26,9 +28,9 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { variantDisplayLabel } from "@/lib/build/variants"
-import { getVariants } from "@/lib/codec/build-codec-adapter"
+import { useItemImage } from "@/lib/hooks/use-item-image"
 import { getImageUrl } from "@/lib/image-url"
-import { buildQuery } from "@/lib/queries/build-query"
+import { mergeSourceQuery } from "@/lib/queries/build-query"
 import {
   partnerBuildsQuery,
   useBuildSearch,
@@ -39,8 +41,6 @@ import {
   type PartnerBuild,
 } from "@/lib/queries/partner-builds-query"
 
-import { usePartnerReorder } from "./use-partner-reorder"
-
 /** The guide editor's picker for linking, ordering and unlinking partner
  *  builds of a saved build. */
 export function PartnerBuildsField({ buildSlug }: { buildSlug: string }) {
@@ -49,7 +49,19 @@ export function PartnerBuildsField({ buildSlug }: { buildSlug: string }) {
   const unlink = useUnlinkPartner(buildSlug)
   const reorder = useReorderPartners(buildSlug)
   const setVariant = useSetPartnerVariant(buildSlug)
-  const { ghost, rowProps } = usePartnerReorder(partners, reorder.mutate)
+  const { ghost, rowProps } = useListReorder({
+    items: partners,
+    onReorder: reorder.mutate,
+    renderGhost: (p) => (
+      <>
+        <PartnerThumb build={p} />
+        <span className="max-w-[14ch] truncate">{p.name}</span>
+      </>
+    ),
+    ghostClassName:
+      "bg-popover inline-flex items-center gap-2 rounded-full border py-1 pr-3 pl-2 text-xs",
+    targetClassName: "ring-primary/40 rounded-full ring-2",
+  })
   const canReorder = partners.length > 1
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState("")
@@ -148,11 +160,15 @@ export function PartnerBuildsField({ buildSlug }: { buildSlug: string }) {
 }
 
 function PartnerThumb({ build }: { build: PartnerBuild }) {
-  const src = build.item.imageName ? getImageUrl(build.item.imageName) : null
+  const image = useItemImage()(build.item.uniqueName, build.item.imageName)
   return (
     <div className="bg-muted flex size-6 shrink-0 items-center justify-center overflow-hidden rounded">
-      {src ? (
-        <img src={src} alt="" className="size-full object-cover" />
+      {image ? (
+        <img
+          src={getImageUrl(image)}
+          alt=""
+          className="size-full object-cover"
+        />
       ) : (
         <Link2 className="text-muted-foreground size-4" />
       )}
@@ -190,7 +206,7 @@ function PartnerChip({
  * Which variant of the partner build the related-builds chip should open
  * (issue #302). Renders nothing for single-variant partners — most builds —
  * so the chip stays clean. The variant list comes from the partner's own
- * detail payload (`?view=0`: browser-cacheable, no view-count bump); the
+ * detail payload, kept apart from its page's cache entry; the
  * search endpoint deliberately doesn't carry variants.
  */
 function PartnerVariantPicker({
@@ -201,7 +217,7 @@ function PartnerVariantPicker({
   onSetVariant: (variant: number) => void
 }) {
   const { data } = useQuery({
-    ...buildQuery(build.slug, { countView: false }),
+    ...mergeSourceQuery(build.slug),
     staleTime: 60_000,
   })
   // Only the variant labels are read, so no catalog normalization is needed.

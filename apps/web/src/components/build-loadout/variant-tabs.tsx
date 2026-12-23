@@ -1,12 +1,12 @@
-import { FormToggle } from "@/components/form-toggle"
 import { variantDisplayLabel } from "@/lib/build/variants"
 
+import { FormToggle } from "./form-toggle"
 import { VARIANT_TRACK, VariantTab } from "./variant-tab"
 
 /**
  * Read-only tab bar for switching between a build's variants in the
  * viewer. Shares the `VariantTab` styling with `EditorVariantBar` (active =
- * primary fill) without the settings popover or add/duplicate/delete
+ * raised chip) without the settings popover or add/duplicate/delete
  * affordances.
  */
 export function VariantTabs({

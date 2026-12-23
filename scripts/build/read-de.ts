@@ -19,8 +19,8 @@ import { resolve } from "node:path"
 import type { Mod } from "@arsenyx/shared/warframe/types"
 
 import type {
+  DeAbility,
   DeFrame,
-  DeHelminthAbility,
   DeManifestEntry,
   DeSentinel,
   DeUpgrade,
@@ -32,10 +32,6 @@ import { RAW_DE_DIR as DE_DIR } from "./paths"
 function readFile(name: string): unknown {
   return JSON.parse(readFileSync(resolve(DE_DIR, name), "utf8"))
 }
-
-// ---------------------------------------------------------------------------
-// Weapons
-// ---------------------------------------------------------------------------
 
 /** DE productCategory enum (frozen — assert on drift). */
 export const KNOWN_PRODUCT_CATEGORIES = new Set([
@@ -54,11 +50,7 @@ export function readDeWeapons(): DeWeapon[] {
   return raw.ExportWeapons ?? []
 }
 
-// ---------------------------------------------------------------------------
-// Mods (the umbrella "upgrades" blob — includes mods + mod sets + avionics +
-// focus upgrades).
-// ---------------------------------------------------------------------------
-
+/** The umbrella "upgrades" blob: mods, mod sets, avionics, focus upgrades. */
 export function readDeUpgrades(): DeUpgradesBlob {
   return readFile("ExportUpgrades_en.json") as DeUpgradesBlob
 }
@@ -118,13 +110,9 @@ export function mapRarity(
   )
 }
 
-// ---------------------------------------------------------------------------
-// Warframes / Sentinels / Resources / Misc — typed loosely.
-// ---------------------------------------------------------------------------
-
 interface DeFramesBlob {
   ExportWarframes: DeFrame[]
-  ExportAbilities: DeHelminthAbility[]
+  ExportAbilities: DeAbility[]
 }
 
 export function readDeFrames(): DeFramesBlob {

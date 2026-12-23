@@ -3,6 +3,8 @@
 
 import { getCategoryLabel, isValidCategory } from "../warframe/categories"
 import type { BrowseCategory } from "../warframe/types"
+import type { PageHead } from "./head"
+import { getBrowseUrl } from "./site"
 
 export type BrowseFilter = BrowseCategory | "all"
 
@@ -15,17 +17,13 @@ export function coerceBrowseCategory(raw: unknown): BrowseFilter {
 
 /** Head meta for a `/browse` category view. Filtered/sorted/search variants
  *  collapse onto the category canonical. */
-export function browseMeta(category: BrowseFilter): {
-  title: string
-  description: string
-  canonicalPath: string
-} {
+export function browseHead(category: BrowseFilter): PageHead {
   const label = category === "all" ? "All Items" : getCategoryLabel(category)
   const noun =
     category === "all" ? "item" : label.replace(/s$/, "").toLowerCase()
   return {
     title: `Browse ${label}`,
     description: `Browse every ${noun} in Warframe and jump into a build with mods, arcanes, and stats.`,
-    canonicalPath: `/browse?category=${category}`,
+    canonicalPath: getBrowseUrl(category),
   }
 }

@@ -12,8 +12,6 @@ import type { Mod } from "./types"
 export const BEAST_CLAW_POOL = "BeastClaws"
 export const BEAST_CLAW_CLASS = "Claws (Beast)"
 
-// --- compatibility matchers ---
-
 export function isStanceMod(mod: Pick<Mod, "type">): boolean {
   return mod.type?.toLowerCase() === "stance"
 }
@@ -220,8 +218,6 @@ export function getModsForItem(
       if (decidableOnly && !weaponHasRequired) return false
     }
 
-    // Stance mods are class-specific, and the item's modPools carries its
-    // stance-compat name (e.g. "Polearms"), so pool membership alone gates them.
     return true
   })
 }
@@ -312,25 +308,6 @@ export function modsConflict(
   return Boolean(conflicts[a]?.includes(b) || conflicts[b]?.includes(a))
 }
 
-/** uniqueNames among `placed` that are mutually exclusive with at least one
- *  *other* placed mod. Drives the read-only warning on an already-built
- *  loadout. Returns a Set for O(1) membership. */
-export function getConflictingUniqueNames(
-  placed: readonly string[],
-  conflicts: ModConflictMap,
-): Set<string> {
-  const flagged = new Set<string>()
-  for (let i = 0; i < placed.length; i++) {
-    for (let j = i + 1; j < placed.length; j++) {
-      if (modsConflict(placed[i]!, placed[j]!, conflicts)) {
-        flagged.add(placed[i]!)
-        flagged.add(placed[j]!)
-      }
-    }
-  }
-  return flagged
-}
-
 /** uniqueNames that conflict with *any* currently-placed mod — the set the
  *  picker dims so a user can't stack a second variant of a mod they already
  *  run. The placed mods themselves are excluded (the dedupe gate owns those).
@@ -357,11 +334,10 @@ export function groupConflictingMods(
   placed: readonly string[],
   conflicts: ModConflictMap,
 ): string[][] {
-  const flagged = getConflictingUniqueNames(placed, conflicts)
   const seen = new Set<string>()
   const groups: string[][] = []
   for (const start of placed) {
-    if (!flagged.has(start) || seen.has(start)) continue
+    if (seen.has(start)) continue
     // Walk the conflict graph breadth-first, staying inside the placed set.
     const group: string[] = []
     const queue = [start]
@@ -370,7 +346,7 @@ export function groupConflictingMods(
       const cur = queue.shift()!
       group.push(cur)
       for (const next of placed) {
-        if (seen.has(next) || !flagged.has(next)) continue
+        if (seen.has(next)) continue
         if (modsConflict(cur, next, conflicts)) {
           seen.add(next)
           queue.push(next)

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest"
 
 import { loadBuildData } from "@/lib/codec/build-codec-adapter"
 
-import { hydrateShare, resolveSavedDataAll } from "./use-editor-hydration"
+import { hydrateShare, resolveInitial } from "./use-editor-hydration"
 
 const normalize = (raw: unknown) => loadBuildData(raw, {})
 const build = (hasReactor: boolean, extra: Partial<SavedBuildData> = {}) =>
@@ -18,60 +18,85 @@ const sources = {
   share: null,
 }
 
+const draft = (focusSchool: string, buildName = "Draft") => ({
+  buildData: build(false, { focusSchool }),
+  buildName,
+  guideSummary: "draft summary",
+  guideDescription: "draft guide",
+})
+const saved = (buildData: unknown) => ({
+  buildData,
+  name: "Saved",
+  guide: { summary: "saved summary", description: null, updatedAt: "" },
+})
+
+const start = (given: Partial<Parameters<typeof resolveInitial>[0]>) =>
+  resolveInitial({ ...sources, ...given }, "Excalibur", normalize)
+
 describe("what the editor starts from", () => {
-  it("an Overframe import beats a draft, the saved build and a share link", () => {
-    const result = resolveSavedDataAll(
-      {
-        importDraft: build(false, { operatorAmp: "import" }),
-        localDraft: { raw: build(true) },
-        savedBuild: { raw: build(true) },
-        share: build(true),
+  it("an Overframe import beats every other source, name and guide included", () => {
+    const result = start({
+      importDraft: {
+        data: build(false, { focusSchool: "import" }),
+        buildName: "Imported",
+        guideDescription: "imported guide",
       },
-      normalize,
-    )
-    expect(result.operatorAmp).toBe("import")
+      localDraft: draft("draft"),
+      savedBuild: saved(build(true)),
+      share: { data: build(true), buildName: "Shared" },
+    })
+    expect(result.buildData.focusSchool).toBe("import")
+    expect(result).toMatchObject({
+      buildName: "Imported",
+      guideSummary: "",
+      guideDescription: "imported guide",
+    })
   })
 
   it("an autosaved draft overrides the saved build", () => {
-    const result = resolveSavedDataAll(
-      {
-        ...sources,
-        localDraft: { raw: build(false, { focusSchool: "draft" }) },
-        savedBuild: { raw: build(true, { focusSchool: "saved" }) },
-      },
-      normalize,
-    )
-    expect(result.focusSchool).toBe("draft")
+    const result = start({
+      localDraft: draft("draft", ""),
+      savedBuild: saved(build(true, { focusSchool: "saved" })),
+    })
+    expect(result.buildData.focusSchool).toBe("draft")
+    // A name cleared in the draft stays cleared.
+    expect(result.buildName).toBe("")
+    expect(result.guideSummary).toBe("draft summary")
   })
 
   it("editing a saved build ignores a share link, even when its data is empty", () => {
-    const result = resolveSavedDataAll(
-      {
-        ...sources,
-        savedBuild: { raw: null },
-        share: build(false, { focusSchool: "share" }),
-      },
-      normalize,
-    )
-    expect(result.focusSchool).toBeUndefined()
+    const result = start({
+      savedBuild: saved(null),
+      share: { data: build(false, { focusSchool: "share" }), buildName: "S" },
+    })
+    expect(result.buildData.focusSchool).toBeUndefined()
+    expect(result).toMatchObject({
+      buildName: "Saved",
+      guideSummary: "saved summary",
+      guideDescription: "",
+    })
   })
 
   it("a share link seeds a new build", () => {
     const shared = build(false, { focusSchool: "share" })
-    expect(resolveSavedDataAll({ ...sources, share: shared }, normalize)).toBe(
-      shared,
-    )
+    const result = start({ share: { data: shared, buildName: undefined } })
+    expect(result.buildData).toBe(shared)
+    expect(result.buildName).toBe("Excalibur")
   })
 
-  it("a new build starts blank", () => {
-    expect(resolveSavedDataAll(sources, normalize)).toEqual({})
+  it("a new build starts blank, named after its item", () => {
+    expect(start({})).toEqual({
+      buildData: {},
+      buildName: "Excalibur",
+      guideSummary: "",
+      guideDescription: "",
+    })
   })
 })
 
 describe("hydrateShare", () => {
   const doc = (buildName?: string): BuildDoc => ({
     itemUniqueName: "/Lotus/Powersuits/Excalibur/Excalibur",
-    itemName: "Excalibur",
     itemCategory: "warframes",
     hasReactor: true,
     buildName,
@@ -79,7 +104,7 @@ describe("hydrateShare", () => {
       {
         id: "v0",
         label: "Main",
-        auraSlots: [{ id: "aura-0", type: "aura" }],
+        auraSlots: [{}],
         normalSlots: [],
         arcaneSlots: [],
         shardSlots: [],

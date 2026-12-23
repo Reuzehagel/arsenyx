@@ -87,7 +87,7 @@ export async function resolveWikiImageUrls(
     const url =
       `${WIKI_API}?action=query&prop=imageinfo&iiprop=url&format=json` +
       `&titles=${encodeURIComponent(titles)}`
-    // Through fetchRetry: this runs inside a watchdog'd data:bump step, so a
+    // Through fetchRetry: this runs inside a watchdog'd data:refresh step, so a
     // half-open stall must retry/abort rather than hang until SIGKILL.
     const res = await fetchRetry(url, {
       headers: { "User-Agent": "arsenyx-image-sync (https://www.arsenyx.com)" },

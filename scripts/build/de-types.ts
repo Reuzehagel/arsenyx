@@ -73,23 +73,18 @@ export interface DeFrame {
   exalted?: string[]
   /** DE uses `abilityUniqueName` / `abilityName` field names here; we
    *  rename to the more conventional `uniqueName`/`name` in merge-frames. */
-  abilities?: Array<{
-    abilityUniqueName: string
-    abilityName: string
-    description: string
-    imageName?: string
-  }>
+  abilities?: DeAbility[]
   /** "Suits" | "SpaceSuits" | "MechSuits" — flat array in one blob. */
   productCategory: string
   codexSecret?: boolean
   [key: string]: unknown
 }
 
-export interface DeHelminthAbility {
+/** An ability, on a frame or in `ExportAbilities` (the Helminth-native ones). */
+export interface DeAbility {
   abilityUniqueName: string
   abilityName: string
   description: string
-  imageName?: string
 }
 
 export interface DeSentinel {

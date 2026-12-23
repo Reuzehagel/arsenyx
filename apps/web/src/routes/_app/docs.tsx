@@ -1,7 +1,8 @@
+import { MAX_ORGS_PER_USER } from "@arsenyx/shared/api/limits"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { Github } from "lucide-react"
 import { useEffect } from "react"
 
-import { Icons } from "@/components/icons"
 import { Link } from "@/components/link"
 import { Button } from "@/components/ui/button"
 import { pageSeo } from "@/lib/seo"
@@ -71,9 +72,12 @@ function DocsPage() {
             anyone can vote or bookmark them.
           </li>
           <li>
-            <strong>Private</strong> builds are link-only. They don&apos;t
-            appear in any listing — only the owner can edit, but anyone with the
-            URL can view.
+            <strong>Unlisted</strong> builds are link-only. They don&apos;t
+            appear in any listing, but anyone with the URL can view them.
+          </li>
+          <li>
+            <strong>Private</strong> builds are visible only to you, and to the
+            organization&apos;s members if you published it under one.
           </li>
         </ul>
         <p>
@@ -84,9 +88,9 @@ function DocsPage() {
         <h3>Importing from Overframe</h3>
         <p>
           Existing Overframe builds can be pulled in from the{" "}
-          <Link href="/import">import page</Link> by URL. Arsenyx preserves the
-          original name, description, and guide unless you override them at
-          import time.
+          <Link href="/import">import page</Link> with a bookmarklet. Arsenyx
+          preserves the original name, description, and guide unless you
+          override them at import time.
         </p>
 
         <h2>Organizations</h2>
@@ -95,8 +99,8 @@ function DocsPage() {
           <code>/org/&lt;slug&gt;</code>, listing members and the public builds
           attributed to it. Useful for clans, content creators, and communities
           that want a shared home for their builds without giving up individual
-          authorship. Each account can own up to three organizations; you can be
-          a member of as many as invite you.
+          authorship. Each account can own up to {MAX_ORGS_PER_USER}{" "}
+          organizations; you can be a member of as many as invite you.
         </p>
         <h3>Roles</h3>
         <ul>
@@ -148,7 +152,7 @@ function DocsPage() {
             }
             nativeButton={false}
           >
-            <Icons.github data-icon="inline-start" />
+            <Github data-icon="inline-start" />
             View on GitHub
           </Button>
           <Button

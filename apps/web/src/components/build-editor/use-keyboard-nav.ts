@@ -1,6 +1,6 @@
-import { normalSlotId, type SlotId } from "@arsenyx/shared/warframe/build-data"
+import type { SlotId } from "@arsenyx/shared/warframe/build-data"
 
-import { slotKind } from "@/lib/build/slot-id"
+import { DROP_SLOT_ATTR } from "@/components/build-loadout/dom-attrs"
 import { getVisibleSlots, type SlotLayout } from "@/lib/build/slot-order"
 import { HOTKEYS, useHotkey } from "@/lib/hooks/hotkeys"
 
@@ -16,90 +16,52 @@ export const DIR_BY_KEY: Record<string, Dir> = {
   ArrowDown: "down",
 }
 
-const COLS = 4
+interface DrawnSlot {
+  id: SlotId
+  /** Center, in pixels. */
+  x: number
+  y: number
+}
 
-function buildGrid(layout: SlotLayout): (SlotId | null)[][] {
-  const grid: (SlotId | null)[][] = []
-  // Top row = the visible non-normal slots in reading order.
-  const topOrder = getVisibleSlots(layout).filter(
-    (id) => slotKind(id) !== "normal",
+/** The slots where the grid really put them: it wraps to the width it gets. */
+function drawnSlots(): DrawnSlot[] {
+  return Array.from(document.querySelectorAll(`[${DROP_SLOT_ATTR}]`), (el) => {
+    const r = el.getBoundingClientRect()
+    return {
+      id: el.getAttribute(DROP_SLOT_ATTR) as SlotId,
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+    }
+  })
+}
+
+/** The slot next to `current` in `dir`: along its row, or the nearest one in
+ *  the next row up or down. `current` at an edge. */
+export function nextSlot(
+  slots: DrawnSlot[],
+  current: SlotId,
+  dir: Dir,
+): SlotId {
+  const from = slots.find((s) => s.id === current)
+  if (!from) return current
+  const [axis, sign] = (
+    { left: ["x", -1], right: ["x", 1], up: ["y", -1], down: ["y", 1] } as const
+  )[dir]
+  const cross = axis === "x" ? "y" : "x"
+  // 1px slack: zoomed layouts land on fractions.
+  const ahead = slots.filter(
+    (s) =>
+      (s[axis] - from[axis]) * sign > 1 &&
+      (axis === "y" || Math.abs(s.y - from.y) <= 1),
   )
-  if (topOrder.length > 0) {
-    const top: (SlotId | null)[] = new Array(
-      Math.max(COLS, topOrder.length),
-    ).fill(null)
-    topOrder.forEach((id, idx) => {
-      top[idx] = id
-    })
-    grid.push(top)
-  }
-  for (let i = 0; i < layout.normalSlotCount; i += COLS) {
-    const row: (SlotId | null)[] = []
-    for (let j = 0; j < COLS; j++) {
-      const idx = i + j
-      row.push(idx < layout.normalSlotCount ? normalSlotId(idx) : null)
-    }
-    grid.push(row)
-  }
-  return grid
-}
-
-function findPos(
-  grid: (SlotId | null)[][],
-  target: SlotId,
-): [number, number] | null {
-  for (let r = 0; r < grid.length; r++) {
-    const c = grid[r].indexOf(target)
-    if (c !== -1) return [r, c]
-  }
-  return null
-}
-
-function nearestInRow(row: (SlotId | null)[], col: number): SlotId | null {
-  for (let d = 0; d < row.length; d++) {
-    const left = col - d
-    const right = col + d
-    if (left >= 0 && row[left]) return row[left]
-    if (right < row.length && row[right]) return row[right]
-  }
-  return null
-}
-
-function move(current: SlotId, dir: Dir, layout: SlotLayout): SlotId {
-  const grid = buildGrid(layout)
-  const pos = findPos(grid, current)
-  if (!pos) return current
-  const [r, c] = pos
-
-  if (dir === "left") {
-    for (let j = c - 1; j >= 0; j--) {
-      const v = grid[r][j]
-      if (v) return v
-    }
-    return current
-  }
-  if (dir === "right") {
-    for (let j = c + 1; j < grid[r].length; j++) {
-      const v = grid[r][j]
-      if (v) return v
-    }
-    return current
-  }
-  if (dir === "up") {
-    for (let i = r - 1; i >= 0; i--) {
-      if (grid[i][c]) return grid[i][c]!
-      const near = nearestInRow(grid[i], c)
-      if (near) return near
-    }
-    return current
-  }
-  // down
-  for (let i = r + 1; i < grid.length; i++) {
-    if (grid[i][c]) return grid[i][c]!
-    const near = nearestInRow(grid[i], c)
-    if (near) return near
-  }
-  return current
+  const step = Math.min(...ahead.map((s) => Math.abs(s[axis] - from[axis])))
+  const nearest = ahead
+    .filter((s) => Math.abs(s[axis] - from[axis]) <= step + 1)
+    .sort(
+      (a, b) =>
+        Math.abs(a[cross] - from[cross]) - Math.abs(b[cross] - from[cross]),
+    )
+  return nearest[0]?.id ?? current
 }
 
 export function useSlotKeyboardNav({
@@ -122,7 +84,7 @@ export function useSlotKeyboardNav({
       slots.select("normal-0")
       return
     }
-    const next = move(slots.selected, dir, layout)
+    const next = nextSlot(drawnSlots(), slots.selected, dir)
     if (next !== slots.selected) slots.select(next)
   })
 

@@ -1,23 +1,15 @@
--- Dump the full-text-search schema objects that exist ONLY in the live database.
+-- Dump the full-text-search objects on `builds` from a live database: the
+-- `searchVector` column, its GIN index, and the trigger that fills it. Prisma
+-- can't manage them, so they are defined in
+-- scripts/migrations/2026-08-04_build_search_vector.sql; run this after a schema
+-- change to check that production still matches that file. If they go missing,
+-- search stops matching and nothing errors.
 --
--- Why this file exists: the `searchVector Unsupported("tsvector")` column on
--- `builds`, its GIN index, and the trigger that populates it are not in
--- prisma/schema.prisma and not in any migration. They were applied by hand.
--- That means a routine `prisma db push` silently drops them, search stops
--- matching, and nothing errors.
---
--- Run this against the live database (PlanetScale dashboard SQL console is the
--- easiest route -- it needs no local psql or DATABASE_URL), then commit the real
--- definitions as a dated migration in apps/api/scripts/migrations/ alongside the
--- existing ones. Everything here is READ-ONLY.
---
--- Once that migration exists, this file's job is done: it becomes the way to
--- verify the checked-in migration still matches production after any schema
--- change.
+-- READ-ONLY. The PlanetScale dashboard's SQL console is the easiest place to run
+-- it (no local psql or DATABASE_URL needed).
 
 -- 1. The column itself. Confirms the type is really `tsvector` and whether it
---    is nullable (the app relies on NULL to trigger its ILIKE fallback --
---    see searchBuildIds in apps/api/src/routes/_build-list.ts).
+--    is nullable.
 --
 --    CRITICAL: is_generated / generation_expression are selected because the
 --    column may be `GENERATED ALWAYS AS (...) STORED` rather than populated by a
@@ -96,10 +88,8 @@ WHERE p.prokind = 'f'
   AND p.prosrc ILIKE '%tsvector%'
 ORDER BY p.proname;
 
--- 5. Sanity check: how many rows actually have a populated vector. A non-zero
---    NULL count in production means some rows are silently falling back to
---    ILIKE (unindexed, and ranked by an empty tsvector) rather than matching
---    through the GIN index.
+-- 5. Sanity check: how many rows have a populated vector. A row without one is
+--    invisible to search.
 SELECT
   COUNT(*) AS total_builds,
   COUNT("searchVector") AS with_vector,

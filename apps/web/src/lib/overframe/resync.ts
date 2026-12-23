@@ -2,13 +2,12 @@ import type {
   SavedBuildData,
   SavedVariant,
 } from "@arsenyx/shared/warframe/build-data"
-
 import {
   getVariants,
   linkVariants,
   projectSavedVariant,
   resolveVariantMode,
-} from "@/lib/codec/build-codec-adapter"
+} from "@arsenyx/shared/warframe/variants"
 
 /**
  * `saved` with variant `index`'s loadout (mods, arcanes, forma, Helminth)

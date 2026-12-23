@@ -43,6 +43,26 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "When regular forma alone can't fit every variant, Auto-fix lets you choose between moving mods and using Omni Forma with every mod left in place.",
       },
+      {
+        type: "fix",
+        description:
+          "Undo right after an edit takes back that edit, not the one before it. Arrow keys in the editor follow the mod grid as it is drawn, on companions and the Plexus too.",
+      },
+      {
+        type: "fix",
+        description:
+          "Edit history now shows changes to Amps, Focus schools, forms, Rivens and alternate mods, and no longer lists shard changes nobody made.",
+      },
+      {
+        type: "fix",
+        description:
+          "Page numbers on build, organization and profile lists are real links, so you can open one in a new tab. Organization forms explain what went wrong in plain words.",
+      },
+      {
+        type: "fix",
+        description:
+          "The guide preview in the editor looks like the published guide, and hovering a mod that uses no capacity no longer shows a drain.",
+      },
     ],
   },
   {

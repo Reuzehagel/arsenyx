@@ -7,8 +7,6 @@
  *    are served as plain JSON, not LZMA. Sanitize stray NUL bytes (DE
  *    occasionally embeds 0x00 inside string values), validate as JSON, write
  *    pretty-printed to disk.
- * 4. Write `data/PINS.json` with the index hash + per-entry pins (under
- *    `de.` key) — merges with any existing wiki section.
  *
  * URL pattern: DE serves each blob at
  * `https://content.warframe.com/PublicExport/Manifest/<entry>` where
@@ -18,30 +16,16 @@
  * Run via `bun run scripts/sync-de.ts` or as part of `bun run data:sync`.
  */
 
-import { createHash } from "node:crypto"
 import { mkdir, writeFile } from "node:fs/promises"
 import { basename, resolve } from "node:path"
 
 import { fetchBytes, fetchText } from "./build/http"
 import { lzmaDecompressText } from "./build/lzma"
-import { RAW_DE_DIR } from "./build/paths"
-import { writePinsSection } from "./build/pins"
+import { RAW_DE_DIR as OUT_DIR } from "./build/paths"
 
 const INDEX_URL = "https://content.warframe.com/PublicExport/index_en.txt.lzma"
 const BLOB_URL = (entry: string) =>
   `https://content.warframe.com/PublicExport/Manifest/${entry}`
-
-const OUT_DIR = RAW_DE_DIR
-
-interface PinEntry {
-  name: string
-  hash: string
-  /** SHA-256 of the *decoded* JSON text we wrote to disk. Lets us detect
-   *  upstream content changes even when DE re-uploads with a new hash but
-   *  identical contents. */
-  sha256: string
-  bytes: number
-}
 
 async function main() {
   console.log(`Fetching DE PublicExport index...`)
@@ -58,27 +42,21 @@ async function main() {
       return {
         entry: line,
         name: line.slice(0, idx),
-        hash: line.slice(idx + 1),
       }
     })
 
   console.log(`Index has ${entries.length} entries. Mirroring to ${OUT_DIR}...`)
   await mkdir(OUT_DIR, { recursive: true })
 
-  const pinEntries: PinEntry[] = []
-  for (const { entry, name, hash } of entries) {
+  for (const { entry, name } of entries) {
     process.stdout.write(`  ${name}... `)
     // Blobs at /Manifest/ are plain JSON, not LZMA-compressed. Only the index
     // itself uses LZMA.
     const raw = await fetchText(BLOB_URL(entry))
     // DE's exports occasionally contain literal NUL bytes inside string values
-    // -- strip them so JSON.parse doesn't choke and so the file diffs cleanly
-    // when DE re-uploads with cosmetic-only changes.
+    // -- strip them so JSON.parse doesn't choke.
     const clean = raw.replaceAll("\x00", "")
-    // Round-trip through JSON.parse / JSON.stringify so we:
-    //   - validate the payload is well-formed JSON before committing
-    //   - normalize whitespace (DE's output is minified; pretty-print so git
-    //     diffs are line-by-line readable)
+    // Round-trip to validate the payload and pretty-print it for grepping.
     const parsed = JSON.parse(clean)
     const pretty = JSON.stringify(parsed, null, 2) + "\n"
     // The index name is trusted (DE-controlled), but make the trust boundary
@@ -87,27 +65,16 @@ async function main() {
       throw new Error(`Unexpected path separator in index entry name: ${name}`)
     }
     await writeFile(resolve(OUT_DIR, name), pretty, "utf8")
-    const sha = createHash("sha256").update(pretty).digest("hex")
-    pinEntries.push({ name, hash, sha256: sha, bytes: pretty.length })
     process.stdout.write(`${(pretty.length / 1024).toFixed(1)} KB\n`)
   }
 
-  const indexHash = createHash("sha256").update(indexText).digest("hex")
-  await writePinsSection("de", {
-    indexHash,
-    fetchedAt: new Date().toISOString(),
-    entries: pinEntries,
-  })
   console.log(`\n  OK  ${entries.length} files -> data/raw/de/`)
-  console.log(
-    `  OK  data/PINS.json (de.indexHash=${indexHash.slice(0, 12)}...)`,
-  )
 }
 
 // Force exit on success. The `lzma` package (used to decode the PublicExport
 // index) leaves a dangling worker/timer handle that keeps the event loop alive
 // indefinitely, so the process never exits on its own once main() resolves —
-// which hangs `data:sync` (`&&` never advances) and `bump-data` (spawnSync
+// which hangs `data:sync` (`&&` never advances) and `data:refresh` (spawnSync
 // never returns) right after the DE step. All disk writes are awaited inside
 // main(), so exiting here is safe.
 main()

@@ -2,6 +2,12 @@
 // Strikes provide base damage/crit/status/speed via each item's attacks array.
 // Grip and Link modifier tables are hardcoded (stable since Plains of Eidolon).
 
+/** A Zaw build's chosen parts; its strike is the build's item. */
+export interface ZawComponents {
+  grip: string
+  link: string
+}
+
 export interface ZawStrike {
   name: string
   imageName: string
@@ -333,11 +339,8 @@ export function getZawLink(name: string): ZawLink | undefined {
   return linkMap.get(name)
 }
 
-// Component thumbnail URLs are resolved at build time from the DE manifest
-// (keyed by the `imageName` filenames above) and emitted to
-// `apps/web/public/data/zaw-images.json`; the web picker loads that map via
-// `zawImagesQuery`. The old `Special:FilePath` wiki redirect 404s on the
-// current wiki, so runtime URL construction was removed.
+// Component thumbnails: the build resolves the `imageName` filenames above to
+// CDN URLs in `zaw-images.json`, which the web picker loads.
 
 export const ZAW_DEFAULT_GRIP = "Jayap"
 export const ZAW_DEFAULT_LINK = "Jai"

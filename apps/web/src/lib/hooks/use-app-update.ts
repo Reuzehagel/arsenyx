@@ -13,8 +13,8 @@ import { toast } from "sonner"
  *
  * `/version.json` is excluded from the edge Worker and served straight from the
  * assets binding (wrangler.toml + public/_headers), so each poll is a cheap CDN
- * 304 with zero Worker invocations — earlier this polled `/index.html`, which
- * ran the Worker and 307-redirected (two billed hits per poll per open tab).
+ * 304 with zero Worker invocations; `/index.html` would run the Worker and
+ * 307-redirect (two billed hits per poll per open tab).
  *
  * Polls on an interval and whenever the tab becomes visible again (the moment a
  * returning user is most likely to be on a stale bundle), throttled so rapid

@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest"
 
-import { decodeBuild, encodeBuild } from "./build-codec"
 import { getModsForItem } from "./mods"
-import type { BuildState, Mod, ModSlot, BuildStateMod } from "./types"
+import type { Mod } from "./types"
 
 function modFixture(overrides: Partial<Mod>): Mod {
   return {
@@ -17,80 +16,6 @@ function modFixture(overrides: Partial<Mod>): Mod {
     ...overrides,
   }
 }
-
-function placedModFixture(overrides: Partial<BuildStateMod>): BuildStateMod {
-  return {
-    uniqueName: "/Lotus/Mods/Stances/BleedingWillow",
-    name: "Bleeding Willow",
-    polarity: "naramon",
-    baseDrain: 0,
-    fusionLimit: 4,
-    rank: 4,
-    rarity: "Uncommon",
-    type: "Stance",
-    compatName: "Polearms",
-    ...overrides,
-  }
-}
-
-function buildStateFixture(stanceSlot?: ModSlot): BuildState {
-  return {
-    itemUniqueName: "/Lotus/Weapons/Tenno/Melee/Polearm/Orthos",
-    itemName: "Orthos",
-    itemCategory: "melee",
-    hasReactor: false,
-    auraSlots: [],
-    normalSlots: Array.from({ length: 8 }, (_, i) => ({
-      id: `normal-${i}`,
-      type: "normal" as const,
-    })),
-    arcaneSlots: [],
-    shardSlots: [],
-    baseCapacity: 30,
-    currentCapacity: 30,
-    formaCount: 0,
-    stanceSlot,
-  }
-}
-
-describe("build-codec stance slot round-trip", () => {
-  it("encodes and decodes a stance slot with a placed mod", () => {
-    const stanceSlot: ModSlot = {
-      id: "stance",
-      type: "stance",
-      mod: placedModFixture({ rank: 3 }),
-    }
-    const encoded = encodeBuild(buildStateFixture(stanceSlot))
-    const decoded = decodeBuild(encoded)
-
-    expect(decoded).not.toBeNull()
-    expect(decoded?.stanceSlot?.id).toBe("stance")
-    expect(decoded?.stanceSlot?.type).toBe("stance")
-    expect(decoded?.stanceSlot?.mod?.uniqueName).toBe(
-      "/Lotus/Mods/Stances/BleedingWillow",
-    )
-    expect(decoded?.stanceSlot?.mod?.rank).toBe(3)
-  })
-
-  it("encodes and decodes forma polarity on an empty stance slot", () => {
-    const stanceSlot: ModSlot = {
-      id: "stance",
-      type: "stance",
-      formaPolarity: "madurai",
-    }
-    const decoded = decodeBuild(encodeBuild(buildStateFixture(stanceSlot)))
-
-    expect(decoded?.stanceSlot?.formaPolarity).toBe("madurai")
-    expect(decoded?.stanceSlot?.mod).toBeUndefined()
-  })
-
-  it("omits the stance slot from the URL when empty and without forma", () => {
-    const encoded = encodeBuild(buildStateFixture(undefined))
-    const decoded = decodeBuild(encoded)
-
-    expect(decoded?.stanceSlot).toBeUndefined()
-  })
-})
 
 // Stance filtering through the modern (modPools) router. Tests pass the
 // shapes the build pipeline emits — verified against the per-item JSON in

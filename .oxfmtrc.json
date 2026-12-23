@@ -18,5 +18,13 @@
   },
   "sortTailwindcss": {
     "functions": ["cn", "clsx"]
-  }
+  },
+  "ignorePatterns": [
+    "**/generated/**",
+    "**/*.gen.ts",
+    "**/components/ui/**",
+    "apps/web/public/**",
+    "data/curated/*.json",
+    "**/*.{md,html,toml}"
+  ]
 }

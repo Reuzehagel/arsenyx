@@ -5,7 +5,7 @@ import type {
 import type { Context } from "hono"
 
 import type { Bindings } from "../bindings"
-import { prisma, registerBackgroundWork, sometimesInBackground } from "../db"
+import { prisma, registerBackgroundWork } from "../db"
 import type { Prisma } from "../generated/prisma/client"
 import type { BuildVisibility } from "../generated/prisma/enums"
 import { purgeEdge } from "../lib/edge-cache"
@@ -77,9 +77,8 @@ const DETAIL_VARIANTS = {
 
 export type DetailVariant = keyof typeof DETAIL_VARIANTS
 
-// `?embed=1` is what the web Worker still sends (see fetchBuild in
-// apps/web/worker/index.ts), so the API can deploy before or after it. Remove
-// once a released Worker sends `?meta=1`.
+// What web Workers released before `?meta=1` send; the two Workers deploy
+// independently. Remove once the `?meta=1` Worker is live.
 const LEGACY_META_QUERY = "?embed=1"
 
 export function detailVariant(c: Context): DetailVariant {
@@ -170,14 +169,9 @@ export async function readAnonSnapshot(
   return { text: JSON.stringify(snap.body), meta: snap.meta }
 }
 
-type Author = BuildDetailResponse["user"]
-
 // The slim `?meta=1` payload, derived from the full anonymous body so one key
-// serves both. The author is already redacted (visibleAuthor) in the snapshot,
-// and a redacted author keeps its full HIDDEN_AUTHOR shape.
+// serves both. The author is already redacted (visibleAuthor) in the snapshot.
 export function metaFromSnapshot(d: BuildDetailResponse): BuildMetaResponse {
-  const user: Author = d.user
-  const hidden = d.hideAuthor && d.organization != null
   return {
     name: d.name,
     description: d.description,
@@ -186,13 +180,11 @@ export function metaFromSnapshot(d: BuildDetailResponse): BuildMetaResponse {
     likeCount: d.likeCount,
     viewCount: d.viewCount,
     item: d.item,
-    user: hidden
-      ? user
-      : {
-          name: user.name,
-          username: user.username,
-          displayUsername: user.displayUsername,
-        },
+    user: {
+      name: d.user.name,
+      username: d.user.username,
+      displayUsername: d.user.displayUsername,
+    },
     organization: d.organization
       ? { name: d.organization.name, verified: d.organization.verified }
       : null,
@@ -220,8 +212,8 @@ function refreshWithRaceCover(kv: KVNamespace, slug: string) {
 
 /** Every mutation that changes what an anonymous viewer of these builds sees:
  *  evicts the colo-local edge cache and rewrites (or drops) each KV snapshot
- *  after the response. Prefer the helpers below, which find the partners
- *  whose strips embed a build's card. */
+ *  after the response. A change to a build's card also shows in its partners'
+ *  strips: pass {@link affectedSlugs}. */
 export function invalidateBuilds(c: Context, slugs: string[]): void {
   const kv = snapshotKv(c)
   for (const slug of new Set(slugs)) {
@@ -233,6 +225,18 @@ export function invalidateBuilds(c: Context, slugs: string[]): void {
   }
 }
 
+/** Select for {@link affectedSlugs}. */
+export const AFFECTED_SELECT = {
+  slug: true,
+  partnerBuilds: { select: { slug: true } },
+} as const
+
+/** The build plus every build whose partner strip lists it. */
+export const affectedSlugs = (b: {
+  slug: string
+  partnerBuilds: { slug: string }[]
+}) => [b.slug, ...b.partnerBuilds.map((p) => p.slug)]
+
 /** Slugs whose anonymous snapshot shows a matching build: the builds plus
  *  every build whose partner strip lists one. Read BEFORE a delete (rows
  *  cascade away), then pass to invalidateBuilds after the write. */
@@ -241,65 +245,9 @@ export async function snapshotSlugs(
 ): Promise<string[]> {
   const rows = await prisma.build.findMany({
     where,
-    select: { slug: true, partnerBuilds: { select: { slug: true } } },
+    select: AFFECTED_SELECT,
   })
-  return rows.flatMap((b) => [b.slug, ...b.partnerBuilds.map((p) => p.slug)])
-}
-
-export const DELETION_RETENTION_DAYS = 90
-
-/** Deletes one build, logging a BuildDeletion tombstone in the same
- *  transaction, and refreshes it (dropping its snapshot) and its partners'
- *  strips. False when there was no such build. */
-export async function deleteBuild(
-  c: Context,
-  where: { id: string } | { slug: string },
-  deletedById: string,
-): Promise<boolean> {
-  const found = await prisma.build.findUnique({
-    where,
-    select: { id: true, slug: true, partnerBuilds: { select: { slug: true } } },
-  })
-  if (!found) return false
-  const deleted = await prisma.$transaction(async (tx) => {
-    // Row lock: an edit committing mid-delete would otherwise be missing from
-    // the tombstone, and a concurrent delete waits here, then finds nothing.
-    await tx.$executeRaw`SELECT 1 FROM builds WHERE id = ${found.id} FOR UPDATE`
-    const build = await tx.build.findUnique({
-      where: { id: found.id },
-      // Partner ids ride along so an undo can relink the strip (_PartnerBuilds),
-      // and votes and bookmarks so it can bring them back (restoreBuild).
-      include: {
-        buildGuide: true,
-        partnerBuilds: { select: { id: true } },
-        likes: { select: { userId: true, value: true, createdAt: true } },
-        bookmarks: { select: { userId: true, createdAt: true } },
-      },
-    })
-    if (!build) return false
-    await tx.buildDeletion.create({
-      data: {
-        buildId: build.id,
-        slug: build.slug,
-        deletedById,
-        build: build as unknown as Prisma.InputJsonValue,
-      },
-    })
-    await tx.build.delete({ where: { id: build.id } })
-    return true
-  })
-  if (!deleted) return false
-  invalidateBuilds(c, [found.slug, ...found.partnerBuilds.map((p) => p.slug)])
-  sometimesInBackground(0.1, "build deletion prune", () =>
-    prisma.buildDeletion.deleteMany({
-      where: {
-        deletedAt: {
-          lt: new Date(Date.now() - DELETION_RETENTION_DAYS * 86_400_000),
-        },
-      },
-    }),
-  )
-  return true
+  return rows.flatMap(affectedSlugs)
 }
 
 /** Deletes an Organization. Its builds survive, detached (organizationId →

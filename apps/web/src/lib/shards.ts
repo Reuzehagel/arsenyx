@@ -1,9 +1,5 @@
-import { SHARD_STATS, shardValue } from "@arsenyx/shared/warframe/shards"
-import type {
-  PlacedShard,
-  ShardColor,
-  ShardStat,
-} from "@arsenyx/shared/warframe/types"
+import { shardValue } from "@arsenyx/shared/warframe/shards"
+import type { ShardColor, ShardStat } from "@arsenyx/shared/warframe/types"
 
 import { formatStat } from "@/lib/util/format"
 
@@ -54,26 +50,11 @@ const SHARD_IMAGES: Record<ShardColor, { regular: string; tauforged: string }> =
     },
   }
 
-export const SHARD_SLOT_COUNT = 5
-
-export function padShards(
-  saved: (PlacedShard | null)[] | undefined,
-): (PlacedShard | null)[] {
-  return Array.from({ length: SHARD_SLOT_COUNT }, (_, i) => saved?.[i] ?? null)
-}
-
 export function getShardImageUrl(
   color: ShardColor,
   tauforged: boolean,
 ): string {
   return tauforged ? SHARD_IMAGES[color].tauforged : SHARD_IMAGES[color].regular
-}
-
-export function findShardStat(
-  color: ShardColor,
-  statName: string,
-): ShardStat | undefined {
-  return SHARD_STATS[color]?.find((s) => s.name === statName)
 }
 
 export function formatStatValue(stat: ShardStat, tauforged: boolean): string {

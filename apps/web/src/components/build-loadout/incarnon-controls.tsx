@@ -43,7 +43,8 @@ export function IncarnonTierGrid({
 }: {
   weaponName: string
   perks: (string | null)[]
-  onPick: (tierIndex: number, perk: string | null) => void
+  /** Unused while `readOnly`. */
+  onPick?: (tierIndex: number, perk: string | null) => void
   readOnly: boolean
 }) {
   const { data: evolutions } = useSuspenseQuery(incarnonEvolutionsQuery)
@@ -64,7 +65,7 @@ export function IncarnonTierGrid({
             weaponName={weaponName}
             perks={tier.perks}
             picked={pickedPerk}
-            onPick={(perk) => onPick(tierIndex, perk?.name ?? null)}
+            onPick={(perk) => onPick?.(tierIndex, perk?.name ?? null)}
             readOnly={readOnly}
           />
         )

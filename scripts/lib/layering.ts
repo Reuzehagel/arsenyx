@@ -46,6 +46,19 @@ export const LAYER_RULES: LayerRule[] = [
     forbid: ["apps/web/src/components/build-editor/"],
     why: "the viewer (and the embed bundle) must not pull in the editor",
   },
+  // The embed's own files, and the two it shares with the page.
+  ...["embed", "build-view-surface", "use-build-view"].map((file) => ({
+    from: `apps/web/src/components/build-viewer/${file}`,
+    forbid: [
+      "apps/web/src/components/build-viewer/build-viewer-body",
+      "apps/web/src/components/build-viewer/guide-display",
+      "apps/web/src/components/build-viewer/index",
+      "apps/web/src/components/build-viewer/viewer-header",
+      "apps/web/src/components/partner-builds/",
+      "apps/web/src/routes/",
+    ],
+    why: "every embedded guide page boots the embed bundle once per iframe; the page's chrome pulls in the router and react-markdown",
+  })),
   {
     from: "data/curated/",
     forbid: ["scripts/build/"],

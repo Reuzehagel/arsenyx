@@ -1,7 +1,7 @@
 import { Skeleton } from "@/components/ui/skeleton"
 
 /**
- * Height-matched placeholder for the lazy {@link ViewerHeader}. Deliberately
+ * The build route's height-matched placeholder for {@link ViewerHeader}. Deliberately
  * mirrors that component's outer structure — the `bg-card … p-4` card, the
  * clamp-sized image box (which dominates the card height on desktop), and the
  * same row/column flex rules — so it reserves the identical height across

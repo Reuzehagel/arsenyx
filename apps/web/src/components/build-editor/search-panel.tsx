@@ -1,4 +1,4 @@
-import type { HelminthAbility } from "@arsenyx/shared/warframe/build-data"
+import type { ModSlotKind } from "@arsenyx/shared/warframe/build-data"
 import {
   getAugmentAbility,
   getModsForItem,
@@ -11,7 +11,11 @@ import {
   createSyntheticRiven,
   isRivenEligible,
 } from "@arsenyx/shared/warframe/rivens"
-import type { Mod, BrowseCategory } from "@arsenyx/shared/warframe/types"
+import type {
+  Mod,
+  BrowseCategory,
+  HelminthAbility,
+} from "@arsenyx/shared/warframe/types"
 import { useSuspenseQuery } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
 
@@ -19,7 +23,6 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { hasLockedStance } from "@/lib/build/layout"
 import { PLEXUS_GROUPS, type PlexusPickerState } from "@/lib/build/plexus"
-import type { ModSlotKind } from "@/lib/build/slot-id"
 import type { DetailItem } from "@/lib/catalog"
 import { modsQuery } from "@/lib/queries/mods-query"
 

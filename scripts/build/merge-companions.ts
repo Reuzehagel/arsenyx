@@ -118,7 +118,7 @@ interface WikiCompanion {
 }
 
 /** Map the wiki `Type` string to our subType enum (undefined: unknown). */
-export function subTypeOf(
+function subTypeOf(
   wikiType: string | undefined,
 ): CompanionCategory | undefined {
   switch ((wikiType ?? "").toLowerCase()) {

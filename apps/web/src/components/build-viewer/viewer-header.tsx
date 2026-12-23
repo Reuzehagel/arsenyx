@@ -5,7 +5,7 @@ import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
 import { Link as RouterLink } from "@tanstack/react-router"
 import { Pencil } from "lucide-react"
 
-import { EndoFormaBadges } from "@/components/endo-forma-badges"
+import { EndoFormaBadges } from "@/components/build-loadout/endo-forma-badges"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/tooltip"
 import { getImageUrl } from "@/lib/image-url"
 import { formatAbsoluteTime, relativeTime } from "@/lib/util/relative-time"
-import { formatVisibility } from "@/lib/util/user-display"
+import { authorName, formatVisibility } from "@/lib/util/user-display"
 import { cn } from "@/lib/util/utils"
 
 import { BuildActionsMenu } from "./build-actions-menu"
@@ -30,7 +30,6 @@ import { SocialActions } from "./social-actions"
  */
 export function ViewerHeader({
   build,
-  author,
   totalEndoCost,
   formaCount,
   category,
@@ -38,7 +37,6 @@ export function ViewerHeader({
   itemImageName,
 }: {
   build: BuildDetailResponse
-  author: string
   totalEndoCost: number
   formaCount: number
   category: BrowseCategory
@@ -48,6 +46,7 @@ export function ViewerHeader({
    *  image-scheme changes. */
   itemImageName?: string
 }) {
+  const author = authorName(build.user)
   const categoryLabel = getCategoryLabel(category)
   const headerImage = itemImageName ?? build.item.imageName ?? undefined
   return (
@@ -126,10 +125,6 @@ export function ViewerHeader({
                   <>by {author}</>
                 ))}
             </span>
-            {/* Endo/forma stay as subtle stat pills (the build's headline
-                numbers); likes/views and the updated time recede to quiet muted
-                text rather than competing as bordered badges — the header read
-                as four stacked pills before. */}
             <div className="text-muted-foreground flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
               {hasModCapacity(category) && (
                 <EndoFormaBadges
@@ -137,8 +132,6 @@ export function ViewerHeader({
                   formaCount={formaCount}
                 />
               )}
-              {/* Like count lives on the ♥ button below — don't repeat it
-                  here. Views aren't shown anywhere else, so they stay. */}
               <span>{build.viewCount.toLocaleString("en-US")} views</span>
               <Tooltip>
                 <TooltipTrigger
@@ -170,7 +163,7 @@ export function ViewerHeader({
             <>
               <BuildHistorySheet
                 slug={build.slug}
-                canRevert={build.canDelete === true}
+                canRevert={build.canDelete}
               />
               <Button
                 size="sm"
@@ -191,7 +184,7 @@ export function ViewerHeader({
           <BuildActionsMenu
             slug={build.slug}
             name={build.name}
-            canDelete={build.canDelete === true}
+            canDelete={build.canDelete}
             inOrg={build.organization != null}
             visibility={build.visibility}
           />

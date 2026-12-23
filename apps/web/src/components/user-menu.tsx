@@ -20,7 +20,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { UserAvatar } from "@/components/user-avatar"
 import { authClient } from "@/lib/auth-client"
 import { myOrgsQuery } from "@/lib/queries/org-query"
-import { proxyImage } from "@/lib/util/image-proxy"
 
 export function UserMenu() {
   const { data: session, isPending } = authClient.useSession()
@@ -48,7 +47,6 @@ export function UserMenu() {
 
   const user = session.user
   const name = user.name ?? user.email ?? "Account"
-  const initial = name.charAt(0).toUpperCase()
   const isAdmin = user.isAdmin === true
 
   async function onSignOut() {
@@ -69,17 +67,7 @@ export function UserMenu() {
             />
           }
         >
-          {user.image ? (
-            <img
-              src={proxyImage(user.image) ?? ""}
-              alt=""
-              className="size-7 rounded-full object-cover"
-            />
-          ) : (
-            <span className="bg-muted text-foreground flex size-7 items-center justify-center rounded-full text-sm font-medium">
-              {initial}
-            </span>
-          )}
+          <UserAvatar src={user.image} fallback={name} size={7} />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-52">
           <div className="flex flex-col gap-0.5 px-2 py-1.5">
@@ -119,7 +107,11 @@ export function UserMenu() {
           <DropdownMenuItem onClick={onSignOut}>Sign out</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsDialog
+        user={user}
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+      />
     </>
   )
 }

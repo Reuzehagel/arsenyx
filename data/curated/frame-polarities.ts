@@ -12,12 +12,14 @@
  * Sirius & Orion (Update 43) ships as a twin-frame with two switchable forms
  * that have SEPARATE upgrade menus — including different aura polarities
  * (verified on wiki.warframe.com/w/Sirius_and_Orion: Sirius aura = Vazarin,
- * Orion aura = Naramon). The wiki carries only ONE combined entry for the pair
- * ("Sirius & Orion") whose Polarities/AuraPolarity list both halves' slots
- * (aura markers inline) and can't be split back per-form — so left to the wiki
- * the primary form renders two aura slots and a doubled polarity bar. We
- * therefore `force` the curated per-form aura here; the 8 mod-slot polarity
- * positions stay uncurated (don't guess) until a per-form source exists.
+ * Orion aura = Naramon). The build joins frames to the wiki by name, which finds
+ * only the combined "Sirius & Orion" row: its Polarities/AuraPolarity list both
+ * halves' slots, so the primary form would render two aura slots and a doubled
+ * polarity bar. We therefore `force` the per-form aura here.
+ *
+ * The wiki module now also has separate "Sirius" and "Orion" rows, with full
+ * polarities and DE's uniqueName as InternalName. Joining on that is pending
+ * and replaces this file.
  */
 
 export interface FramePolarityOverride {
@@ -33,8 +35,7 @@ export interface FramePolarityOverride {
 }
 
 export const FRAME_POLARITY_OVERRIDES: Record<string, FramePolarityOverride> = {
-  // Sirius controls the primary form (uniqueName .../SiriusSuit). `force`: the
-  // combined wiki entry can't be split per-form, so the curated aura wins.
+  // Sirius controls the primary form (uniqueName .../SiriusSuit).
   "Sirius & Orion": { auraPolarity: "vazarin", force: true },
   // Orion is the secondary form (.../OrionSuit), named "Orion & Sirius".
   "Orion & Sirius": { auraPolarity: "naramon", force: true },

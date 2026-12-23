@@ -48,9 +48,6 @@ export function ArcaneRow({
           onSelect={() => edit?.select(i)}
           onPick={(a) => edit?.placeAt(i, a)}
           onRemove={() => edit?.remove(i)}
-          onRankChange={(delta) =>
-            edit?.setRank(i, (arcanes[i]?.rank ?? 0) + delta)
-          }
           readOnly={!edit}
         />
       ))}
@@ -117,9 +114,6 @@ export function ModGrid({
         onPickPolarity: options?.disableForma
           ? undefined
           : (pol: Polarity) => slots.setForma(id, pol),
-        onRankChange: p
-          ? (delta: number) => slots.setRank(id, p.rank + delta)
-          : undefined,
         onEditRiven:
           p && isRivenMod(p.mod) ? () => edit.onEditRiven(id) : undefined,
         onAddAlternate: p ? () => edit.onAddAlternate(id) : undefined,
@@ -241,10 +235,10 @@ export function ModGrid({
       ) : (
         <div
           className={cn(
-            // Max column count × card width + gaps; flex-wrap reflows 2→3→4
-            // (→ 5 for companions' wider grid) inside one boundary.
+            // `layout.columns` × card width + gaps; flex-wrap
+            // reflows it inside that boundary.
             "mx-auto flex flex-wrap justify-center gap-x-4 gap-y-6",
-            category === "companions" ? "max-w-[984px]" : "max-w-[784px]",
+            layout.columns === 5 ? "max-w-[984px]" : "max-w-[784px]",
           )}
         >
           {Array.from({ length: normalSlotCount }, (_, i) => (

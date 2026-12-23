@@ -3,6 +3,8 @@
 
 import { SEARCH_Q_MAX } from "@arsenyx/shared/api/limits"
 import { MAX_VARIANT_PARSE_INDEX } from "@arsenyx/shared/warframe/build-doc"
+import { isValidCategory } from "@arsenyx/shared/warframe/categories"
+import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
 
 /** An integer (fractions truncated), or undefined. */
 export function searchInt(v: unknown): number | undefined {
@@ -39,6 +41,11 @@ export function searchEnum<T extends string>(
   values: readonly T[],
 ): T | undefined {
   return (values as readonly unknown[]).includes(v) ? (v as T) : undefined
+}
+
+/** A browse category id, else undefined. */
+export function searchCategory(v: unknown): BrowseCategory | undefined {
+  return typeof v === "string" && isValidCategory(v) ? v : undefined
 }
 
 /** `?v=` variant index: non-negative, capped generously (the viewer clamps it

@@ -7,7 +7,6 @@ import { TriangleAlert } from "lucide-react"
 import { useMemo } from "react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { cn } from "@/lib/util/utils"
 
 /**
  * Warns when a loadout stacks mutually-exclusive mods (e.g. Serration +
@@ -20,11 +19,9 @@ import { cn } from "@/lib/util/utils"
 export function ModConflictBanner({
   placed,
   conflicts,
-  className,
 }: {
   placed: Partial<Record<SlotId, PlacedMod>>
   conflicts: ModConflictMap
-  className?: string
 }) {
   const groups = useMemo(() => {
     const entries = Object.values(placed).filter((p): p is PlacedMod =>
@@ -44,7 +41,7 @@ export function ModConflictBanner({
   return (
     <Alert
       variant="destructive"
-      className={cn("border-destructive/40 bg-destructive/10", className)}
+      className="border-destructive/40 bg-destructive/10"
     >
       <TriangleAlert />
       <AlertTitle>

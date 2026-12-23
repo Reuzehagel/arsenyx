@@ -1,8 +1,5 @@
-import {
-  itemMetaDescription,
-  itemMetaTitle,
-} from "@arsenyx/shared/seo/item-meta"
-import { getItemUrl, SITE_URL } from "@arsenyx/shared/seo/site"
+import { itemHead } from "@arsenyx/shared/seo/item-meta"
+import { getBrowseUrl, getItemUrl, SITE_URL } from "@arsenyx/shared/seo/site"
 import {
   getCategoryLabel,
   isValidCategory,
@@ -34,13 +31,9 @@ export const Route = createFileRoute("/_app/browse_/$category/$slug")({
     ),
   head: ({ loaderData, params }) => {
     if (!loaderData) return seo()
-    const path = getItemUrl(params.category, params.slug)
-    const label = getCategoryLabel(params.category)
+    const { category, slug } = params
     return seo({
-      title: itemMetaTitle(loaderData.name),
-      description: itemMetaDescription(loaderData, label),
-      canonicalPath: path,
-      image: loaderData.imageName ?? undefined,
+      ...itemHead(loaderData, category, slug),
       jsonLd: {
         "@context": "https://schema.org",
         "@type": "BreadcrumbList",
@@ -54,14 +47,14 @@ export const Route = createFileRoute("/_app/browse_/$category/$slug")({
           {
             "@type": "ListItem",
             position: 2,
-            name: label,
-            item: `${SITE_URL}/browse?category=${params.category}`,
+            name: getCategoryLabel(category),
+            item: `${SITE_URL}${getBrowseUrl(category)}`,
           },
           {
             "@type": "ListItem",
             position: 3,
             name: loaderData.name,
-            item: `${SITE_URL}${path}`,
+            item: `${SITE_URL}${getItemUrl(category, slug)}`,
           },
         ],
       },
@@ -157,12 +150,7 @@ function ItemNotFound() {
       title="Item not found"
       message="We couldn't find an item at that path."
       action={
-        <Button
-          nativeButton={false}
-          render={
-            <RouterLink to="/browse" search={{ category: "warframes" }} />
-          }
-        >
+        <Button nativeButton={false} render={<RouterLink to="/browse" />}>
           Back to Browse
         </Button>
       }

@@ -9,7 +9,7 @@
  */
 
 import { isKitgunChamber } from "./kitgun-data"
-import type { Arcane, BrowseCategory } from "./types"
+import type { Arcane } from "./types"
 
 export type ArcaneSlotType =
   | "warframe"
@@ -97,24 +97,4 @@ export function getArcanesForSlot(
   return arcanes.filter(
     (arcane) => !!arcane.slotType && slotTypeMatches(arcane.slotType, slotType),
   )
-}
-
-/** Arcanes compatible with a browse category. */
-export function getArcanesForCategory(
-  arcanes: Arcane[],
-  category: BrowseCategory,
-): Arcane[] {
-  switch (category) {
-    case "warframes":
-    case "necramechs":
-      return getArcanesForSlot(arcanes, "warframe")
-    case "primary":
-      return getArcanesForSlot(arcanes, "primary")
-    case "secondary":
-      return getArcanesForSlot(arcanes, "secondary")
-    case "melee":
-      return getArcanesForSlot(arcanes, "melee")
-    default:
-      return []
-  }
 }

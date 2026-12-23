@@ -15,7 +15,7 @@ import { prisma } from "../db"
  *   are left as they are.
  * - Builds the user published under an org pass to one of its ADMINs (the
  *   longest-standing, after the promotion above) with the author hidden: the
- *   org owns them, and only an org admin may delete them (canDeleteBuild).
+ *   org owns them (see mayDelete in _build-visibility.ts).
  *   Org builds with nobody left to inherit them cascade with the account.
  * - Tombstones of the user's solo builds (build_deletions) go too: account
  *   deletion means their content is gone, not kept for the 90-day window.

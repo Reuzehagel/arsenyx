@@ -5,6 +5,7 @@ import type {
   VariantMode,
 } from "@arsenyx/shared/warframe/build-data"
 import type { Polarity } from "@arsenyx/shared/warframe/types"
+import { formOf } from "@arsenyx/shared/warframe/variants"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import { toast } from "sonner"
 
@@ -92,8 +93,7 @@ export function useAutoFormaPlanner(opts: {
     setVariants,
   } = opts
 
-  const inActiveForm = (v: SavedVariant) =>
-    (v.formIndex ?? 0) === (variants[clampedActiveIndex]?.formIndex ?? 0)
+  const activeForm = formOf(variants[clampedActiveIndex])
 
   const formVariantSlots = useMemo(
     () =>
@@ -108,12 +108,11 @@ export function useAutoFormaPlanner(opts: {
           ? slots.placed
           : // Another twin-frame form has its own forma. An empty variant is
             // always feasible and never moved.
-            (v.formIndex ?? 0) !==
-              (variants[clampedActiveIndex]?.formIndex ?? 0)
+            formOf(v) !== activeForm
             ? {}
             : dropOrphanSlots(v.slots ?? {}, layout),
       ),
-    [variants, clampedActiveIndex, slots.placed, layout],
+    [variants, clampedActiveIndex, activeForm, slots.placed, layout],
   )
   /** `formVariantSlots`, minus the variants whose forma is their own. */
   const linkedVariantSlots = useMemo(
@@ -162,7 +161,9 @@ export function useAutoFormaPlanner(opts: {
     if (scope === "all")
       setVariants((prev) =>
         prev.map((v) =>
-          inActiveForm(v) ? { ...v, formaPolarities: plan.formaPolarities } : v,
+          formOf(v) === activeForm
+            ? { ...v, formaPolarities: plan.formaPolarities }
+            : v,
         ),
       )
     // Apply per-variant rearrangements: active variant goes through the

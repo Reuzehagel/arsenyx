@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest"
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from "vitest"
 
 import {
   buildBookmarklet,
@@ -42,9 +43,23 @@ describe("parsePastedOverframe", () => {
   })
 
   it("reads back what the bookmarklet writes", () => {
-    // The bookmarklet tags its payload with the same source the parser expects.
-    expect(buildBookmarklet("https://x.test")).toContain(
-      'source:"arsenyx-overframe"',
-    )
+    const next = document.createElement("script")
+    next.id = "__NEXT_DATA__"
+    next.type = "application/json"
+    next.textContent = '{"props":1}'
+    document.body.append(next)
+    let copied = ""
+    document.execCommand = () => {
+      copied = document.querySelector("textarea")!.value
+      return true
+    }
+    vi.spyOn(window, "open").mockReturnValue(window)
+    const code = buildBookmarklet("https://x.test").slice("javascript:".length)
+    // oxlint-disable-next-line typescript/no-implied-eval
+    new Function(code)()
+    expect(parsePastedOverframe(copied)).toEqual({
+      nextData: { props: 1 },
+      url: location.href,
+    })
   })
 })

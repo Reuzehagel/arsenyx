@@ -11,14 +11,7 @@ import { isPrismaNotFound } from "./lib/validate"
 import { rateLimitAnonRead, rateLimitAuth } from "./middleware/rate-limit"
 import { banGuard, originGuard, securityHeaders } from "./middleware/security"
 import { invalidateBuilds, snapshotSlugs } from "./routes/_build-snapshot"
-import { admin } from "./routes/admin"
-import { builds } from "./routes/builds"
-import { img } from "./routes/img"
-import { imports } from "./routes/imports"
-import { me } from "./routes/me"
-import { orgs } from "./routes/orgs"
-import { reports } from "./routes/reports"
-import { users } from "./routes/users"
+import { ROUTES } from "./routes/_table"
 
 const app = new Hono()
 
@@ -30,9 +23,8 @@ app.use(
   cors({
     origin: webOrigins,
     credentials: true,
-    allowHeaders: ["Content-Type", "Authorization"],
+    allowHeaders: ["Content-Type"],
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    exposeHeaders: ["Set-Cookie"],
     maxAge: 600,
   }),
 )
@@ -77,33 +69,14 @@ for (const path of ["/auth/delete-user", "/auth/update-user"]) {
 
 app.all("/auth/*", (c) => auth.handler(c.req.raw))
 
-// Origin/ban guards on session-cookie routes only — Better Auth handles its
-// own CSRF on /auth/*.
-app.use("/builds/*", originGuard, banGuard)
-app.use("/imports/*", originGuard, banGuard)
-app.use("/me/*", originGuard, banGuard)
-app.use("/orgs/*", originGuard, banGuard)
-app.use("/reports/*", originGuard, banGuard)
-app.use("/users/*", originGuard, banGuard)
-app.use("/admin/*", originGuard, banGuard)
-
-// Edge-side anon throttle on the public read surfaces. Authenticated traffic
-// short-circuits inside the middleware; signed-in users are still bound by
-// rateLimitUser on mutations.
-const anonRead = rateLimitAnonRead()
-app.use("/builds/*", anonRead)
-app.use("/orgs/*", anonRead)
-app.use("/users/*", anonRead)
-app.use("/img/*", anonRead)
-
-app.route("/admin", admin)
-app.route("/builds", builds)
-app.route("/img", img)
-app.route("/imports", imports)
-app.route("/me", me)
-app.route("/orgs", orgs)
-app.route("/reports", reports)
-app.route("/users", users)
+// Guards before the mount: Hono only runs middleware registered ahead of the
+// route. Better Auth handles its own CSRF on /auth/*.
+const anonReadLimit = rateLimitAnonRead()
+for (const { path, router, anonRead } of ROUTES) {
+  app.use(`${path}/*`, originGuard, banGuard)
+  if (anonRead) app.use(`${path}/*`, anonReadLimit)
+  app.route(path, router)
+}
 
 app.get("/health", (c) => c.json({ ok: true }))
 
@@ -113,9 +86,8 @@ export default {
     // Read the binding defensively: a missing/misapplied HYPERDRIVE binding
     // yields "" here rather than throwing in the fetch export (which would
     // escape app.onError and 500 every request, incl. /health and CORS
-    // preflights). With "", only routes that actually touch `prisma.*`
-    // fail — surfaced as a clean JSON 500 via onError — matching the old
-    // lazy process.env.DATABASE_URL behavior.
+    // preflights). With "", only routes that actually touch the database
+    // fail — surfaced as a clean JSON 500 via onError.
     withPrisma(
       (env as Bindings | undefined)?.HYPERDRIVE?.connectionString ?? "",
       ctx,

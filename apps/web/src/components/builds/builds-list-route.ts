@@ -4,12 +4,12 @@
 
 import { LIST_SORTS, type ListSort } from "@arsenyx/shared/api/build-list"
 import { BUILD_SEARCH_Q_MAX } from "@arsenyx/shared/api/limits"
-import { isValidCategory } from "@arsenyx/shared/warframe/categories"
 import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
 import { useNavigate } from "@tanstack/react-router"
 
-import type { BuildListParams } from "@/lib/queries/builds-list-query"
+import type { BuildListParams } from "@/lib/queries/build-keys"
 import {
+  searchCategory,
   searchEnum,
   searchFlag,
   searchPage,
@@ -38,10 +38,7 @@ function parseBuildsListSearch(
     page: searchPage(search.page),
     sort: searchEnum(search.sort, LIST_SORTS),
     q: searchText(search.q, BUILD_SEARCH_Q_MAX),
-    category:
-      typeof search.category === "string" && isValidCategory(search.category)
-        ? search.category
-        : undefined,
+    category: searchCategory(search.category),
     hasGuide: searchFlag(search.hasGuide),
     hasShards: searchFlag(search.hasShards),
   }

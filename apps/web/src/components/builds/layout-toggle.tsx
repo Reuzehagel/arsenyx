@@ -1,11 +1,11 @@
 import { LayoutGrid, Rows3 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { useBuildLayout } from "@/lib/hooks/use-build-layout"
+import { useBuildListLayout } from "@/lib/hooks/use-build-list-layout"
 import { cn } from "@/lib/util/utils"
 
 export function BuildsLayoutToggle() {
-  const [layout, setLayout] = useBuildLayout()
+  const [layout, setLayout] = useBuildListLayout()
   return (
     <div className="bg-card inline-flex shrink-0 items-center rounded-md border p-px">
       <ToggleButton

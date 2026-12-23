@@ -10,16 +10,24 @@ import {
   modsConflict,
 } from "@arsenyx/shared/warframe/mods"
 import type { Mod, Polarity } from "@arsenyx/shared/warframe/types"
-import { useCallback, useMemo, useState } from "react"
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useMemo,
+  useState,
+} from "react"
 
-import type { Loadout } from "@/lib/build/loadout"
+import type { LiveLoadout } from "@/lib/build/loadout"
+import { modMaxRank } from "@/lib/build/ranks"
 import {
   canBeAlternate,
   canPlaceIn,
   candidateSlots,
 } from "@/lib/build/slot-kind"
 import { getNextEmptySlot, type SlotLayout } from "@/lib/build/slot-order"
-import { modMaxRank } from "@/lib/build/slot-ranks"
+
+import { fieldSetter } from "./live-field"
 
 type PlacedMap = Partial<Record<SlotId, PlacedMod>>
 
@@ -149,16 +157,19 @@ export interface BuildSlotsState {
   setAlternateRank: (id: SlotId, rank: number) => void
 }
 
+/** The mod and forma operations on the live loadout, plus the slot cursor. */
 export function useBuildSlots(
   layout: SlotLayout,
-  initial: Pick<Loadout, "placed" | "formaPolarities">,
+  { placed, formaPolarities }: Pick<LiveLoadout, "placed" | "formaPolarities">,
+  setLive: Dispatch<SetStateAction<LiveLoadout>>,
   conflictMap?: ModConflictMap,
 ): BuildSlotsState {
-  const [placed, setPlaced] = useState<PlacedMap>(initial.placed)
   const [selected, setSelected] = useState<SlotId | null>("normal-0")
-  const [formaPolarities, setFormaPolarities] = useState<
-    Partial<Record<SlotId, Polarity>>
-  >(initial.formaPolarities)
+  const setPlaced = useMemo(() => fieldSetter(setLive, "placed"), [setLive])
+  const setFormaPolarities = useMemo(
+    () => fieldSetter(setLive, "formaPolarities"),
+    [setLive],
+  )
 
   const place = useCallback(
     (mod: Mod) => {
@@ -168,28 +179,31 @@ export function useBuildSlots(
       setSelected(getNextEmptySlot(target, layout, placed))
       return true
     },
-    [placed, selected, layout, conflictMap],
+    [placed, selected, layout, conflictMap, setPlaced],
   )
 
-  const placeAt = useCallback((id: SlotId, mod: Mod, rank?: number) => {
-    setPlaced((prev) => {
-      // Keep the slot's Alternate when it's still legal beside the new mod —
-      // re-editing a riven's stats re-stamps the slot through here.
-      const alt = prev[id]?.alternate
-      const keepAlt =
-        alt &&
-        alt.mod.uniqueName !== mod.uniqueName &&
-        canBeAlternate(alt.mod, id)
-      return {
-        ...prev,
-        [id]: {
-          mod,
-          rank: rank ?? modMaxRank(mod),
-          ...(keepAlt && { alternate: alt }),
-        },
-      }
-    })
-  }, [])
+  const placeAt = useCallback(
+    (id: SlotId, mod: Mod, rank?: number) => {
+      setPlaced((prev) => {
+        // Keep the slot's Alternate when it's still legal beside the new mod —
+        // re-editing a riven's stats re-stamps the slot through here.
+        const alt = prev[id]?.alternate
+        const keepAlt =
+          alt &&
+          alt.mod.uniqueName !== mod.uniqueName &&
+          canBeAlternate(alt.mod, id)
+        return {
+          ...prev,
+          [id]: {
+            mod,
+            rank: rank ?? modMaxRank(mod),
+            ...(keepAlt && { alternate: alt }),
+          },
+        }
+      })
+    },
+    [setPlaced],
+  )
 
   const selectNextEmpty = useCallback(
     // Scans forward from `from`, so a just-placed mod at `from` (not yet in
@@ -198,54 +212,75 @@ export function useBuildSlots(
     [placed, layout],
   )
 
-  const remove = useCallback((id: SlotId) => {
-    setPlaced((prev) => {
-      if (!prev[id]) return prev
-      const { [id]: _removed, ...rest } = prev
-      return rest
-    })
-  }, [])
+  const remove = useCallback(
+    (id: SlotId) => {
+      setPlaced((prev) => {
+        if (!prev[id]) return prev
+        const { [id]: _removed, ...rest } = prev
+        return rest
+      })
+    },
+    [setPlaced],
+  )
 
-  const swap = useCallback((from: SlotId, to: SlotId) => {
-    setPlaced((prev) => withSwap(prev, from, to))
-  }, [])
+  const swap = useCallback(
+    (from: SlotId, to: SlotId) => {
+      setPlaced((prev) => withSwap(prev, from, to))
+    },
+    [setPlaced],
+  )
 
   const select = useCallback((id: SlotId | null) => {
     setSelected((prev) => (prev === id ? null : id))
   }, [])
 
-  const setRank = useCallback((id: SlotId, rank: number) => {
-    setPlaced((prev) => {
-      const cur = prev[id]
-      if (!cur) return prev
-      const clamped = clamp(rank, 0, modMaxRank(cur.mod))
-      if (clamped === cur.rank) return prev
-      return { ...prev, [id]: { ...cur, rank: clamped } }
-    })
-  }, [])
+  const setRank = useCallback(
+    (id: SlotId, rank: number) => {
+      setPlaced((prev) => {
+        const cur = prev[id]
+        if (!cur) return prev
+        const clamped = clamp(rank, 0, modMaxRank(cur.mod))
+        if (clamped === cur.rank) return prev
+        return { ...prev, [id]: { ...cur, rank: clamped } }
+      })
+    },
+    [setPlaced],
+  )
 
-  const setForma = useCallback((id: SlotId, polarity: Polarity | null) => {
-    setFormaPolarities((prev) => {
-      if (polarity === null) {
-        if (!(id in prev)) return prev
-        const { [id]: _removed, ...rest } = prev
-        return rest
-      }
-      return { ...prev, [id]: polarity }
-    })
-  }, [])
+  const setForma = useCallback(
+    (id: SlotId, polarity: Polarity | null) => {
+      setFormaPolarities((prev) => {
+        if (polarity === null) {
+          if (!(id in prev)) return prev
+          const { [id]: _removed, ...rest } = prev
+          return rest
+        }
+        return { ...prev, [id]: polarity }
+      })
+    },
+    [setFormaPolarities],
+  )
 
-  const setAlternate = useCallback((id: SlotId, mod: Mod, rank?: number) => {
-    setPlaced((prev) => withAlternate(prev, id, mod, rank))
-  }, [])
+  const setAlternate = useCallback(
+    (id: SlotId, mod: Mod, rank?: number) => {
+      setPlaced((prev) => withAlternate(prev, id, mod, rank))
+    },
+    [setPlaced],
+  )
 
-  const removeAlternate = useCallback((id: SlotId) => {
-    setPlaced((prev) => withoutAlternate(prev, id))
-  }, [])
+  const removeAlternate = useCallback(
+    (id: SlotId) => {
+      setPlaced((prev) => withoutAlternate(prev, id))
+    },
+    [setPlaced],
+  )
 
-  const setAlternateRank = useCallback((id: SlotId, rank: number) => {
-    setPlaced((prev) => withAlternateRank(prev, id, rank))
-  }, [])
+  const setAlternateRank = useCallback(
+    (id: SlotId, rank: number) => {
+      setPlaced((prev) => withAlternateRank(prev, id, rank))
+    },
+    [setPlaced],
+  )
 
   const usedNames = useMemo(
     () => new Set(Object.values(placed).map((p) => p!.mod.name)),

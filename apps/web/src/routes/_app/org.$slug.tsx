@@ -34,7 +34,7 @@ export const Route = createFileRoute("/_app/org/$slug")({
         loaderData?.description ??
         `Warframe builds published by ${loaderData?.name ?? "this organization"} on Arsenyx.`,
       canonicalPath: `/org/${params.slug}`,
-      image: loaderData?.image ?? undefined,
+      image: loaderData?.image,
     }),
   component: OrgPage,
   notFoundComponent: OrgNotFound,

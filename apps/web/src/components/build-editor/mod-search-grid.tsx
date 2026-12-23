@@ -1,3 +1,4 @@
+import type { ModSlotKind } from "@arsenyx/shared/warframe/build-data"
 import { CANONICAL_POLARITIES } from "@arsenyx/shared/warframe/polarities"
 import { isRivenMod } from "@arsenyx/shared/warframe/rivens"
 import type { Mod } from "@arsenyx/shared/warframe/types"
@@ -37,7 +38,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import type { ModSlotKind } from "@/lib/build/slot-id"
 import { HOTKEYS, useHotkey } from "@/lib/hooks/hotkeys"
 import {
   BASE_ELEMENTS,
@@ -176,13 +176,13 @@ function FilterSelect<T extends string>({
 
 interface ModSearchGridProps {
   mods: Mod[]
-  usedModNames?: Set<string>
+  usedModNames: Set<string>
   /** uniqueNames of mods that are mutually exclusive with one already
    *  equipped (e.g. a second Serration variant). Dimmed and non-selectable,
    *  like used mods, but with a distinct tooltip. */
-  conflictUniqueNames?: Set<string>
+  conflictUniqueNames: Set<string>
   /** Returns false when the mod couldn't be placed; the query is then kept. */
-  onSelect?: (mod: Mod) => boolean | void
+  onSelect: (mod: Mod) => boolean
   /**
    * When set, mods incompatible with this slot kind are dimmed (aura-only for
    * the aura slot, exilus/utility-only for exilus). `"normal"` or undefined
@@ -240,9 +240,6 @@ export function ModSearchGrid({
 
   useHotkey(HOTKEYS.modSearch, focusInput)
 
-  // Stable ordering: computed from `mods` + `sort` only. Filters dim instead
-  // of remove, so positions don't shift when search/rarity/polarity narrow
-  // the view — mirrors how the in-game arsenal keeps mods in place.
   const ordered = useMemo(() => {
     // Rivens always pin to the front — they're a special action, not a
     // regular mod, and sorting them by drain/rarity buries them.
@@ -330,8 +327,7 @@ export function ModSearchGrid({
     )
   }
   // The card Enter would place, marked so the pick is never a surprise.
-  const defaultName =
-    onSelect && deferredQuery.trim() ? focusableOrder[0] : undefined
+  const defaultName = deferredQuery.trim() ? focusableOrder[0] : undefined
 
   const filtersActive =
     rarity !== "All" || polarity !== "All" || gameMode !== "PvE"
@@ -382,11 +378,7 @@ export function ModSearchGrid({
       } = navRef.current
       const row = from % GRID_ROWS
       const focusable = (i: number) =>
-        i >= 0 &&
-        i < cur.length &&
-        m.has(cur[i].uniqueName) &&
-        !(u?.has(cur[i].name) ?? false) &&
-        !(c?.has(cur[i].uniqueName) ?? false)
+        i >= 0 && i < cur.length && isActionable(cur[i], m, u, c)
 
       if (dir === "up") {
         if (row === 0) return null
@@ -426,10 +418,8 @@ export function ModSearchGrid({
   onSelectRef.current = onSelect
 
   // Stable wrapper so memoized cells don't re-render when the parent passes
-  // a fresh `onSelect` closure each render. `null` keeps the cell aware
-  // that placement is disabled (read-only view).
-  const handleSelect = useCallback((mod: Mod) => onSelectRef.current?.(mod), [])
-  const cellOnSelect = onSelect ? handleSelect : undefined
+  // a fresh `onSelect` closure each render.
+  const handleSelect = useCallback((mod: Mod) => onSelectRef.current(mod), [])
 
   // Stable per-cell key handler. Reads the live `displayed` from the ref so
   // we don't have to rebuild the function (and re-render every cell) when
@@ -450,11 +440,10 @@ export function ModSearchGrid({
         }
         case "Enter":
         case " ":
-          if (!onSelectRef.current) return
           e.preventDefault()
           // Clear so the user can type the next mod straight away (#397) —
           // unless it wasn't placed, so they can see what they asked for.
-          if (onSelectRef.current(mod) !== false) setQuery("")
+          if (onSelectRef.current(mod)) setQuery("")
           focusInput()
           break
         case "Escape":
@@ -492,11 +481,11 @@ export function ModSearchGrid({
                 // An empty box matches everything, so Enter would place the
                 // top-drain mod — a stray second Enter, or a held key, would
                 // fill slots nobody asked for.
-                if (!onSelect || !query.trim()) return
+                if (!query.trim()) return
                 const first = firstLiveActionable()
                 if (!first) return
                 e.preventDefault()
-                if (onSelect(first) !== false) setQuery("")
+                if (onSelect(first)) setQuery("")
                 return
               }
               if (e.key === "Escape") {
@@ -620,8 +609,6 @@ export function ModSearchGrid({
         </p>
       ) : null}
 
-      {/* Positions stay stable under filters: non-matches dim but keep their
-          slot so the eye doesn't lose its spot. */}
       <div
         aria-label="Mod results"
         {...{ [MOD_SEARCH_GRID_ATTR]: true }}
@@ -634,27 +621,29 @@ export function ModSearchGrid({
         }}
       >
         {displayed.map((mod) => {
-          const isUsed = usedModNames?.has(mod.name) ?? false
-          const isConflict = conflictUniqueNames?.has(mod.uniqueName) ?? false
-          const isMatch = matches.has(mod.uniqueName)
-          const isFocusable = isMatch && !isUsed && !isConflict
+          const isUsed = usedModNames.has(mod.name)
+          const isConflict = conflictUniqueNames.has(mod.uniqueName)
           return (
             <PoolCardCell
               key={mod.uniqueName}
               mod={mod}
-              isMatch={isMatch}
+              isMatch={matches.has(mod.uniqueName)}
               isUsed={isUsed || isConflict}
-              isFocusable={isFocusable}
+              isFocusable={isActionable(
+                mod,
+                matches,
+                usedModNames,
+                conflictUniqueNames,
+              )}
               reason={incompatibilityReason(
                 mod,
                 selectedSlotKind,
                 isUsed,
                 isConflict,
               )}
-              draggable={!!onSelect}
               isDefault={defaultName === mod.uniqueName}
               registerRef={registerCardRef}
-              onSelect={cellOnSelect}
+              onSelect={handleSelect}
               onKeyDown={handlePoolKeyDown}
             />
           )
@@ -671,11 +660,10 @@ interface PoolCardCellProps {
   isFocusable: boolean
   /** When set, the card is dimmed for this reason; surfaced via a tooltip. */
   reason: string | null
-  draggable: boolean
   registerRef: (uniqueName: string, el: HTMLDivElement | null) => void
   /** The card Enter in the search box would place; marked with a ring. */
   isDefault: boolean
-  onSelect?: (mod: Mod) => boolean | void
+  onSelect: (mod: Mod) => boolean
   onKeyDown: (mod: Mod, e: React.KeyboardEvent<HTMLDivElement>) => void
 }
 
@@ -685,7 +673,6 @@ const PoolCardCell = memo(function PoolCardCell({
   isUsed,
   isFocusable,
   reason,
-  draggable,
   isDefault,
   registerRef,
   onSelect,
@@ -704,13 +691,13 @@ const PoolCardCell = memo(function PoolCardCell({
     (e: React.KeyboardEvent<HTMLDivElement>) => onKeyDown(mod, e),
     [mod, onKeyDown],
   )
-  const handleClick = useCallback(() => onSelect?.(mod), [mod, onSelect])
+  const handleClick = useCallback(() => onSelect(mod), [mod, onSelect])
   const handlePointerDown = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
-      if (!startDrag || !draggable || !isFocusable) return
+      if (!startDrag || !isFocusable) return
       startDrag({ kind: "pool", mod }, e)
     },
-    [startDrag, draggable, isFocusable, mod],
+    [startDrag, isFocusable, mod],
   )
   const cell = (
     <div
@@ -735,13 +722,13 @@ const PoolCardCell = memo(function PoolCardCell({
         // `is-drag-source` class on this element — see globals.css. Using
         // a class avoids the re-render storm that came with subscribing
         // every pool card to drag state.
-        isFocusable && draggable && "cursor-grab active:cursor-grabbing",
+        isFocusable && "cursor-grab active:cursor-grabbing",
       )}
     >
       <ModCard
         mod={mod}
         lazyArt
-        onClick={onSelect && !isUsed ? handleClick : undefined}
+        onClick={!isUsed ? handleClick : undefined}
         // No opacity transition: this re-dims on every keystroke, and a fade
         // there smears the grid while the matches have already jumped.
         className={cn(

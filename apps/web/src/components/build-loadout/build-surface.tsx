@@ -36,9 +36,8 @@ interface BuildSurfaceProps {
   layout: BuildLayout
   loadout: Loadout
   arcaneConfig: ArcaneSlotConfig
-  /** Passed to both the stacked and the popover sidebar; the placed mods and
-   *  arcanes come from `loadout`. */
-  sidebarProps: Omit<ItemSidebarProps, "placedMods" | "placedArcanes">
+  /** What the stacked and the popover sidebar need beyond the props above. */
+  sidebarProps: Pick<ItemSidebarProps, "extras" | "capacity" | "edit">
   topBar?: ReactNode
   /**
    * - "row": popover + topBar in a horizontal flex (edit).
@@ -78,6 +77,8 @@ export function BuildSurface({
 }: BuildSurfaceProps) {
   const sidebarProps: ItemSidebarProps = {
     ...sidebarBase,
+    item,
+    category,
     placedMods: loadout.placed,
     placedArcanes: loadout.arcanes,
   }

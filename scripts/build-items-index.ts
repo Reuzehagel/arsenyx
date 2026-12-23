@@ -16,7 +16,6 @@ import { spawnSync } from "node:child_process"
 import { mkdir, rm, writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
 
-import type { HelminthAbility } from "@arsenyx/shared/warframe/build-data"
 import {
   CATALOG_FILES,
   ITEM_DETAIL_DIR,
@@ -29,20 +28,23 @@ import {
   KITGUN_LOADERS,
 } from "@arsenyx/shared/warframe/kitgun-data"
 import { isPlexusMod } from "@arsenyx/shared/warframe/mods"
-import type { Arcane, Mod } from "@arsenyx/shared/warframe/types"
+import type {
+  Arcane,
+  Mod,
+  HelminthAbility,
+} from "@arsenyx/shared/warframe/types"
 import {
   ZAW_GRIPS,
   ZAW_LINKS,
   ZAW_STRIKES,
 } from "@arsenyx/shared/warframe/zaw-data"
 
-import { ARCANE_KEEP, ARCANE_SLOT_FALLBACKS } from "../data/curated/arcane-keep"
 import { DE_MISSING_ARCANES } from "../data/curated/de-missing-arcanes"
 import { DE_MISSING_MODS } from "../data/curated/de-missing-mods"
-import { EXALTED_STANCES } from "../data/curated/exalted-stances"
 import { FRAME_POLARITY_OVERRIDES } from "../data/curated/frame-polarities"
 import { OPERATOR_IMAGE_FIXES } from "../data/curated/operator-images"
 import { RELEASE_HISTORY } from "../data/curated/release-history"
+import { UNMODDABLE_WIKI_ONLY } from "../data/curated/weapon-drops"
 import { WIKI_ALIASES } from "../data/curated/wiki-aliases"
 import { buildBrowseIndex } from "./build/browse-index"
 import { injectMissingDeMods } from "./build/de-missing-mods"
@@ -72,15 +74,10 @@ import {
 } from "./build/merge-weapons"
 import { countsFromCatalog, writeMeta } from "./build/meta"
 import { buildModConflicts } from "./build/mod-conflicts"
-import {
-  ATMOSPHERE_SLOT,
-  primeFamily,
-  UNMODDABLE_WIKI_ONLY,
-} from "./build/names"
+import { ATMOSPHERE_SLOT, primeFamily } from "./build/names"
 import {
   CATALOG_DIR,
   CATALOG_OUT_DIR as OUT_DIR,
-  REPO_ROOT,
   WIKI_IMAGE_CACHE,
 } from "./build/paths"
 import {
@@ -97,6 +94,7 @@ import { resolveImages } from "./build/resolve-images"
 import { validateOutputs } from "./build/validate-output"
 import { readWikiModFlags } from "./build/wiki-mod-flags"
 import { writeItemDetails } from "./build/write-details"
+import { REPO_ROOT } from "./lib/repo"
 
 const DETAIL_DIR = resolve(OUT_DIR, ITEM_DETAIL_DIR)
 
@@ -130,12 +128,21 @@ function imageUrlByFile(
   return out
 }
 
+/** Write one top-level catalog file. */
+async function emit(
+  file: (typeof CATALOG_FILES)[keyof typeof CATALOG_FILES],
+  value: unknown,
+  note: string,
+): Promise<void> {
+  const body = JSON.stringify(value)
+  await writeFile(resolve(OUT_DIR, file), body, "utf8")
+  console.log(`  OK  ${file} (${note}, ${(body.length / 1024).toFixed(1)} KB)`)
+}
+
 async function main() {
   console.log(`Output dir: ${OUT_DIR}\n`)
 
   // ---------- 1. Read everything from disk ----------
-  validateCuratedPools()
-
   const deWeapons = readDeWeapons()
   const deFramesBlob = readDeFrames()
   const deSentinelsBlob = readDeSentinels()
@@ -347,7 +354,6 @@ async function main() {
     wikiModsBlob,
     wikiArcanesBlob,
     deArcanes: missingArcanes.upgrades,
-    exaltedStances: EXALTED_STANCES,
     operatorWikiImages: new Map(
       operators.flatMap((o) => {
         const image =
@@ -406,30 +412,29 @@ async function main() {
     )
   }
 
-  const { mods: rawMergedMods, counts: modCounts } = mergeMods({
+  const { mods: rawMergedMods, total: modsConsidered } = mergeMods({
     upgrades: missing.upgrades,
     modSets: deUpgrades.ExportModSet,
     avionics: deUpgrades.ExportAvionics,
     pePlus: pePlusUpgrades,
     wiki: wikiMods,
   })
+  validateCuratedPools(new Set(rawMergedMods.map((m) => m.compatName)))
   let mergedMods = rawMergedMods.map((m) => ({
     ...m,
     imageName: imageByUniqueName.get(m.uniqueName),
   }))
-  stats.mods.de = modCounts.total
-  stats.mods.kept = modCounts.kept
+  stats.mods.de = modsConsidered
+  stats.mods.kept = rawMergedMods.length
 
   const allMergedArcanes = mergeArcanes(missingArcanes.upgrades)
   // DE ships per-ability-slot copies of some arcanes (Arcane Steadfast has
   // 5 records — one per ability + on-cast) and a handful of cut entries
   // (e.g. "Arcane Liquid") that aren't in-game. `wikiArcaneNames` (built in
   // the single arcane-module walk above) is the canonical in-game list;
-  // intersect against it to drop both. `ARCANE_KEEP` rescues verified real
-  // arcanes the wiki module has momentarily dropped (see arcane-keep.ts), so a
-  // wiki hiccup can't silently delete obtainable content.
-  const mergedArcanes = allMergedArcanes.filter(
-    (a) => wikiArcaneNames.has(a.uniqueName) || ARCANE_KEEP.has(a.uniqueName),
+  // intersect against it to drop both.
+  const mergedArcanes = allMergedArcanes.filter((a) =>
+    wikiArcaneNames.has(a.uniqueName),
   )
   const arcanesWithImages = mergedArcanes.map((a) => ({
     ...a,
@@ -438,23 +443,20 @@ async function main() {
     imageName:
       arcaneArtUrlByUniqueName.get(a.uniqueName) ??
       imageByUniqueName.get(a.uniqueName),
-    // Wiki `Type` is authoritative; the curated fallback covers rows that
-    // are present but missing `Type` (see ARCANE_SLOT_FALLBACKS — an
-    // un-routable arcane vanishes from every slot picker, #284).
-    slotType:
-      arcaneSlotByUniqueName.get(a.uniqueName) ??
-      ARCANE_SLOT_FALLBACKS[a.uniqueName],
+    slotType: arcaneSlotByUniqueName.get(a.uniqueName),
   }))
 
   // ---------- 7. Build items-index.json ----------
-  const { byCategory, details, releaseHistoryResolved } = buildBrowseIndex({
-    mergedFrames,
-    operators,
-    mergedWeapons,
-    mergedCompanions,
-    imageByUniqueName,
-    stats,
-  })
+  const { byCategory, details, emitted, releaseHistoryResolved } =
+    buildBrowseIndex({
+      mergedFrames,
+      operators,
+      mergedWeapons,
+      mergedCompanions,
+      imageByUniqueName,
+    })
+  stats.frames.emitted = emitted.frames
+  stats.weapons.emitted = emitted.weapons
 
   // ---------- 8. Expand mod `compat` to per-item lists ----------
   // See scripts/build/expand-compat.ts for the three-case routing. Output
@@ -544,18 +546,12 @@ async function main() {
   await rm(OUT_DIR, { recursive: true, force: true })
   await mkdir(OUT_DIR, { recursive: true })
 
-  const indexJson = JSON.stringify(byCategory)
-  await writeFile(resolve(OUT_DIR, CATALOG_FILES.itemsIndex), indexJson, "utf8")
-  console.log(
-    `\n  OK  items-index.json (${(indexJson.length / 1024).toFixed(1)} KB)`,
+  await emit(
+    CATALOG_FILES.itemsIndex,
+    byCategory,
+    `${nextCounts.itemCount} items`,
   )
-
-  await writeFile(
-    resolve(OUT_DIR, CATALOG_FILES.mods),
-    JSON.stringify(mergedMods),
-    "utf8",
-  )
-  console.log(`  OK  mods-all.json (${mergedMods.length} mods)`)
+  await emit(CATALOG_FILES.mods, mergedMods, `${mergedMods.length} mods`)
 
   // Emitted mods with no resolved wiki record (wikiKeyByUniqueName). Their
   // wiki-sourced flags (IsExilus, Tradable, Conclave) silently default, so
@@ -577,28 +573,23 @@ async function main() {
     .filter((m) => !m.tradable)
     .map((m) => m.uniqueName)
     .sort()
-  await writeFile(
-    resolve(OUT_DIR, CATALOG_FILES.modTradable),
-    JSON.stringify(nonTradable),
-    "utf8",
-  )
-  console.log(`  OK  mod-tradable.json (${nonTradable.length} non-tradable)`)
-
-  await writeFile(
-    resolve(OUT_DIR, CATALOG_FILES.modConflicts),
-    JSON.stringify(modConflicts),
-    "utf8",
-  )
-  console.log(
-    `  OK  mod-conflicts.json (${Object.keys(modConflicts).length} mods)`,
+  await emit(
+    CATALOG_FILES.modTradable,
+    nonTradable,
+    `${nonTradable.length} non-tradable`,
   )
 
-  await writeFile(
-    resolve(OUT_DIR, CATALOG_FILES.arcanes),
-    JSON.stringify(arcanesWithImages),
-    "utf8",
+  await emit(
+    CATALOG_FILES.modConflicts,
+    modConflicts,
+    `${Object.keys(modConflicts).length} mods`,
   )
-  console.log(`  OK  arcanes-all.json (${arcanesWithImages.length} arcanes)`)
+
+  await emit(
+    CATALOG_FILES.arcanes,
+    arcanesWithImages,
+    `${arcanesWithImages.length} arcanes`,
+  )
 
   // Helminth abilities — derived from merged frames + DE's separate
   // ExportAbilities array (which holds the Helminth-native ones). DE
@@ -615,16 +606,18 @@ async function main() {
       `  WARN subsumable-abilities.ts: "${miss}" matches no emitted frame ability — it is missing from the Helminth picker`,
     )
   }
-  const helminth = helminthRaw.map((a) => ({
-    ...withAbilityStats(a),
-    imageName: imageByUniqueName.get(a.uniqueName) ?? a.imageName,
+  const helminth = helminthRaw.map(({ uniqueName, name, ...rest }) => ({
+    uniqueName,
+    name,
+    imageName: imageByUniqueName.get(uniqueName),
+    ...rest,
+    stats: abilityStats({ uniqueName, name }),
   })) satisfies HelminthAbility[]
-  await writeFile(
-    resolve(OUT_DIR, CATALOG_FILES.helminthAbilities),
-    JSON.stringify(helminth),
-    "utf8",
+  await emit(
+    CATALOG_FILES.helminthAbilities,
+    helminth,
+    `${helminth.length} abilities`,
   )
-  console.log(`  OK  helminth-abilities.json (${helminth.length} abilities)`)
 
   // Image map: uniqueName → current imageName for every entity a saved build
   // can reference (items, mods, arcanes, helminth abilities). Builds persist a
@@ -645,37 +638,29 @@ async function main() {
   for (const m of mergedMods) addImage(m.uniqueName, m.imageName)
   for (const a of arcanesWithImages) addImage(a.uniqueName, a.imageName)
   for (const h of helminth) addImage(h.uniqueName, h.imageName)
-  const imageMapBody = JSON.stringify(imageMap)
-  await writeFile(
-    resolve(OUT_DIR, CATALOG_FILES.imageMap),
-    imageMapBody,
-    "utf8",
-  )
-  console.log(
-    `  OK  image-map.json (${Object.keys(imageMap).length} entries, ${(imageMapBody.length / 1024).toFixed(1)} KB)`,
+  await emit(
+    CATALOG_FILES.imageMap,
+    imageMap,
+    `${Object.keys(imageMap).length} entries`,
   )
 
   // Incarnon evolution trees — verbatim passthrough from the curated
   // shared module (lazy-fetched by the editor sidebar).
-  const incarnonBody = JSON.stringify(INCARNON_EVOLUTIONS)
-  await writeFile(
-    resolve(OUT_DIR, CATALOG_FILES.incarnonEvolutions),
-    incarnonBody,
-    "utf8",
-  )
-  console.log(
-    `  OK  incarnon-evolutions.json (${Object.keys(INCARNON_EVOLUTIONS).length} weapons, ${(incarnonBody.length / 1024).toFixed(1)} KB)`,
+  await emit(
+    CATALOG_FILES.incarnonEvolutions,
+    INCARNON_EVOLUTIONS,
+    `${Object.keys(INCARNON_EVOLUTIONS).length} weapons`,
   )
 
   // Modular (Kitgun/Zaw) stat reconstruction tables — fetched by the build
   // editor to recompute a chamber's stats from the selected grip + loader.
-  const modularBody = JSON.stringify(modularData)
-  await writeFile(resolve(OUT_DIR, CATALOG_FILES.modular), modularBody, "utf8")
   const kitgunChambers =
     Object.keys(modularData.kitgun.primary).length +
     Object.keys(modularData.kitgun.secondary).length
-  console.log(
-    `  OK  modular.json (${kitgunChambers} kitgun chambers, ${Object.keys(modularData.kitgun.loaders).length} loaders, ${Object.keys(modularData.zaw.strikes).length} zaw strikes, ${(modularBody.length / 1024).toFixed(1)} KB)`,
+  await emit(
+    CATALOG_FILES.modular,
+    modularData,
+    `${kitgunChambers} kitgun chambers, ${Object.keys(modularData.kitgun.loaders).length} loaders, ${Object.keys(modularData.zaw.strikes).length} zaw strikes`,
   )
 
   // Guard the runtime stat-reconstruction coupling: a kitgun chamber's stats
@@ -707,17 +692,16 @@ async function main() {
     if (url) zawImages[c.name] = url
   }
   const zawTotal = ZAW_STRIKES.length + ZAW_GRIPS.length + ZAW_LINKS.length
-  await writeFile(
-    resolve(OUT_DIR, CATALOG_FILES.zawImages),
-    JSON.stringify(zawImages),
-    "utf8",
+  const zawResolved = Object.keys(zawImages).length
+  await emit(
+    CATALOG_FILES.zawImages,
+    zawImages,
+    `${zawResolved}/${zawTotal} components`,
   )
-  if (Object.keys(zawImages).length < zawTotal) {
+  if (zawResolved < zawTotal) {
     console.warn(
-      `  WARN zaw-images.json resolved ${Object.keys(zawImages).length}/${zawTotal} — some component textures missing from the manifest`,
+      `  WARN ${CATALOG_FILES.zawImages}: some component textures missing from the manifest`,
     )
-  } else {
-    console.log(`  OK  zaw-images.json (${zawTotal} components)`)
   }
 
   // Kitgun grip/loader picker thumbnails. Each part carries its DE
@@ -730,17 +714,16 @@ async function main() {
     if (url) kitgunImages[c.name] = url
   }
   const kitgunTotal = KITGUN_GRIPS.length + KITGUN_LOADERS.length
-  await writeFile(
-    resolve(OUT_DIR, CATALOG_FILES.kitgunImages),
-    JSON.stringify(kitgunImages),
-    "utf8",
+  const kitgunResolved = Object.keys(kitgunImages).length
+  await emit(
+    CATALOG_FILES.kitgunImages,
+    kitgunImages,
+    `${kitgunResolved}/${kitgunTotal} components`,
   )
-  if (Object.keys(kitgunImages).length < kitgunTotal) {
+  if (kitgunResolved < kitgunTotal) {
     console.warn(
-      `  WARN kitgun-images.json resolved ${Object.keys(kitgunImages).length}/${kitgunTotal} — some component textures missing from the manifest`,
+      `  WARN ${CATALOG_FILES.kitgunImages}: some component textures missing from the manifest`,
     )
-  } else {
-    console.log(`  OK  kitgun-images.json (${kitgunTotal} components)`)
   }
 
   // Incarnon Genesis adapter icons. The adapters aren't catalog items, so
@@ -756,19 +739,17 @@ async function main() {
     const url = adapterByFile.get(file)
     if (url) incarnonAdapterImages[name] = url
   }
-  await writeFile(
-    resolve(OUT_DIR, CATALOG_FILES.incarnonAdapterImages),
-    JSON.stringify(incarnonAdapterImages),
-    "utf8",
-  )
   const adapterTotal = Object.keys(INCARNON_GENESIS_IMAGES).length
   const adapterResolved = Object.keys(incarnonAdapterImages).length
+  await emit(
+    CATALOG_FILES.incarnonAdapterImages,
+    incarnonAdapterImages,
+    `${adapterResolved}/${adapterTotal} adapters`,
+  )
   if (adapterResolved < adapterTotal) {
     console.warn(
-      `  WARN incarnon-adapter-images.json resolved ${adapterResolved}/${adapterTotal} — some adapter textures missing from the manifest`,
+      `  WARN ${CATALOG_FILES.incarnonAdapterImages}: some adapter textures missing from the manifest`,
     )
-  } else {
-    console.log(`  OK  incarnon-adapter-images.json (${adapterTotal} adapters)`)
   }
 
   // Per-item detail files (items/<cat>/<slug>.json).
@@ -781,7 +762,6 @@ async function main() {
 
   await writeMeta(OUT_DIR, nextCounts)
 
-  // Report
   await writeFile(
     resolve(OUT_DIR, CATALOG_FILES.report),
     JSON.stringify(

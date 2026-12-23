@@ -2,11 +2,9 @@ import type { SlotId } from "@arsenyx/shared/warframe/build-data"
 import { createContext, useContext } from "react"
 
 /**
- * Which placed card the pointer is currently over, for the single rank-hotkey
- * owner in editor-shell. Only one card can be hovered at a time, so routing
- * `-`/`+` through one owner (hovered ?? selected) is what stops the old
- * multi-fire: a *selected* mod slot and a *separately hovered* one would each
- * register their own window listener and both rank on a single keypress.
+ * The placed card under the pointer. The editor shell has the one `-`/`+`
+ * listener and ranks `hovered ?? selected`, so a selected slot and a separately
+ * hovered one can't both rank on one press.
  */
 export type RankHoverTarget =
   | { kind: "mod"; id: SlotId }

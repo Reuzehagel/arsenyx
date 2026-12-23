@@ -15,6 +15,12 @@ export const BEAST_CLAW_MOD_PATHS: readonly string[] = [
   "/Sets/Hunter/",
 ]
 
+/** Beast claws equip a Posture (stance) mod in a slot that is always Penjaga
+ *  (wiki.warframe.com/w/Companion: "Beast Claw Stance Mods and Slots all use
+ *  the Penjaga Polarity"). Neither DE nor the wiki module gives them a
+ *  StancePolarity, and without one the editor shows no stance slot. */
+export const BEAST_CLAW_STANCE_POLARITY = "penjaga"
+
 /** Extra pools a wiki-only beast claw (Class "Claws (Beast)") gets from the
  *  companion that wields it (wiki `Users[0]`, e.g. "Adarza Kavat"). Routes
  *  Swipe-style class-specific claw mods (compat "Kavat Claws" / "Kubrow

@@ -14,8 +14,7 @@ interface PartPickerCardProps {
   options: { name: string; hint?: string }[]
   onChange: (name: string) => void
   readOnly: boolean
-  /** Resolved component-name → thumbnail URL map (pass the data, not the
-   *  query, so this stays agnostic to the underlying data source). */
+  /** Component name → image name. */
   images: Record<string, string> | undefined
 }
 

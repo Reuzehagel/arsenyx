@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
 import { KbdKey } from "@/components/kbd-key"
 import {
@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { KbdGroup } from "@/components/ui/kbd"
+import { createOpener } from "@/lib/hooks/create-opener"
 import {
   HOTKEYS,
   HOTKEY_LIST,
@@ -16,26 +17,21 @@ import {
   useHotkey,
 } from "@/lib/hooks/hotkeys"
 
-const OPEN_EVENT = "arsenyx:open-cheat-sheet"
+const cheatSheet = createOpener()
+export const openHotkeyCheatSheet = () => cheatSheet.open()
 
 /**
  * Global keyboard cheat-sheet. Renders the `HOTKEYS` list, opened by `?`
  * (Shift+/) anywhere on the site or by the keyboard button in the header.
  *
  * Mounted once at the root so the listener and dialog state live above any
- * route. The header button uses `openHotkeyCheatSheet()` to dispatch a window
- * event — avoids prop-drilling without introducing a context.
+ * route.
  */
 export function HotkeyCheatSheet() {
   const [open, setOpen] = useState(false)
 
   useHotkey(HOTKEYS.cheatSheet, () => setOpen(true))
-
-  useEffect(() => {
-    const onOpen = () => setOpen(true)
-    window.addEventListener(OPEN_EVENT, onOpen)
-    return () => window.removeEventListener(OPEN_EVENT, onOpen)
-  }, [])
+  cheatSheet.useOnOpen(() => setOpen(true))
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -78,9 +74,4 @@ export function HotkeyCheatSheet() {
       </DialogContent>
     </Dialog>
   )
-}
-
-/** Open the cheat-sheet from anywhere — used by the header keyboard button. */
-export function openHotkeyCheatSheet() {
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT))
 }

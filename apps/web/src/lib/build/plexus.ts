@@ -3,10 +3,11 @@ import {
   normalSlotId,
   type PlacedMod,
   type SlotId,
+  slotIndex,
+  slotKind,
 } from "@arsenyx/shared/warframe/build-data"
 import type { PlexusSlotKind } from "@arsenyx/shared/warframe/mods"
-
-import { slotIndex, slotKind } from "./slot-id"
+import { PLEXUS_SLOT_COUNTS } from "@arsenyx/shared/warframe/plexus"
 
 interface PlexusGroup {
   kind: PlexusSlotKind
@@ -18,32 +19,36 @@ interface PlexusGroup {
   consumesDrain: boolean
 }
 
-/** Plexus normal-slot layout in render (and picker-tab) order. Indices map
- *  left-to-right: 0..7 integrated, 8..10 battle, 11..13 tactical. The aura
- *  slot sits inside the Integrated section. */
+/** Plexus normal-slot layout in render, picker-tab and slot-index order. The
+ *  aura slot sits inside the Integrated section. */
 export const PLEXUS_GROUPS: readonly PlexusGroup[] = [
   {
     kind: "integrated",
     label: "Integrated",
-    count: 8,
+    count: PLEXUS_SLOT_COUNTS.integrated,
     formable: true,
     consumesDrain: true,
   },
   {
     kind: "battle",
     label: "Battle",
-    count: 3,
+    count: PLEXUS_SLOT_COUNTS.battle,
     formable: false,
     consumesDrain: false,
   },
   {
     kind: "tactical",
     label: "Tactical",
-    count: 3,
+    count: PLEXUS_SLOT_COUNTS.tactical,
     formable: false,
     consumesDrain: false,
   },
 ]
+
+/** Per normal slot, for `CapacityInput.normalSlotConsumesDrain`. */
+export const PLEXUS_CONSUMES_DRAIN: boolean[] = PLEXUS_GROUPS.flatMap((g) =>
+  Array.from({ length: g.count }, () => g.consumesDrain),
+)
 
 /** Group for a normal-slot index; null past the end of the layout. */
 export function plexusGroupForIndex(index: number): PlexusGroup | null {

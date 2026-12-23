@@ -16,22 +16,19 @@ import { UserAvatar } from "@/components/user-avatar"
 import { useProfilesFixture } from "@/dev/fixtures"
 import { profilesDirectoryQuery } from "@/lib/queries/profile-query"
 import { pageSeo } from "@/lib/seo"
-import {
-  parseDirectorySearch,
-  type DirectorySearchParams,
-} from "@/lib/util/directory-search"
+import { parseDirectorySearch } from "@/lib/util/directory-search"
 import { authorName } from "@/lib/util/user-display"
 
 export const Route = createFileRoute("/_app/users")({
   head: () => pageSeo("/users"),
   validateSearch: parseDirectorySearch,
-  loaderDeps: ({ search }): DirectorySearchParams => ({
+  loaderDeps: ({ search }) => ({
     page: search.page ?? 1,
     q: search.q,
   }),
   loader: ({ context, deps }) =>
     context.queryClient.ensureQueryData(
-      profilesDirectoryQuery(deps.page ?? 1, deps.q),
+      profilesDirectoryQuery(deps.page, deps.q),
     ),
   component: ProfilesDirectoryPage,
 })
@@ -40,7 +37,7 @@ function ProfilesDirectoryPage() {
   return (
     <DirectoryPage
       path="/users"
-      search={Route.useSearch()}
+      search={Route.useLoaderDeps()}
       title="Profiles"
       description="Build authors on Arsenyx. Search by display name or username."
       noun="profiles"
@@ -51,13 +48,12 @@ function ProfilesDirectoryPage() {
 }
 
 function Results() {
-  const search = Route.useSearch()
+  const search = Route.useLoaderDeps()
   const data = useProfilesFixture(
-    useSuspenseQuery(profilesDirectoryQuery(search.page ?? 1, search.q)).data,
+    useSuspenseQuery(profilesDirectoryQuery(search.page, search.q)).data,
   )
   return (
     <DirectoryGrid
-      path="/users"
       search={search}
       noun="profiles"
       emptyMessage="No profiles yet. Publish a build to show up here."

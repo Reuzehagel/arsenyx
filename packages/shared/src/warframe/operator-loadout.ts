@@ -14,9 +14,10 @@ export function isModularAmp(value: string | undefined): value is string {
 
 /** Validate an untrusted Amp value (share link, saved JSON). */
 export function parseOperatorAmp(raw: unknown): string | undefined {
-  if (raw === "mote-amp" || raw === "sirocco") return raw
-  if (typeof raw === "string" && isModularAmp(raw)) return raw
-  return undefined
+  if (typeof raw !== "string") return undefined
+  const prebuilt =
+    raw !== "custom" && OPERATOR_AMP_TYPES.some((t) => t.value === raw)
+  return prebuilt || isModularAmp(raw) ? raw : undefined
 }
 
 /** The five Focus schools (wiki Module:Focus/data `Schools`). */

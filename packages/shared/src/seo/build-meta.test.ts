@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   buildAuthor,
+  buildHead,
   buildMetaDescription,
   buildMetaTitle,
   resolveBuildImage,
@@ -114,6 +115,25 @@ describe("buildMetaDescription", () => {
         guide: { summary: "Guide  text" },
       }),
     ).toBe("Eidolon sniper. Guide text")
+  })
+})
+
+describe("buildHead", () => {
+  it("indexes only public builds", () => {
+    const b = { ...base, name: "x", description: null, guide: null }
+    expect(
+      buildHead({ ...b, visibility: "PUBLIC" }, "abc", "i.png"),
+    ).toMatchObject({
+      canonicalPath: "/builds/abc",
+      image: "i.png",
+      ogType: "article",
+    })
+    for (const visibility of ["UNLISTED", "PRIVATE"] as const) {
+      const head = buildHead({ ...b, visibility }, "abc", "i.png")
+      expect(head.noindex).toBe(true)
+      expect(head).not.toHaveProperty("canonicalPath")
+      expect(head).not.toHaveProperty("image")
+    }
   })
 })
 
