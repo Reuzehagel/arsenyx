@@ -75,7 +75,7 @@ describe("writeSnapshot", () => {
 describe("detail variants", () => {
   // The purge list and the handler's dispatch come from one table: every URL
   // invalidateBuilds evicts must be a variant the handler serves, and every
-  // variant must be evicted. `meta` twice: the legacy `?embed=1` alias.
+  // variant must be evicted.
   it("purges every URL the handler serves a variant on", () => {
     const served = detailCachePaths("abc").map((path) => {
       const url = new URL(path, "http://api.test")
@@ -84,7 +84,7 @@ describe("detail variants", () => {
         req: { query: (k: string) => url.searchParams.get(k) ?? undefined },
       } as never)
     })
-    expect(served.sort()).toEqual(["full", "meta", "meta", "noView"])
+    expect(served.sort()).toEqual(["full", "meta", "noView"])
   })
 })
 
@@ -120,7 +120,6 @@ describe("invalidateBuilds", () => {
     expect(evicted.sort()).toEqual(
       [
         "http://api.test/builds/abc",
-        "http://api.test/builds/abc?embed=1",
         "http://api.test/builds/abc?meta=1",
         "http://api.test/builds/abc?view=0",
       ].sort(),

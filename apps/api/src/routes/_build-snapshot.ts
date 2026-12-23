@@ -77,12 +77,8 @@ const DETAIL_VARIANTS = {
 
 export type DetailVariant = keyof typeof DETAIL_VARIANTS
 
-// What web Workers released before `?meta=1` send; the two Workers deploy
-// independently. Remove once the `?meta=1` Worker is live.
-const LEGACY_META_QUERY = "?embed=1"
-
 export function detailVariant(c: Context): DetailVariant {
-  if (c.req.query("meta") === "1" || c.req.query("embed") === "1") return "meta"
+  if (c.req.query("meta") === "1") return "meta"
   if (c.req.query("view") === "0") return "noView"
   return "full"
 }
@@ -90,9 +86,7 @@ export function detailVariant(c: Context): DetailVariant {
 /** Every edge-cache URL of a build's detail. A purge that missed one would
  *  keep leaking a PRIVATE/deleted build through it until TTL expiry. */
 export function detailCachePaths(slug: string): string[] {
-  return [...Object.values(DETAIL_VARIANTS), LEGACY_META_QUERY].map(
-    (q) => `/builds/${slug}${q}`,
-  )
+  return Object.values(DETAIL_VARIANTS).map((q) => `/builds/${slug}${q}`)
 }
 
 // ---------------------------------------------------------------------------
