@@ -169,9 +169,9 @@ model Build {
   organizationId    String?
   organization      Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   // When the build was last put under its current org (create or PATCH), null
-  // when it has none or was tagged before this was recorded. For the org's
-  // `authorGraceMinutes` after, its author may still delete it or move it out
-  // (inOrgGrace in _build-visibility.ts), so a wrong org can be undone.
+  // when it has none or was tagged before this was recorded. For an hour after,
+  // its author may still delete it or move it out (ORG_GRACE_MS in
+  // _build-visibility.ts), so a build put in the wrong org can be taken back.
   organizationSince DateTime?
 
   // When true and the build is published under an organization, the
@@ -201,8 +201,7 @@ model Build {
   // shipping buildData. `formaCalcVersion` records which derivation produced
   // it (0 = never computed, e.g. pre-backfill rows) so a calc fix can target
   // only stale rows; `catalogVersion` records the game-data snapshot it was
-  // computed against. See packages/shared/src/warframe/forma.ts and
-  // apps/web/scripts/recompute-forma.ts.
+  // computed against. See packages/shared/warframe/forma.ts + recompute-forma.ts.
   formaCount       Int     @default(0)
   formaCalcVersion Int     @default(0)
   catalogVersion   String?
@@ -288,9 +287,8 @@ model BuildViewDay {
 }
 
 // Append-only edit log for a build. One row per save, carrying who saved it,
-// when, and a small server-computed change list. Only some rows of org builds
-// also keep the build itself (`snapshot`): at 5-80 KB each they would dwarf the
-// table.
+// when, and a small server-computed change list — deliberately NOT a snapshot
+// of buildData, which runs 5-80 KB per build and would dwarf the table.
 //
 // This is also the only place edit attribution exists: `canMutateBuild`
 // (routes/_build-visibility.ts) lets any member of the owning org edit an org build, and
@@ -333,7 +331,7 @@ enum BuildRevisionKind {
   EDITED
 }
 
-// Tombstone for every build deleted through deleteBuild (_build-deletions.ts):
+// Tombstone for every build deleted through deleteBuild (_build-snapshot.ts):
 // who deleted it and a copy of the row, its guide, partner ids, votes and
 // bookmarks, so a deletion can be explained and undone without a backup
 // restore (revisions, view days and fork links are not kept). An org's admins
