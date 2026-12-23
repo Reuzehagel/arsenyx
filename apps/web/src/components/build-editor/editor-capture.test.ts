@@ -1,4 +1,8 @@
 import type { SavedVariant } from "@arsenyx/shared/warframe/build-data"
+import {
+  SYNTHETIC_VARIANT_ID,
+  SYNTHETIC_VARIANT_LABEL,
+} from "@arsenyx/shared/warframe/variants"
 import { describe, expect, it } from "vitest"
 
 import type { ExtrasState } from "@/lib/build/extras"
@@ -40,5 +44,14 @@ describe("captureBuildData", () => {
 
   it("leaves it absent for a normal frame", () => {
     expect(capture([variant("a")], 0).formIndex).toBeUndefined()
+  })
+
+  it("keeps the guide of a synthetic variant left on its own", () => {
+    const main = {
+      ...variant(SYNTHETIC_VARIANT_ID),
+      label: SYNTHETIC_VARIANT_LABEL,
+      guideDescription: "text",
+    }
+    expect(capture([main], 0).variants?.[0].guideDescription).toBe("text")
   })
 })
