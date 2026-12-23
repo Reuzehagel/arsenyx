@@ -1,13 +1,22 @@
 import type {
+  Attack,
   Gun,
+  Melee,
   ModularData,
   ModularKitguns,
 } from "@arsenyx/shared/warframe/types"
+import {
+  ZAW_GRIPS,
+  ZAW_LINKS,
+  ZAW_STRIKES,
+} from "@arsenyx/shared/warframe/zaw-data"
 import { describe, expect, it } from "vitest"
 
+import balla from "../../../public/data/items/melee/balla.json"
+import dokrahm from "../../../public/data/items/melee/dokrahm.json"
 import catchmoon from "../../../public/data/items/secondary/catchmoon-secondary.json"
 import modular from "../../../public/data/modular.json"
-import { adjustChamberForKitgun } from "./modular"
+import { adjustChamberForKitgun, adjustStrikeForZaw } from "./modular"
 import { calculateWeaponStats } from "./weapon"
 
 const MODULAR: ModularKitguns = {
@@ -165,5 +174,39 @@ describe("shipped modular.json", () => {
     const s = stats("Haymaker")
     expect(s.fireRate.modified).toBeCloseTo(1.17)
     expect(s.totalDamage.modified).toBeCloseTo(460) // 269 heat + 191 impact
+  })
+})
+
+describe("adjustStrikeForZaw with the shipped modular.json", () => {
+  const { zaw } = modular as unknown as ModularData
+  const attack = (strike: unknown, name: string, grip: string, link: string) =>
+    adjustStrikeForZaw(strike as Melee, name, grip, link, zaw).attacks![0]!
+  const total = (a: Attack) =>
+    Object.values(a.damage as Record<string, number>).reduce((x, y) => x + y, 0)
+
+  // Expected values from the combination table on the wiki's Zaw page.
+  it("matches the wiki for one-handed zaws", () => {
+    const korb = attack(balla, "Balla", "Korb", "Vargeet Jai")
+    expect(total(korb)).toBeCloseTo(248)
+    expect(korb.crit_chance).toBeCloseTo(25)
+    expect(korb.status_chance).toBeCloseTo(14)
+    expect(korb.speed).toBeCloseTo(0.949)
+
+    const peye = attack(balla, "Balla", "Peye", "Jai")
+    expect(total(peye)).toBeCloseTo(216)
+    expect(peye.speed).toBeCloseTo(1.166)
+  })
+
+  it("scales damage by the strike's multiplier on a two-handed grip", () => {
+    const a = attack(dokrahm, "Dokrahm", "Jayap", "Jai")
+    expect(total(a)).toBeCloseTo((309 - 4) * 0.93)
+    expect(a.speed).toBeCloseTo(1.083)
+  })
+
+  it("has stats for every part the picker offers", () => {
+    const names = (parts: { name: string }[]) => parts.map((p) => p.name).sort()
+    expect(Object.keys(zaw.strikes).sort()).toEqual(names(ZAW_STRIKES))
+    expect(Object.keys(zaw.grips).sort()).toEqual(names(ZAW_GRIPS))
+    expect(Object.keys(zaw.links).sort()).toEqual(names(ZAW_LINKS))
   })
 })

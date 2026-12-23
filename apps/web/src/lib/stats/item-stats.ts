@@ -6,7 +6,7 @@ import { isKitgunChamber } from "@arsenyx/shared/warframe/kitgun-data"
 import type {
   BrowseCategory,
   Gun,
-  ModularKitguns,
+  ModularData,
   Warframe,
 } from "@arsenyx/shared/warframe/types"
 import { isZawItem } from "@arsenyx/shared/warframe/zaw-data"
@@ -99,7 +99,8 @@ export function itemCompanionStats(
   })
 }
 
-/** Null unless the item is a weapon. `modular` is only needed for kitguns. */
+/** Null unless the item is a weapon. `modular` is only needed for kitguns
+ *  and zaws. */
 export function itemWeaponStats(
   item: DetailItem,
   category: BrowseCategory,
@@ -111,14 +112,20 @@ export function itemWeaponStats(
   }: PlacedInput & {
     extras: Partial<ExtrasState>
     incarnonStats?: SourcedStat[]
-    modular?: ModularKitguns
+    modular?: ModularData
   },
 ): WeaponStats | null {
   if (itemStatKind(item, category) !== "weapon") return null
   const { zawComponents: zaw, kitgunComponents: kitgun } = extras
   let weapon = item as unknown as Gun
   if (category === "melee" && isZawItem(item) && zaw) {
-    weapon = adjustStrikeForZaw(weapon, item.name, zaw.grip, zaw.link)
+    weapon = adjustStrikeForZaw(
+      weapon,
+      item.name,
+      zaw.grip,
+      zaw.link,
+      modular?.zaw,
+    )
   } else if (
     (category === "primary" || category === "secondary") &&
     isKitgunChamber(item.uniqueName) &&
@@ -130,7 +137,7 @@ export function itemWeaponStats(
       kitgunClass(category),
       kitgun.grip,
       kitgun.loader,
-      modular,
+      modular?.kitgun,
     )
   }
   const stats = calculateWeaponStats({

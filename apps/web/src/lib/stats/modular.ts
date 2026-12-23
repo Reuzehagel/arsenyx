@@ -7,13 +7,9 @@ import type {
   Gun,
   Melee,
   ModularKitguns,
+  ModularZaws,
   Weapon,
 } from "@arsenyx/shared/warframe/types"
-import {
-  getZawGrip,
-  getZawLink,
-  getZawStrike,
-} from "@arsenyx/shared/warframe/zaw-data"
 
 import { sumDamage } from "./weapon"
 
@@ -92,51 +88,48 @@ export function adjustChamberForKitgun<T extends AnyWeapon>(
   return adjusted
 }
 
-function adjustAttack(
-  attack: Attack,
-  strikeName: string,
-  gripName: string,
-  linkName: string,
-): Attack {
-  const strike = getZawStrike(strikeName)
-  const grip = getZawGrip(gripName)
-  const link = getZawLink(linkName)
-  if (!strike || !grip || !link) return attack
-
-  const isTwoHanded = !grip.oneHanded
-  const baseDamage: DamageTypes =
-    typeof attack.damage === "object" && attack.damage ? attack.damage : {}
-  const baseTotal = sumDamage(baseDamage)
-
-  let totalDamage = baseTotal + grip.damage + link.damage
-  if (isTwoHanded) totalDamage *= strike.twoHandedMultiplier
-
-  const scale = baseTotal > 0 ? totalDamage / baseTotal : 1
-  const scaledDamage: DamageTypes = {}
-  for (const [key, value] of Object.entries(baseDamage)) {
-    if (typeof value === "number") {
-      scaledDamage[key as keyof DamageTypes] = value * scale
-    }
-  }
-
-  return {
-    ...attack,
-    damage: scaledDamage,
-    crit_chance: (attack.crit_chance ?? 0) + link.crit,
-    status_chance: (attack.status_chance ?? 0) + link.status,
-    speed: (attack.speed ?? 1) + grip.speed + link.speed,
-  }
-}
-
+/**
+ * Combine a zaw strike with its grip and link: damage, crit, status and speed
+ * add up, then a two-handed grip scales the damage by the strike's multiplier.
+ * Returns the weapon unchanged when the data isn't loaded yet or a part isn't
+ * found.
+ */
 export function adjustStrikeForZaw<T extends AnyWeapon>(
   weapon: T,
   strikeName: string,
   gripName: string,
   linkName: string,
+  modular: ModularZaws | undefined,
 ): T {
-  if (!weapon.attacks || weapon.attacks.length === 0) return weapon
-  const adjustedAttacks = weapon.attacks.map((a) =>
-    adjustAttack(a, strikeName, gripName, linkName),
-  )
-  return { ...weapon, attacks: adjustedAttacks }
+  const strike = modular?.strikes[strikeName]
+  const grip = modular?.grips[gripName]
+  const link = modular?.links[linkName]
+  if (!strike || !grip || !link || !weapon.attacks?.length) return weapon
+
+  const attacks = weapon.attacks.map((attack): Attack => {
+    const baseDamage: DamageTypes =
+      typeof attack.damage === "object" && attack.damage ? attack.damage : {}
+    const baseTotal = sumDamage(baseDamage)
+
+    let totalDamage = baseTotal + grip.damage + link.damage
+    if (grip.twoHanded) totalDamage *= strike.twoHandedMultiplier
+
+    const scale = baseTotal > 0 ? totalDamage / baseTotal : 1
+    const damage: DamageTypes = {}
+    for (const [key, value] of Object.entries(baseDamage)) {
+      if (typeof value === "number") {
+        damage[key as keyof DamageTypes] = value * scale
+      }
+    }
+
+    return {
+      ...attack,
+      damage,
+      crit_chance: (attack.crit_chance ?? 0) + link.critChance * 100,
+      status_chance: (attack.status_chance ?? 0) + link.statusChance * 100,
+      // Not `attack.speed`: the catalog's already has a 0.917 grip in it.
+      speed: strike.speed + grip.speed + link.speed,
+    }
+  })
+  return { ...weapon, attacks }
 }
