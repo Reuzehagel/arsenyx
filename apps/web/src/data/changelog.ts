@@ -78,6 +78,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "The guide preview in the editor looks like the published guide, and hovering a mod that uses no capacity no longer shows a drain.",
       },
+      {
+        type: "fix",
+        description:
+          "Sirius & Orion now show each form's innate mod slot polarities: Vazarin, Naramon and Any on Sirius, Madurai, Naramon and Any on Orion.",
+      },
     ],
   },
   {

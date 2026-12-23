@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 
-import { rankUpDrift, type MergedFrame } from "./merge-frames"
+import type { DeFrame } from "./de-types"
+import { mergeFrame, rankUpDrift, type MergedFrame } from "./merge-frames"
 
 const frame = (name: string, category = "warframes") =>
   ({ name, category }) as MergedFrame
@@ -58,5 +59,34 @@ describe("rankUpDrift", () => {
       table,
     )
     expect(drift).toEqual([])
+  })
+})
+
+describe("mergeFrame wiki lookup", () => {
+  const de = (uniqueName: string, name: string) =>
+    ({ uniqueName, name, productCategory: "Suits" }) as DeFrame
+  const wiki = {
+    Warframes: {
+      "A & B": { InternalName: "", Polarities: ["Vazarin", "Madurai"] },
+      A: {
+        InternalName: "/x/ASuit",
+        Polarities: ["Vazarin", "Aura"],
+        AuraPolarity: "Vazarin",
+      },
+    },
+  }
+
+  it("prefers the row whose InternalName is the uniqueName", () => {
+    const unmatched = new Set<string>()
+    const merged = mergeFrame(de("/x/ASuit", "A & B"), { wiki, unmatched })
+    expect(merged.polarities).toEqual(["vazarin", "any"])
+    expect(merged.auraPolarity).toBe("vazarin")
+  })
+
+  it("falls back to the display name", () => {
+    const unmatched = new Set<string>()
+    const merged = mergeFrame(de("/x/Other", "A & B"), { wiki, unmatched })
+    expect(merged.polarities).toEqual(["vazarin", "madurai"])
+    expect(unmatched.size).toBe(0)
   })
 })

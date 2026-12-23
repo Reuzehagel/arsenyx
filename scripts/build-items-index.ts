@@ -41,7 +41,6 @@ import {
 
 import { DE_MISSING_ARCANES } from "../data/curated/de-missing-arcanes"
 import { DE_MISSING_MODS } from "../data/curated/de-missing-mods"
-import { FRAME_POLARITY_OVERRIDES } from "../data/curated/frame-polarities"
 import { OPERATOR_IMAGE_FIXES } from "../data/curated/operator-images"
 import { RELEASE_HISTORY } from "../data/curated/release-history"
 import { UNMODDABLE_WIKI_ONLY } from "../data/curated/weapon-drops"
@@ -253,7 +252,6 @@ async function main() {
       mergeFrame(de, {
         wiki: wikiFramesBlob,
         unmatched: frameUnmatched,
-        polarityOverrides: FRAME_POLARITY_OVERRIDES,
       }),
     )
   }
