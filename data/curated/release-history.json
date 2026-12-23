@@ -142,7 +142,7 @@
     "releaseDate": "2014-03-05",
     "vaulted": true
   },
-  "Arbucep (Atmosphere)": {
+  "Arbucep": {
     "releaseDate": "2025-10-15"
   },
   "Arca Plasmor": {
@@ -463,20 +463,18 @@
     "releaseDate": "2020-03-31",
     "vaulted": true
   },
-  "Cortege (Atmosphere)": {
+  "Cortege": {
     "releaseDate": "2020-08-25"
   },
   "Corufell": {
     "releaseDate": "2023-02-15"
   },
-  "Corvas (Atmosphere)": {
+  "Corvas": {
     "releaseDate": "2014-10-24"
   },
   "Corvas Prime": {
+    "releaseDate": "2022-03-28",
     "vaulted": true
-  },
-  "Corvas Prime (Atmosphere)": {
-    "releaseDate": "2022-03-28"
   },
   "Crescent Vulpaphyla": {
     "releaseDate": "2020-08-25"
@@ -496,7 +494,7 @@
   "Cycron": {
     "releaseDate": "2017-04-26"
   },
-  "Cyngas (Atmosphere)": {
+  "Cyngas": {
     "releaseDate": "2016-07-08"
   },
   "Cyte-09": {
@@ -626,7 +624,7 @@
   "Dual Coda Torxica": {
     "releaseDate": "2025-03-19"
   },
-  "Dual Decurion (Atmosphere)": {
+  "Dual Decurion": {
     "releaseDate": "2014-11-27"
   },
   "Dual Ether": {
@@ -764,7 +762,7 @@
   "Ferrox": {
     "releaseDate": "2017-03-09"
   },
-  "Fluctus (Atmosphere)": {
+  "Fluctus": {
     "releaseDate": "2014-12-19"
   },
   "Flux Rifle": {
@@ -891,7 +889,7 @@
     "releaseDate": "2018-09-25",
     "vaulted": true
   },
-  "Grattler (Atmosphere)": {
+  "Grattler": {
     "releaseDate": "2015-07-31"
   },
   "Grendel": {
@@ -1026,10 +1024,10 @@
   "Ignis Wraith": {
     "releaseDate": "2017-03-02"
   },
-  "Imperator (Atmosphere)": {
+  "Imperator": {
     "releaseDate": "2014-10-24"
   },
-  "Imperator Vandal (Atmosphere)": {
+  "Imperator Vandal": {
     "releaseDate": "2014-12-19"
   },
   "Inaros": {
@@ -1183,7 +1181,7 @@
   "Kunai": {
     "releaseDate": "2013-05-23"
   },
-  "Kuva Ayanga (Atmosphere)": {
+  "Kuva Ayanga": {
     "releaseDate": "2019-10-31"
   },
   "Kuva Brakk": {
@@ -1198,7 +1196,7 @@
   "Kuva Drakgoon": {
     "releaseDate": "2019-10-31"
   },
-  "Kuva Grattler (Atmosphere)": {
+  "Kuva Grattler": {
     "releaseDate": "2021-07-06"
   },
   "Kuva Hek": {
@@ -1258,14 +1256,12 @@
   "Lanka": {
     "releaseDate": "2013-05-23"
   },
-  "Larkspur (Atmosphere)": {
+  "Larkspur": {
     "releaseDate": "2019-03-08"
   },
   "Larkspur Prime": {
+    "releaseDate": "2023-03-15",
     "vaulted": true
-  },
-  "Larkspur Prime (Atmosphere)": {
-    "releaseDate": "2023-03-15"
   },
   "Laser Rifle": {
     "releaseDate": "2013-03-18"
@@ -1369,6 +1365,9 @@
     "releaseDate": "2021-09-08",
     "vaulted": true
   },
+  "Mandonel": {
+    "releaseDate": "2023-12-13"
+  },
   "Mara Detron": {
     "releaseDate": "2014-12-12"
   },
@@ -1382,7 +1381,7 @@
     "releaseDate": "2023-10-18",
     "vaulted": true
   },
-  "Mausolon (Atmosphere)": {
+  "Mausolon": {
     "releaseDate": "2020-08-25"
   },
   "Medjay Predasite": {
@@ -1414,7 +1413,7 @@
   "Miter": {
     "releaseDate": "2013-08-09"
   },
-  "Morgha (Atmosphere)": {
+  "Morgha": {
     "releaseDate": "2020-11-19"
   },
   "Multron": {
@@ -1637,7 +1636,7 @@
   "Perigale Prime": {
     "releaseDate": "2026-04-08"
   },
-  "Phaedra (Atmosphere)": {
+  "Phaedra": {
     "releaseDate": "2015-10-01"
   },
   "Phage": {
@@ -1689,7 +1688,7 @@
   "Prisma Dual Cleavers": {
     "releaseDate": "2015-07-10"
   },
-  "Prisma Dual Decurions (Atmosphere)": {
+  "Prisma Dual Decurions": {
     "releaseDate": "2020-12-11"
   },
   "Prisma Gorgon": {
@@ -2381,7 +2380,7 @@
   "Veldt": {
     "releaseDate": "2018-04-20"
   },
-  "Velocitus (Atmosphere)": {
+  "Velocitus": {
     "releaseDate": "2014-11-13"
   },
   "Velox": {
