@@ -65,6 +65,7 @@ export function ModGrid({
   placed,
   formaPolarities,
   edit,
+  polarityView = false,
   arcaneRow,
 }: {
   item: DetailItem
@@ -73,6 +74,8 @@ export function ModGrid({
   placed: Partial<Record<SlotId, PlacedMod>>
   formaPolarities: Partial<Record<SlotId, Polarity>>
   edit?: Omit<LoadoutEdit, "arcanes">
+  /** Show each slot's polarity instead of its mod. */
+  polarityView?: boolean
   arcaneRow?: React.ReactNode
 }) {
   const { normalSlotCount, auraSlotCount, showExilus, showStance } = layout
@@ -94,7 +97,7 @@ export function ModGrid({
     innate?: Polarity,
     options?: { disableForma?: boolean; hideDrain?: boolean },
   ) => {
-    const p = placed[id]
+    const p = polarityView ? undefined : placed[id]
     const slots = edit?.slots
     return {
       slotId: id,
@@ -106,6 +109,7 @@ export function ModGrid({
       selected: slots?.selected === id,
       alternate: p?.alternate,
       readOnly: !edit,
+      polarityView,
       hideDrain: options?.hideDrain ?? false,
       ...(slots && {
         onClick: () => slots.select(id),
@@ -146,7 +150,8 @@ export function ModGrid({
               <ModSlot
                 kind="stance"
                 slotPolarity={innates.stance}
-                mod={lockedStance.mod}
+                mod={polarityView ? undefined : lockedStance.mod}
+                polarityView={polarityView}
                 rank={lockedStance.rank}
                 readOnly
               />

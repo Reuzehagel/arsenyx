@@ -1,14 +1,16 @@
 import type { ModConflictMap } from "@arsenyx/shared/warframe/mods"
 import { hasModCapacity } from "@arsenyx/shared/warframe/slot-layout"
 import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
-import type { ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 
+import { Toggle } from "@/components/ui/toggle"
 import type { ArcaneSlotConfig, BuildLayout } from "@/lib/build/layout"
 import type { Loadout } from "@/lib/build/loadout"
 import type { DetailItem } from "@/lib/catalog"
 import { cn } from "@/lib/util/utils"
 
 import { BUILD_SLOT_ATTR, LOADOUT_TOPBAR_ATTR, topBarMarker } from "./dom-attrs"
+import { useIsAnyDragActive } from "./drag-controller"
 import {
   ItemSidebar,
   ItemSidebarPopover,
@@ -17,6 +19,7 @@ import {
 import type { LoadoutEdit } from "./loadout-edit"
 import { ModConflictBanner } from "./mod-conflict-banner"
 import { ArcaneRow, ModGrid } from "./mod-grid"
+import { PolarityIcon } from "./polarity"
 import { RivenNoticeBanner } from "./riven-notice-banner"
 
 /**
@@ -43,6 +46,9 @@ interface BuildSurfaceProps {
    * - "popover-only": just the popover (view, single-variant).
    */
   topBarLayout: "row" | "centered" | "popover-only"
+  /** Whether the grid shows slot polarities instead of mods. */
+  polarityView: boolean
+  onPolarityViewChange: (on: boolean) => void
   edit?: LoadoutEdit
   /** Pinned to the bottom of the loadout card (the editor's hint strip). */
   footer?: ReactNode
@@ -63,6 +69,8 @@ export function BuildSurface({
   sidebarProps: sidebarBase,
   topBar,
   topBarLayout,
+  polarityView,
+  onPolarityViewChange,
   edit,
   footer,
   conflicts,
@@ -77,6 +85,26 @@ export function BuildSurface({
   // main config (Focus School, Amp), so it stays inline at every width
   // instead of collapsing into the Stats popover.
   const modded = hasModCapacity(category)
+
+  // A dragged mod needs to see what it would replace.
+  const dragging = useIsAnyDragActive()
+  useEffect(() => {
+    if (dragging) onPolarityViewChange(false)
+  }, [dragging, onPolarityViewChange])
+
+  const polarityToggle = modded && (
+    <Toggle
+      size="sm"
+      pressed={polarityView}
+      onPressedChange={onPolarityViewChange}
+      aria-label="Show polarities"
+      title="Show slot polarities instead of mods"
+      className="text-muted-foreground aria-pressed:text-foreground h-6 min-w-6 shrink-0 px-2 text-xs"
+    >
+      <PolarityIcon polarity="any" className="size-3" />
+      <span className="hidden sm:inline">Polarities</span>
+    </Toggle>
+  )
 
   return (
     <div
@@ -127,7 +155,7 @@ export function BuildSurface({
         {topBarLayout === "centered" ? (
           // Symmetric padding the width of the pinned Stats button keeps
           // narrow tab sets centered without sliding a tab under it.
-          <div className="relative flex min-h-8 items-center justify-center sm:px-24 xl:px-0">
+          <div className="relative flex min-h-8 items-center justify-center px-10 sm:px-28">
             {modded && (
               <ItemSidebarPopover
                 {...sidebarProps}
@@ -140,9 +168,12 @@ export function BuildSurface({
             <div {...topBarMarker} className="contents">
               {topBar}
             </div>
+            <div {...topBarMarker} className="absolute top-0 right-0">
+              {polarityToggle}
+            </div>
           </div>
         ) : topBarLayout === "row" ? (
-          <div className="flex items-center gap-2">
+          <div className="relative flex items-start gap-2">
             {modded && (
               <ItemSidebarPopover
                 {...sidebarProps}
@@ -150,20 +181,25 @@ export function BuildSurface({
               />
             )}
             {topBar && (
-              <div {...topBarMarker} className="min-w-0 flex-1">
+              <div {...topBarMarker} className="min-w-0 flex-1 xl:px-28">
                 {topBar}
               </div>
             )}
+            {/* Out of the flow on wide screens, so the variant tabs stay
+                centered over the grid. */}
+            <div {...topBarMarker} className="xl:absolute xl:top-0 xl:right-0">
+              {polarityToggle}
+            </div>
           </div>
         ) : (
           modded && (
-            <ItemSidebarPopover
-              {...sidebarProps}
-              className={cn(
-                "self-start",
-                !embed && "hidden sm:inline-flex xl:hidden",
-              )}
-            />
+            <div className="flex items-start">
+              <ItemSidebarPopover
+                {...sidebarProps}
+                className={cn(!embed && "hidden sm:inline-flex xl:hidden")}
+              />
+              <div className="ml-auto">{polarityToggle}</div>
+            </div>
           )
         )}
 
@@ -181,6 +217,7 @@ export function BuildSurface({
           placed={loadout.placed}
           formaPolarities={loadout.formaPolarities}
           edit={edit}
+          polarityView={modded && polarityView}
           arcaneRow={
             layout.arcaneCount > 0 ? (
               <ArcaneRow

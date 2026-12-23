@@ -1,6 +1,7 @@
 import type { PlacedMod, SlotId } from "@arsenyx/shared/warframe/build-data"
 import type { Polarity } from "@arsenyx/shared/warframe/types"
 import { ArrowRight, Sparkle } from "lucide-react"
+import { useState } from "react"
 
 import { PolarityIcon } from "@/components/build-loadout/polarity"
 import { Button } from "@/components/ui/button"
@@ -12,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { FullAutoFormaPlan } from "@/lib/build/auto-forma"
 import { slotIndex, slotKind } from "@/lib/build/slot-id"
 import { capitalize } from "@/lib/util/utils"
@@ -64,23 +66,26 @@ function diffArrangement(
 interface AutoFormaDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  plan: FullAutoFormaPlan
+  /** Ways to fit the build, best first. Never empty. */
+  plans: FullAutoFormaPlan[]
   /** Variant labels by index, for display. */
   variantLabels: string[]
   /** Original placed maps by variant index, used to diff against the plan's
    * arranged maps. */
   originalVariantSlots: Partial<Record<SlotId, PlacedMod>>[]
-  onApply: () => void
+  onApply: (plan: FullAutoFormaPlan) => void
 }
 
 export function AutoFormaDialog({
   open,
   onOpenChange,
-  plan,
+  plans,
   variantLabels,
   originalVariantSlots,
   onApply,
 }: AutoFormaDialogProps) {
+  const [selected, setSelected] = useState(0)
+  const plan = plans[selected] ?? plans[0]
   const formaSteps = plan.steps
   const regularFormas = formaSteps.filter((s) => s.polarity !== "any")
   const omniFormas = formaSteps.filter((s) => s.polarity === "any")
@@ -97,8 +102,10 @@ export function AutoFormaDialog({
 
   const stageBlurb =
     plan.stage === 2
-      ? "Forma-only fitting failed for at least one variant. The planner found a fit by also moving mods between normal slots."
-      : "Even with mod rearrangement, a regular-forma assignment couldn't fit every variant. Using Omni Forma on the slots flagged below makes them accept any mod polarity."
+      ? "Regular forma fits every variant once some mods swap slots. Elemental combinations stay the same."
+      : plan.rearrangements.length > 0
+        ? "Fitting every variant takes both Omni Forma and swapping some mods. Elemental combinations stay the same."
+        : "Omni Forma fits every variant with all mods where they are."
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -107,6 +114,21 @@ export function AutoFormaDialog({
           <DialogTitle>Auto-forma plan</DialogTitle>
           <DialogDescription>{stageBlurb}</DialogDescription>
         </DialogHeader>
+
+        {plans.length > 1 && (
+          <Tabs
+            value={selected}
+            onValueChange={(value) => setSelected(value as number)}
+          >
+            <TabsList className="w-full">
+              {plans.map((p, i) => (
+                <TabsTrigger key={p.stage} value={i}>
+                  {p.stage === 2 ? "Move mods" : "Use Omni Forma"}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
 
         <div className="flex flex-col gap-4 text-sm">
           {regularFormas.length > 0 && (
@@ -137,8 +159,8 @@ export function AutoFormaDialog({
                 Omni Forma ({omniFormas.length})
               </h4>
               <p className="text-muted-foreground text-xs">
-                Omni Forma is a rarer in-game resource — only the slots below
-                need it; the rest use regular forma.
+                Omni Forma matches every polarity except Umbra, but each one
+                costs 4 Forma to craft.
               </p>
               <ul className="flex flex-col gap-1">
                 {omniFormas.map((step) => (
@@ -194,7 +216,7 @@ export function AutoFormaDialog({
           </Button>
           <Button
             onClick={() => {
-              onApply()
+              onApply(plan)
               onOpenChange(false)
             }}
           >

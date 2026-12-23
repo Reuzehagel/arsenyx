@@ -8,6 +8,7 @@ import {
   gatherKindCandidates,
   gatherSlotSpecs,
   listFormaCandidates,
+  listInPlaceCandidates,
   type FormaSlotChoice,
 } from "./candidates"
 import { diffFormaSteps, planFromSearchResult } from "./plan"
@@ -130,21 +131,26 @@ export function computeMultiVariantStage1Plan(
   return { formaPolarities: bestFormas, steps }
 }
 
-// ─── Stage 2 & 3: rearrangement (+ optional Omni Forma) ────────────────────
+// ─── Stage 2 & 3: rearrangement and Omni Forma ─────────────────────────────
 //
-// When stage 1 returns null no single forma assignment satisfies every
-// variant with the mods sitting where they currently are. Stage 2 widens
-// the candidate polarity set per slot (any normal-slot mod could move into
-// any normal slot, so any normal-eligible polarity is a sensible forma
-// candidate), and re-checks feasibility allowing per-variant mod
-// permutation among the normal slots. Stage 3 additionally allows `"any"`
-// (Omni Forma) in candidates — strictly more powerful, but Omni Forma is
-// a rarer in-game resource so we only escalate when stage 2 fails.
+// When stage 1 returns null no regular-forma assignment satisfies every
+// variant with the mods sitting where they are. There are two ways out, and
+// the player picks: stage 2 moves mods between normal slots (never changing a
+// variant's elemental combinations) and stays on regular forma; stage 3 leaves
+// mods in place and spends the scarcer Omni Forma. Only if neither works does
+// stage 3 do both.
 //
-// The outer search is iterative-deepening on forma count: try k = 0 new
-// formas, then 1, then 2, … . First feasible k wins. Inner per-variant
-// "can these mods fit these polarities?" is solved by bounded permutation
-// search with early exit on first feasible permutation (see arrange.ts).
+// Each search is iterative-deepening on forma count: try k = 0 new formas,
+// then 1, then 2, … . First feasible k wins.
+
+/** Cap on the number of new formas we're willing to add. 5 is more than any
+ *  realistic Warframe build needs (most peak at 3); higher values explode the
+ *  combination space without practical benefit. */
+const MAX_NEW_FORMAS = 5
+
+/** Search steps before giving up, so a pathological build can't lock the
+ *  editor on click. */
+const SEARCH_CAP = 50_000
 
 /** Try `k` new formas drawn from `candidates`. Returns the first feasible
  * plan (forma assignment + per-variant arrangements) or `null` if none. */
@@ -196,11 +202,6 @@ function searchWithKNewFormas(
  * Stage 2 / 3 search. `allowOmni: false` is stage 2 (regular forma +
  * rearrangement only). `allowOmni: true` is stage 3 (also lets a slot be
  * forma'd to `"any"` polarity, modeling Omni Forma).
- *
- * Iterative deepening on the number of new formas added to the existing
- * `formaPolarities`. First feasible k wins. The hard iteration cap (5M)
- * keeps a pathological input from locking the UI; in realistic builds
- * stage 2 finishes in k ≤ 3 well under the cap.
  */
 function searchWithRearrangement(
   input: MultiVariantInput,
@@ -209,15 +210,13 @@ function searchWithRearrangement(
   const buckets = gatherKindCandidates(input, allowOmni)
   const candidates = listFormaCandidates(input, buckets)
   const stage: AutoFormaStage = allowOmni ? 3 : 2
-  // Single shared budget across the outer forma-combo search and the inner
-  // per-variant permutation search. 50k operations covers realistic builds
-  // (≤ 6 mods per variant, ≤ 3 variants); pathological inputs return null
-  // in well under a frame instead of locking the editor on click.
-  const budget: IterBudget = { count: 0, cap: 50_000 }
-  // Cap on the number of new formas we're willing to add. 5 is more than
-  // any realistic Warframe build needs (most peak at 3); higher values
-  // explode the combination space without practical benefit.
-  const MAX_K = Math.min(candidates.length, 5)
+  // Shared by the outer forma-combo search and the inner per-variant one.
+  const budget: IterBudget = {
+    count: 0,
+    cap: SEARCH_CAP,
+    variants: new Map(),
+  }
+  const MAX_K = Math.min(candidates.length, MAX_NEW_FORMAS)
   for (let k = 0; k <= MAX_K; k++) {
     if (budget.count > budget.cap) return null
     const r = searchWithKNewFormas(input, candidates, k, budget)
@@ -232,6 +231,38 @@ function searchWithRearrangement(
       }
       return plan
     }
+  }
+  return null
+}
+
+/**
+ * Stage 3 without moving any mod: regular forma plus as few Omni Formas as
+ * the smallest feasible forma count allows.
+ */
+function searchOmniInPlace(input: MultiVariantInput): FullAutoFormaPlan | null {
+  const shared = sharedFrom(input)
+  const candidates: FormaSlotChoice[] = listInPlaceCandidates(input)
+  const maxK = Math.min(candidates.length, MAX_NEW_FORMAS)
+  let iters = 0
+  for (let k = 1; k <= maxK; k++) {
+    let best: FullAutoFormaPlan | null = null
+    for (const combo of combinationsOfK(candidates, k)) {
+      if (iters++ > SEARCH_CAP) return best
+      if (new Set(combo.map((c) => c.id)).size < k) continue
+      const omniCount = combo.filter((c) => c.polarity === "any").length
+      if (best && omniCount >= best.omniCount) continue
+      const formaPolarities = { ...input.formaPolarities }
+      for (const c of combo) formaPolarities[c.id] = c.polarity
+      if (!isFeasible(input.variantSlots, shared, formaPolarities)) continue
+      best = {
+        stage: 3,
+        formaPolarities,
+        steps: combo,
+        rearrangements: [],
+        omniCount,
+      }
+    }
+    if (best) return best
   }
   return null
 }
@@ -337,8 +368,8 @@ function computeBestEffortPlan(
 /**
  * Cheap reactive plan — runs stage 1 (exhaustive forma-only fit) first,
  * falls back to a greedy partial fix if no full fit is possible. Safe to
- * call on every render. Use `computeMultiVariantPlan` for the full
- * stages 1→2→3 cascade (slow, only call on user click).
+ * call on every render. Use `computeAutoFormaOptions` for the full
+ * search (slow, only call on user click).
  */
 export function computeReactiveAutoFormaPlan(
   input: MultiVariantInput,
@@ -359,29 +390,53 @@ export function computeReactiveAutoFormaPlan(
   return computeBestEffortPlan(input)
 }
 
+/** Whether each variant fits with every mod in a matching slot — the best any
+ *  plan could do, so a build that fails this isn't worth searching. */
+function fitsFullyPolarized(input: MultiVariantInput): boolean {
+  const shared = sharedFrom(input)
+  return input.variantSlots.every((placed) => {
+    const formaPolarities: Partial<Record<SlotId, Polarity>> = {}
+    for (const [id, mod] of Object.entries(placed))
+      if (mod)
+        // A "universal" mod matches no regular polarity, only Omni Forma.
+        formaPolarities[id as SlotId] =
+          mod.mod.polarity === "universal" ? "any" : mod.mod.polarity
+    return isFeasible([placed], shared, formaPolarities)
+  })
+}
+
 /**
- * Full stages 1 → 2 → 3 cascade. Slow on infeasible inputs (up to a few
- * hundred ms even with bounded search), so only invoke on a user click
- * — not on every reactive render.
+ * Every way worth offering to make all variants fit, regular forma first. Slow
+ * on infeasible inputs, so only invoke on a user click — not on every reactive
+ * render.
  *
- * Returns `null` when even Omni Forma can't make every variant fit
- * (rare — usually a build that's fundamentally over capacity even with
- * full half-drain bonuses everywhere).
+ * Empty when even Omni Forma can't make every variant fit (rare — usually a
+ * build that's fundamentally over capacity even with full half-drain bonuses
+ * everywhere).
  */
-export function computeMultiVariantPlan(
+export function computeAutoFormaOptions(
   input: MultiVariantInput,
-): FullAutoFormaPlan | null {
+): FullAutoFormaPlan[] {
   const s1 = computeMultiVariantStage1Plan(input)
   if (s1) {
-    return {
-      stage: 1,
-      formaPolarities: s1.formaPolarities,
-      steps: s1.steps,
-      rearrangements: [],
-      omniCount: 0,
-    }
+    return [
+      {
+        stage: 1,
+        formaPolarities: s1.formaPolarities,
+        steps: s1.steps,
+        rearrangements: [],
+        omniCount: 0,
+      },
+    ]
   }
-  const s2 = searchWithRearrangement(input, false)
-  if (s2) return s2
-  return searchWithRearrangement(input, true)
+  if (!fitsFullyPolarized(input)) return []
+  const inPlace = searchOmniInPlace(input)
+  // Stage 1 can hit its iteration cap and miss a plan that needs no Omni.
+  if (inPlace?.omniCount === 0) return [{ ...inPlace, stage: 1 }]
+  const options = [searchWithRearrangement(input, false), inPlace].filter(
+    (p) => p !== null,
+  )
+  if (options.length > 0) return options
+  const both = searchWithRearrangement(input, true)
+  return both ? [both] : []
 }

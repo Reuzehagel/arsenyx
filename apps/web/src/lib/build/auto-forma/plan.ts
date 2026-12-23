@@ -4,6 +4,8 @@ import type { Polarity } from "@arsenyx/shared/warframe/types"
 import type { CapacityInput } from "@/lib/build/calculations"
 import type { InnatePolarities } from "@/lib/build/polarities"
 
+import type { PlacementRule } from "./element-order"
+
 export interface AutoFormaStep {
   id: SlotId
   polarity: Polarity
@@ -76,12 +78,23 @@ export type SharedCapacityInput = Omit<
   "placed" | "formaPolarities"
 >
 
+interface VariantCache {
+  /** The least drain the variant's normal-slot mods can reach, by the
+   *  polarities on offer. Which slot holds which polarity doesn't matter to
+   *  it, so most forma combos share an answer. */
+  leastDrain: Map<string, number>
+  /** See `elementOrdering`; built when first needed. */
+  orderings?: PlacementRule[]
+}
+
 /** Shared iteration budget so the outer forma-combo search and the inner
- *  per-variant permutation search can't run away on the UI thread together.
+ *  per-variant arrangement search can't run away on the UI thread together.
  *  `count` is mutated in place across the whole search; `cap` is the ceiling. */
 export interface IterBudget {
   count: number
   cap: number
+  /** Work on each variant that carries over between forma combos. */
+  variants: Map<Partial<Record<SlotId, PlacedMod>>, VariantCache>
 }
 
 /**

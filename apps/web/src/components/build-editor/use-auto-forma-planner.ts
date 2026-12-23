@@ -9,7 +9,7 @@ import { toast } from "sonner"
 
 import type { BuildDerived } from "@/components/build-loadout/use-build-derived"
 import {
-  computeMultiVariantPlan,
+  computeAutoFormaOptions,
   computeReactiveAutoFormaPlan,
   type FullAutoFormaPlan,
 } from "@/lib/build/auto-forma"
@@ -25,21 +25,21 @@ interface AutoFormaPlanner {
   reactiveAutoFormaPlan: FullAutoFormaPlan | null
   /** Every variant's active slot placement, for the planner + preview dialog. */
   allVariantSlots: Partial<Record<SlotId, PlacedMod>>[]
-  /** Heavy plan (stages 2/3) awaiting the user's confirmation in the dialog. */
-  pendingHeavyPlan: FullAutoFormaPlan | null
+  /** Heavy plans (stages 2/3) for the user to pick from in the dialog. */
+  pendingPlans: FullAutoFormaPlan[]
   dialogOpen: boolean
   onDialogOpenChange: (open: boolean) => void
   /** Briefly true after a fruitless auto-forma click (button feedback). */
   noFixFound: boolean
   /** Auto-forma button: silent apply if possible, else cascade / open preview. */
   handleAutoForma: () => void
-  /** Apply the pending heavy plan (the preview dialog's confirm). */
-  applyPendingPlan: () => void
+  /** Apply a plan (the preview dialog's confirm). */
+  applyPlan: (plan: FullAutoFormaPlan) => void
 }
 
 /**
  * Owns the editor's auto-forma planning: the reactive (cheap) plan recomputed
- * each render, the heavy (stages 2/3) plan held for preview confirmation, and
+ * each render, the heavy (stages 2/3) plans held for preview confirmation, and
  * the button/dialog handlers. In linked mode the variants of one form share
  * forma, so the planner overlays the active variant's live slots onto those
  * saved variants and considers them together. The plan *computation* lives in
@@ -108,8 +108,7 @@ export function useAutoFormaPlanner(opts: {
   ])
 
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [pendingHeavyPlan, setPendingHeavyPlan] =
-    useState<FullAutoFormaPlan | null>(null)
+  const [pendingPlans, setPendingPlans] = useState<FullAutoFormaPlan[]>([])
 
   const applyAutoFormaPlan = (plan: FullAutoFormaPlan): void => {
     // Apply forma changes first so the active-variant capacity computation
@@ -153,11 +152,12 @@ export function useAutoFormaPlanner(opts: {
     }
     // Reactive plan empty — run the full stages 1→2→3 cascade on click.
     // Synchronous, but only at click time so it doesn't lag editing.
-    const plan = computeMultiVariantPlan({
+    const plans = computeAutoFormaOptions({
       ...capacitySharedInputs,
       formaPolarities: slots.formaPolarities,
       variantSlots: allVariantSlots,
     })
+    const plan = plans[0]
     if (!plan) {
       setNoFixFound(true)
       return
@@ -170,28 +170,24 @@ export function useAutoFormaPlanner(opts: {
       return
     }
     // Stages 2/3 move user mods or burn Omni Forma — show the preview.
-    setPendingHeavyPlan(plan)
+    setPendingPlans(plans)
     setDialogOpen(true)
   }
 
   const onDialogOpenChange = (open: boolean): void => {
     setDialogOpen(open)
-    if (!open) setPendingHeavyPlan(null)
-  }
-
-  const applyPendingPlan = (): void => {
-    if (pendingHeavyPlan) applyAutoFormaPlan(pendingHeavyPlan)
+    if (!open) setPendingPlans([])
   }
 
   return {
     reactiveAutoFormaPlan,
     allVariantSlots,
-    pendingHeavyPlan,
+    pendingPlans,
     dialogOpen,
     onDialogOpenChange,
     noFixFound,
     handleAutoForma,
-    applyPendingPlan,
+    applyPlan: applyAutoFormaPlan,
   }
 }
 
