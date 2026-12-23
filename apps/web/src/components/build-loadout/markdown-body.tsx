@@ -6,12 +6,13 @@ import ReactMarkdown, {
 import remarkBreaks from "remark-breaks"
 import remarkGfm from "remark-gfm"
 
-import { GuideRefLink } from "@/components/guide-ref-link"
 import { parseGuideRefHref, type GuideRefResolver } from "@/lib/guide-refs"
 import { proxyImage } from "@/lib/util/image-proxy"
 import { cn } from "@/lib/util/utils"
 import { getVideoEmbed } from "@/lib/util/video-embed"
 import { wikiUrl } from "@/lib/util/warframe-links"
+
+import { GuideRefLink } from "./guide-ref-link"
 
 /**
  * Renders user-authored markdown for build guides. Bare YouTube/Vimeo URLs

@@ -39,6 +39,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
 } from "@/components/ui/sidebar"
+import type { SessionUser } from "@/lib/auth-client"
 
 import { AdvancedPanel } from "./advanced-tab"
 import { AppearancePanel } from "./appearance-tab"
@@ -73,9 +74,11 @@ const SECTION_SELECT_ITEMS = SECTIONS.map((s) => ({
 }))
 
 export function SettingsDialog({
+  user,
   open,
   onOpenChange,
 }: {
+  user: SessionUser
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
@@ -157,7 +160,11 @@ export function SettingsDialog({
               </div>
             </header>
             <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4 pt-0">
-              <SectionPanel id={active} onClose={() => onOpenChange(false)} />
+              <SectionPanel
+                id={active}
+                user={user}
+                onClose={() => onOpenChange(false)}
+              />
             </div>
           </main>
         </SidebarProvider>
@@ -166,17 +173,25 @@ export function SettingsDialog({
   )
 }
 
-function SectionPanel({ id, onClose }: { id: SectionId; onClose: () => void }) {
+function SectionPanel({
+  id,
+  user,
+  onClose,
+}: {
+  id: SectionId
+  user: SessionUser
+  onClose: () => void
+}) {
   switch (id) {
     case "appearance":
       return <AppearancePanel />
     case "profile":
-      return <ProfilePanel />
+      return <ProfilePanel key={user.id} user={user} />
     case "organizations":
       return <OrganizationsPanel onClose={onClose} />
     case "privacy":
-      return <PrivacyPanel />
+      return <PrivacyPanel user={user} />
     case "advanced":
-      return <AdvancedPanel />
+      return <AdvancedPanel user={user} />
   }
 }

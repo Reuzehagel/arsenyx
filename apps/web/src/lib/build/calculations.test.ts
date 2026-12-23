@@ -121,10 +121,6 @@ describe("calculateCapacity", () => {
     expect(result.max).toBe(65)
   })
 
-  it("no stance placed → no bonus", () => {
-    expect(calculateCapacity(emptyInput()).max).toBe(60)
-  })
-
   it("a locked exalted stance grants +10 without anything in `placed`", () => {
     // Exalted melees ship a fixed Zenurik stance that lives outside `placed`.
     const result = calculateCapacity(

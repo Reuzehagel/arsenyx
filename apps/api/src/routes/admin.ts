@@ -1,7 +1,11 @@
-import type {
-  AdminStats,
-  AdminUser,
-  AdminUserFlag,
+import {
+  ADMIN_USER_FLAGS,
+  type AdminBuildsResponse,
+  type AdminOrgsResponse,
+  type AdminStats,
+  type AdminUser,
+  type AdminUserFlag,
+  type AdminUsersResponse,
 } from "@arsenyx/shared/api/admin"
 import { isBuildVisibility } from "@arsenyx/shared/api/build-dto"
 import { Hono } from "hono"
@@ -11,9 +15,11 @@ import { requireAdmin } from "../lib/session"
 import { beforeUserDeletion } from "../lib/user-deletion"
 import { parseJsonBody } from "../lib/validate"
 import { rateLimitUser } from "../middleware/rate-limit"
+import { deleteBuild } from "./_build-deletions"
 import { BUILD_USER_SELECT, parseListQuery, runList } from "./_build-list"
 import {
-  deleteBuild,
+  AFFECTED_SELECT,
+  affectedSlugs,
   deleteOrganization,
   invalidateBuilds,
   snapshotSlugs,
@@ -24,18 +30,16 @@ import { directoryPage, directoryQuery, matchAny } from "./_query"
 
 export const admin = new Hono()
 
-// The privileged flags settable here — Better Auth's `input: false`
-// additionalFields (auth.ts), which /auth/update-user refuses.
-const USER_FLAGS = [
-  "isAdmin",
-  "isModerator",
-  "isCommunityLeader",
-  "isVerified",
-  "isBanned",
-] as const satisfies readonly AdminUserFlag[]
-
 const isUserFlag = (k: string): k is AdminUserFlag =>
-  (USER_FLAGS as readonly string[]).includes(k)
+  (ADMIN_USER_FLAGS as readonly string[]).includes(k)
+
+const USER_FLAGS_SELECT = {
+  isVerified: true,
+  isCommunityLeader: true,
+  isModerator: true,
+  isAdmin: true,
+  isBanned: true,
+} as const satisfies Record<AdminUserFlag, true>
 
 const LIST_PAGE = 24
 
@@ -43,11 +47,10 @@ const LIST_PAGE = 24
 // buckets the public surface uses. The cap is well above any plausible
 // admin workflow; the goal is to bound damage if a privileged session is
 // ever exfiltrated (stolen device, browser extension exfil, etc.) before
-// the admin notices and revokes. List/search uses `includeSafeMethods`
-// because the unindexed ILIKE %q% across four columns is the expensive
-// path here, not the writes.
+// the admin notices and revokes. List/search is limited
+// too: the unindexed ILIKE %q% across four columns is the expensive path here.
 const adminMutateLimit = rateLimitUser("mutate")
-const adminSearchLimit = rateLimitUser("search", { includeSafeMethods: true })
+const adminSearchLimit = rateLimitUser("search")
 
 admin.get("/users", adminSearchLimit, async (c) => {
   await requireAdmin(c)
@@ -70,11 +73,7 @@ admin.get("/users", adminSearchLimit, async (c) => {
         ...BUILD_USER_SELECT,
         email: true,
         createdAt: true,
-        isVerified: true,
-        isCommunityLeader: true,
-        isModerator: true,
-        isAdmin: true,
-        isBanned: true,
+        ...USER_FLAGS_SELECT,
         _count: { select: { builds: true } },
       },
     }),
@@ -86,7 +85,9 @@ admin.get("/users", adminSearchLimit, async (c) => {
     createdAt: createdAt.toISOString(),
     buildCount: _count.builds,
   }))
-  return c.json(directoryPage("users", users, total, dir))
+  return c.json(
+    directoryPage("users", users, total, dir) satisfies AdminUsersResponse,
+  )
 })
 
 admin.patch("/users/:id", adminMutateLimit, async (c) => {
@@ -116,14 +117,7 @@ admin.patch("/users/:id", adminMutateLimit, async (c) => {
   const updated = await prisma.user.update({
     where: { id: targetId },
     data,
-    select: {
-      id: true,
-      isVerified: true,
-      isCommunityLeader: true,
-      isModerator: true,
-      isAdmin: true,
-      isBanned: true,
-    },
+    select: { id: true, ...USER_FLAGS_SELECT },
   })
   // Better Auth caches `isBanned` in the session cookie for up to 60s
   // (auth.ts), so a ban only takes effect on cookie refresh. Delete the
@@ -161,7 +155,7 @@ admin.get("/builds", adminSearchLimit, async (c) => {
     defaultSort: "newest",
     revealAuthor: true,
   })
-  return c.json(result)
+  return c.json(result satisfies AdminBuildsResponse)
 })
 
 admin.patch("/builds/:slug", adminMutateLimit, async (c) => {
@@ -176,16 +170,11 @@ admin.patch("/builds/:slug", adminMutateLimit, async (c) => {
   const updated = await prisma.build.update({
     where: { slug },
     data: { visibility },
-    select: {
-      id: true,
-      slug: true,
-      visibility: true,
-      partnerBuilds: { select: { slug: true } },
-    },
+    select: { id: true, visibility: true, ...AFFECTED_SELECT },
   })
   // A build flipped to PRIVATE must stop being served publicly.
-  const { partnerBuilds, ...result } = updated
-  invalidateBuilds(c, [result.slug, ...partnerBuilds.map((p) => p.slug)])
+  const { partnerBuilds: _, ...result } = updated
+  invalidateBuilds(c, affectedSlugs(updated))
   return c.json(result)
 })
 
@@ -215,7 +204,14 @@ admin.get("/orgs", adminSearchLimit, async (c) => {
     prisma.organization.count({ where }),
   ])
 
-  return c.json(directoryPage("orgs", rows.map(toOrgDirectoryItem), total, dir))
+  return c.json(
+    directoryPage(
+      "orgs",
+      rows.map(toOrgDirectoryItem),
+      total,
+      dir,
+    ) satisfies AdminOrgsResponse,
+  )
 })
 
 admin.patch("/orgs/:slug", adminMutateLimit, async (c) => {

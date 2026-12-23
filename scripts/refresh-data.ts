@@ -31,9 +31,8 @@
  */
 
 import { spawnSync } from "node:child_process"
-import { resolve } from "node:path"
 
-const REPO_ROOT = resolve(import.meta.dirname, "..")
+import { REPO_ROOT } from "./lib/repo"
 
 const SKIP_SYNC = process.argv.includes("--skip-sync")
 
@@ -64,15 +63,9 @@ const STEPS: ReadonlyArray<{
   },
   {
     label: "Mirror images to R2 + rewrite catalog",
-    // Through pass-env, as `sync:images` runs it, so pass:// creds in .env resolve.
-    script: "scripts/pass-env.mjs",
-    args: [
-      ".env",
-      "bun",
-      "run",
-      "scripts/sync-images.ts",
-      "--skip-if-no-creds",
-    ],
+    // The package script, so pass:// creds in .env resolve.
+    script: "sync:images",
+    args: ["--skip-if-no-creds"],
     timeoutMs: 900_000,
   },
 ]

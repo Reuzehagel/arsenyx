@@ -1,3 +1,4 @@
+import type { ModSlotKind } from "@arsenyx/shared/warframe/build-data"
 import type { Mod, Polarity } from "@arsenyx/shared/warframe/types"
 
 export type ModRarity = Mod["rarity"]
@@ -126,7 +127,7 @@ export function getPolarityIconUrl(polarity: Polarity): string {
 
 // --- Slot-type and set badge icons (top-center of a mod card) ---
 
-export type SlotBadgeKind = "aura" | "exilus" | "stance"
+export type SlotBadgeKind = Exclude<ModSlotKind, "normal">
 
 // Wiki CDN paths (no R2/local copy exists yet). We render via
 // CSS mask-image so the icons take any color (rarity-tinted).
@@ -173,15 +174,7 @@ export function getSetIconUrl(
 }
 
 export function normalizeRarity(rarity?: string): ModRarity {
-  const valid: ModRarity[] = [
-    "Common",
-    "Uncommon",
-    "Rare",
-    "Legendary",
-    "Peculiar",
-    "Riven",
-    "Amalgam",
-    "Galvanized",
-  ]
-  return valid.includes(rarity as ModRarity) ? (rarity as ModRarity) : "Common"
+  return rarity && Object.hasOwn(RARITY_CONFIG, rarity)
+    ? (rarity as ModRarity)
+    : "Common"
 }

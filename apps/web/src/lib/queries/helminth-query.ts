@@ -1,8 +1,8 @@
-import type { HelminthAbility } from "@arsenyx/shared/warframe/build-data"
 import {
   CATALOG_FILES,
   catalogUrl,
 } from "@arsenyx/shared/warframe/catalog-files"
+import type { HelminthAbility } from "@arsenyx/shared/warframe/types"
 
 import { staticDataQuery } from "./static-data-query"
 

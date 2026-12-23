@@ -1,6 +1,7 @@
 import type {
   BuildDetailResponse,
   PartnerBuild,
+  PartnersResponse,
 } from "@arsenyx/shared/api/build-dto"
 import {
   type QueryClient,
@@ -12,11 +13,9 @@ import {
 
 import { apiCall } from "@/lib/util/api-client"
 
-import { buildKeys } from "./build-query"
+import { buildKeys } from "./build-keys"
 
 export type { PartnerBuild }
-
-type PartnersResponse = { builds: PartnerBuild[] }
 
 const partnersPath = (slug: string) =>
   `/builds/${encodeURIComponent(slug)}/partners`

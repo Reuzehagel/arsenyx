@@ -1,13 +1,19 @@
-import type { SlotId } from "@arsenyx/shared/warframe/build-data"
+import {
+  auraSlotId,
+  normalSlotId,
+  type SlotId,
+  slotIndex,
+  slotKind,
+} from "@arsenyx/shared/warframe/build-data"
 import { toPolarity } from "@arsenyx/shared/warframe/polarities"
 import { getNormalSlotCount } from "@arsenyx/shared/warframe/slot-layout"
 import type { Polarity, BrowseCategory } from "@arsenyx/shared/warframe/types"
 
 import type { DetailItem } from "@/lib/catalog"
-import { withFormPolarities } from "@/lib/form-axis"
 
-import { getAuraSlotCount } from "./layout"
-import { slotIndex, slotKind } from "./slot-id"
+import { withForm } from "./form-axis"
+import { type BuildLayout, getAuraSlotCount } from "./layout"
+import { plexusGroupForIndex } from "./plexus"
 
 export interface InnatePolarities {
   /** One entry per aura slot (Jade has two); undefined = no innate. */
@@ -33,8 +39,7 @@ export function getInnatePolarities(
   category: BrowseCategory,
   formIndex?: number,
 ): InnatePolarities {
-  const src =
-    formIndex === undefined ? item : withFormPolarities(item, formIndex)
+  const src = formIndex === undefined ? item : withForm(item, formIndex)
   const auraRaw = Array.isArray(src.auraPolarity)
     ? src.auraPolarity
     : src.auraPolarity
@@ -59,4 +64,26 @@ export function innatePolarityForSlot(
   const kind = slotKind(id)
   if (kind === "exilus" || kind === "stance") return innates[kind]
   return innates[kind][slotIndex(id)]
+}
+
+/** The slots whose polarity the player can change. A locked exalted stance and
+ *  the Plexus's Battle and Tactical slots can't be forma'd in-game. */
+export function formableSlots(
+  layout: BuildLayout,
+  category: BrowseCategory,
+): SlotId[] {
+  const normalIndices = Array.from(
+    { length: layout.normalSlotCount },
+    (_, i) => i,
+  )
+  return [
+    ...Array.from({ length: layout.auraSlotCount }, (_, i) => auraSlotId(i)),
+    ...(layout.showExilus ? (["exilus"] as const) : []),
+    ...(layout.showStance && !layout.stanceLocked ? (["stance"] as const) : []),
+    ...normalIndices
+      .filter(
+        (i) => category !== "railjack" || plexusGroupForIndex(i)?.formable,
+      )
+      .map(normalSlotId),
+  ]
 }

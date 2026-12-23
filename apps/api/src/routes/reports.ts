@@ -35,7 +35,7 @@ import { rateLimitUser } from "../middleware/rate-limit"
 export const reports = new Hono()
 
 /** Every report carries this label, so they can be told apart on GitHub. */
-export const FROM_WEBSITE_LABEL = "from-website"
+const FROM_WEBSITE_LABEL = "from-website"
 
 const DAY_MS = 24 * 60 * 60_000
 

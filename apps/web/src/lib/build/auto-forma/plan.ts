@@ -2,7 +2,6 @@ import type { PlacedMod, SlotId } from "@arsenyx/shared/warframe/build-data"
 import type { Polarity } from "@arsenyx/shared/warframe/types"
 
 import type { CapacityInput } from "@/lib/build/calculations"
-import type { InnatePolarities } from "@/lib/build/polarities"
 
 import type { PlacementRule } from "./element-order"
 
@@ -58,6 +57,13 @@ export interface FewestFormaPlan extends FullAutoFormaPlan {
   maxRank: number
 }
 
+/** Everything `calculateCapacity` needs that's shared across variants — i.e.
+ *  not the per-variant `placed` map or the build-wide `formaPolarities`. */
+export type SharedCapacityInput = Omit<
+  CapacityInput,
+  "placed" | "formaPolarities"
+>
+
 /**
  * Inputs for the cross-variant forma planner. Forma is build-wide in
  * Warframe — every variant shares the same `formaPolarities`. The planner
@@ -66,37 +72,14 @@ export interface FewestFormaPlan extends FullAutoFormaPlan {
  * (per `calculateFormaCount`'s cross-pool dedup).
  *
  * Per-variant `placed` maps are passed as `variantSlots`; everything else
- * (innates, reactor, level cap, plexus drain mask) is shared across variants
- * and supplied once.
+ * (see `SharedCapacityInput`) is shared across variants and supplied once.
  */
-export interface MultiVariantInput {
+export interface MultiVariantInput extends SharedCapacityInput {
   variantSlots: Partial<Record<SlotId, PlacedMod>>[]
   formaPolarities: Partial<Record<SlotId, Polarity>>
-  innates: InnatePolarities
-  hasReactor: boolean
-  maxLevelCap?: number
-  /** Permanently installed exalted stance (+10 capacity). Must be forwarded
-   * into every `calculateCapacity` call or the planner under-counts the
-   * ceiling by 10 and recommends excess (or no) forma for exalted melees. */
-  lockedStance?: PlacedMod
-  normalSlotConsumesDrain?: boolean[]
+  /** See `formableSlots`: the only slots a plan may polarize. */
+  formableSlots: SlotId[]
 }
-
-export interface MultiVariantPlan {
-  /** Forma assignment that fits every variant. */
-  formaPolarities: Partial<Record<SlotId, Polarity>>
-  /** Steps to apply to reach `formaPolarities` from the input's current
-   * forma state. Empty when no change is needed (every variant already
-   * fits). */
-  steps: AutoFormaStep[]
-}
-
-/** Everything `calculateCapacity` needs that's shared across variants — i.e.
- *  not the per-variant `placed` map or the build-wide `formaPolarities`. */
-export type SharedCapacityInput = Omit<
-  CapacityInput,
-  "placed" | "formaPolarities"
->
 
 interface VariantCache {
   /** The least drain the variant's normal-slot mods can reach, by the
@@ -121,10 +104,9 @@ export interface IterBudget {
  * Diff two forma-polarity maps into the steps needed to go from `before` to
  * `after`. Only emits add/change steps (an `after` entry that's absent or
  * falsy is skipped — the planner never removes a forma), and counts how many
- * of those steps assign `"any"` (Omni Forma). Single source for both the
- * stage-1 plan and the stage-2/3 plan builder.
+ * of those steps assign `"any"` (Omni Forma).
  */
-export function diffFormaSteps(
+function diffFormaSteps(
   before: Partial<Record<SlotId, Polarity>>,
   after: Partial<Record<SlotId, Polarity>>,
 ): { steps: AutoFormaStep[]; omniCount: number } {

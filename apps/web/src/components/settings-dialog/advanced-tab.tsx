@@ -16,16 +16,11 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { authClient } from "@/lib/auth-client"
+import { authClient, type SessionUser } from "@/lib/auth-client"
 import { downloadApiFile } from "@/lib/util/download"
 import { authorName } from "@/lib/util/user-display"
 
-import { SignedOutNotice } from "./shared"
-
-export function AdvancedPanel() {
-  const { data: session } = authClient.useSession()
-  const user = session?.user
-
+export function AdvancedPanel({ user }: { user: SessionUser }) {
   const exportAction = useMutation({
     mutationFn: () =>
       downloadApiFile(
@@ -44,10 +39,6 @@ export function AdvancedPanel() {
   })
 
   const [deleteOpen, setDeleteOpen] = React.useState(false)
-
-  if (!user) {
-    return <SignedOutNotice message="Sign in to access advanced settings." />
-  }
 
   return (
     <FieldGroup>
@@ -141,6 +132,33 @@ function DeleteAccountDialog({
   onOpenChange: (open: boolean) => void
   expected: string
 }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="md:max-w-md">
+        <DialogTitle>Delete account</DialogTitle>
+        <DialogDescription>
+          This permanently deletes your account, builds, guides, votes,
+          bookmarks, and organization memberships. Builds you published under an
+          organization stay with it.
+        </DialogDescription>
+        <DeleteAccountForm
+          expected={expected}
+          onCancel={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Unmounts with the dialog's content, so reopening starts blank. */
+function DeleteAccountForm({
+  expected,
+  onCancel,
+}: {
+  expected: string
+  onCancel: () => void
+}) {
+  const inputId = React.useId()
   const [value, setValue] = React.useState("")
   const del = useMutation({
     mutationFn: async () => {
@@ -154,62 +172,43 @@ function DeleteAccountDialog({
     },
   })
 
-  React.useEffect(() => {
-    if (!open) {
-      setValue("")
-      del.reset()
-    }
-  }, [open, del])
-
-  const confirmed = value === expected
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="md:max-w-md">
-        <DialogTitle>Delete account</DialogTitle>
-        <DialogDescription>
-          This permanently deletes your account, builds, guides, votes,
-          bookmarks, and organization memberships. Builds you published under an
-          organization stay with it.
-        </DialogDescription>
-        <div className="flex flex-col gap-3 pt-2">
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="delete-confirm">
-                Type <code className="font-mono">{expected}</code> to confirm
-              </FieldLabel>
-              <Input
-                id="delete-confirm"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                placeholder={expected}
-                autoComplete="off"
-              />
-            </Field>
-            {del.error ? <FieldError>{del.error.message}</FieldError> : null}
-          </FieldGroup>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => onOpenChange(false)}
-              disabled={del.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              disabled={!confirmed || del.isPending}
-              onClick={() => del.mutate()}
-            >
-              {del.isPending ? "Deleting…" : "Delete account"}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <div className="flex flex-col gap-3 pt-2">
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor={inputId}>
+            Type <code className="font-mono">{expected}</code> to confirm
+          </FieldLabel>
+          <Input
+            id={inputId}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder={expected}
+            autoComplete="off"
+          />
+        </Field>
+        {del.error ? <FieldError>{del.error.message}</FieldError> : null}
+      </FieldGroup>
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onCancel}
+          disabled={del.isPending}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          variant="destructive"
+          size="sm"
+          disabled={value !== expected || del.isPending}
+          onClick={() => del.mutate()}
+        >
+          {del.isPending ? "Deleting…" : "Delete account"}
+        </Button>
+      </div>
+    </div>
   )
 }

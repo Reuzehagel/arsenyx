@@ -5,33 +5,19 @@ import {
   useContext,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type RefObject,
 } from "react"
-import { createPortal } from "react-dom"
 
 import { canPlaceIn } from "@/lib/build/slot-kind"
 
 import { DROP_SLOT_ATTR } from "./dom-attrs"
+import { DragGhost } from "./drag-ghost"
 import { ModCard } from "./mod-card"
 import { useDragGesture } from "./use-drag-gesture"
 
-// Custom drag layer for the build editor. Replaces @dnd-kit because that
-// library's `useDraggable` subscribes every draggable to a single React
-// context — with ~200 mod cards in the pool, every slot-transition during
-// a drag forced all 200 to re-render. Memo can't help (context bypasses
-// memo), so we own the pointer plumbing ourselves.
-//
-// Design:
-// - Source elements register only an `onPointerDown` handler; they never
-//   subscribe to drag state, so they don't re-render mid-drag.
-// - Slots subscribe to two narrow contexts (`isOver`, `isSource`) — at
-//   most ~10 consumers, recommit on slot-boundary crossings is cheap.
-// - Drop target is the slot under the cursor (`elementFromPoint`), which
-//   fixes the off-by-one selection from dnd-kit's rect-intersection
-//   strategy.
-//
-// The reusable pointer mechanics (4px activation, rAF ghost, click-swallow,
-// pointer capture, Escape) live in `use-drag-gesture.ts`.
+// The editor's drag layer. ~200 pool cards can be dragged, so sources only
+// register an `onPointerDown` and never subscribe to drag state; the slots
+// subscribe through the narrow contexts below. The drop target is the slot
+// under the cursor.
 
 const SOURCE_CLASS = "is-drag-source"
 
@@ -114,51 +100,24 @@ export function DragController({
           <TargetContext.Provider value={target}>
             <TargetValidContext.Provider value={targetValid}>
               {children}
-              {activeSource &&
-                typeof document !== "undefined" &&
-                createPortal(
-                  <DragGhost
-                    ghostRef={ghostRef}
+              {activeSource && (
+                <DragGhost ghostRef={ghostRef}>
+                  <ModCard
                     mod={activeSource.mod}
                     rank={
                       activeSource.kind === "slot"
                         ? activeSource.rank
                         : undefined
                     }
-                  />,
-                  document.body,
-                )}
+                    disableHover
+                  />
+                </DragGhost>
+              )}
             </TargetValidContext.Provider>
           </TargetContext.Provider>
         </SourceSlotContext.Provider>
       </DraggingContext.Provider>
     </StartContext.Provider>
-  )
-}
-
-function DragGhost({
-  ghostRef,
-  mod,
-  rank,
-}: {
-  ghostRef: RefObject<HTMLDivElement | null>
-  mod: Mod
-  rank: number | undefined
-}) {
-  return (
-    <div
-      ref={ghostRef}
-      className="pointer-events-none fixed top-0 left-0 z-50"
-      style={{
-        // Park off-screen until the first pointermove repositions us; the
-        // listener calls `positionGhost` on rAF after mount.
-        transform: "translate3d(-9999px, -9999px, 0)",
-        boxShadow: "0 8px 18px rgba(0,0,0,0.55)",
-        willChange: "transform",
-      }}
-    >
-      <ModCard mod={mod} rank={rank} disableHover />
-    </div>
   )
 }
 

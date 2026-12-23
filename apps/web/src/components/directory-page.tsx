@@ -3,9 +3,9 @@ import { Suspense, type ReactNode } from "react"
 
 import { DirectorySearch } from "@/components/directory-search"
 import { Pagination } from "@/components/pagination"
-import type { DirectorySearchParams } from "@/lib/util/directory-search"
 
-type DirectoryPath = "/orgs" | "/users"
+/** The route's loader deps: its search with the page resolved. */
+type DirectoryQuery = { page: number; q?: string }
 
 /**
  * A public directory page (`/orgs`, `/users`): heading, debounced search, and
@@ -20,8 +20,8 @@ export function DirectoryPage({
   noun,
   children,
 }: {
-  path: DirectoryPath
-  search: DirectorySearchParams
+  path: "/orgs" | "/users"
+  search: DirectoryQuery
   title: string
   description: string
   /** Plural, lowercase: "organizations". */
@@ -47,7 +47,7 @@ export function DirectoryPage({
       {/* Keyed on the query so a new search shows the fallback instead of
           holding the previous page's rows while the loader resolves. */}
       <Suspense
-        key={`${search.q ?? ""}:${search.page ?? 1}`}
+        key={`${search.q ?? ""}:${search.page}`}
         fallback={
           <p className="text-muted-foreground text-sm">Loading {noun}…</p>
         }
@@ -61,7 +61,6 @@ export function DirectoryPage({
 /** One page of directory results: card grid + pagination, or the empty
  *  message. */
 export function DirectoryGrid<T extends { id: string }>({
-  path,
   search,
   noun,
   emptyMessage,
@@ -70,8 +69,7 @@ export function DirectoryGrid<T extends { id: string }>({
   limit,
   renderItem,
 }: {
-  path: DirectoryPath
-  search: DirectorySearchParams
+  search: DirectoryQuery
   noun: string
   emptyMessage: string
   items: T[]
@@ -79,18 +77,10 @@ export function DirectoryGrid<T extends { id: string }>({
   limit: number
   renderItem: (item: T) => ReactNode
 }) {
-  const navigate = useNavigate()
-  const page = search.page ?? 1
-  const q = search.q
-  const searchFor = (p: number) => ({
-    ...(q ? { q } : {}),
-    ...(p > 1 ? { page: p } : {}),
-  })
-
   if (items.length === 0) {
     return (
       <p className="text-muted-foreground text-sm">
-        {q ? `No ${noun} match "${q}".` : emptyMessage}
+        {search.q ? `No ${noun} match "${search.q}".` : emptyMessage}
       </p>
     )
   }
@@ -104,18 +94,7 @@ export function DirectoryGrid<T extends { id: string }>({
           <li key={item.id}>{renderItem(item)}</li>
         ))}
       </ul>
-      <Pagination
-        page={page}
-        total={total}
-        limit={limit}
-        onPage={(p) => navigate({ to: path, search: searchFor(p) })}
-        href={(p) => {
-          const qs = new URLSearchParams(
-            Object.entries(searchFor(p)).map(([k, v]) => [k, String(v)]),
-          ).toString()
-          return qs ? `${path}?${qs}` : path
-        }}
-      />
+      <Pagination page={search.page} total={total} limit={limit} />
     </>
   )
 }

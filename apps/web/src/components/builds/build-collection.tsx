@@ -7,7 +7,7 @@ import {
   BuildRow,
   BuildRowSkeleton,
 } from "@/components/builds/build-card"
-import { useBuildLayout } from "@/lib/hooks/use-build-layout"
+import { useBuildListLayout } from "@/lib/hooks/use-build-list-layout"
 import { cn } from "@/lib/util/utils"
 
 const ROWS_CLASS = "flex flex-col gap-2"
@@ -20,7 +20,7 @@ type ContainerProps = Omit<ComponentProps<"div">, "children"> & {
 }
 
 function useContainerClass(cardsClassName: string | undefined) {
-  const [layout] = useBuildLayout()
+  const [layout] = useBuildListLayout()
   return [
     layout,
     layout === "rows" ? ROWS_CLASS : (cardsClassName ?? GRID_CLASS),

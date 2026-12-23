@@ -1,24 +1,7 @@
 // Wire shapes for profiles and the public directories (apps/api routes/users.ts,
 // routes/orgs.ts). Dates are ISO strings on the wire (see build-dto.ts).
 
-import type { OrgRole, OrgSummary } from "./orgs"
-
-/** The public face of an account: what any viewer may see of an author or
- *  member. */
-export type PublicUser = {
-  id: string
-  name: string | null
-  username: string | null
-  displayUsername: string | null
-  image: string | null
-}
-
-/** Pagination envelope shared by the two public directories. */
-export type DirectoryEnvelope = {
-  total: number
-  page: number
-  limit: number
-}
+import type { DirectoryEnvelope, OrgBadge, OrgRole, PublicUser } from "./common"
 
 export type ProfileBadges = {
   verified: boolean
@@ -34,7 +17,7 @@ export type ProfileStats = {
   totalViews: number
 }
 
-export type ProfileOrg = Omit<OrgSummary, "description"> & { role: OrgRole }
+export type ProfileOrg = OrgBadge & { role: OrgRole }
 
 /** `GET /users/:username`. */
 export type Profile = PublicUser & {

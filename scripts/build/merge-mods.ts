@@ -65,69 +65,18 @@ const KNOWN_MOD_TYPES = new Set<string>([
   "WARFRAME",
 ])
 
-export interface MergedMod {
-  uniqueName: string
-  name: string
-  description?: string
-  polarity: Polarity
-  rarity: Mod["rarity"]
-  baseDrain: number
-  fusionLimit: number
+/** An emitted mod, plus the raw `compat` build-items-index.ts consumes. */
+export interface MergedMod extends Mod {
   /** Trimmed, canonical-cased compatName. Matches the weapon's
    *  `modPools[]` entries. Empty string for mods with no compatName
    *  (e.g. universal / aura / general slot mods). */
   compatName: string
-  /** DE type (canonical-cased, e.g. "Primary", "Stance"). */
-  type: string
-  /** True for "Excalibur"-style augment mods that key off a frame name. */
-  isAugment: boolean
-  /** True for Primed/Umbral mods. */
-  isPrime: boolean
-  /** Exilus-eligible. DE doesn't ship a flag; sourced from wiki
-   *  `Mods_data.IsExilus` (see wiki-mod-flags.ts). */
   isExilus: boolean
-  /** PvP-only mod: wiki `Conclave = true`, minus the PvE-usable allowlist
-   *  (wiki-mod-flags.ts). The web mod picker hides these by default — see
-   *  the Game Mode toggle in `mod-search-grid.tsx`. */
-  isConclave: boolean
-  /** Tradable on Warframe Market. DE ships no tradability for upgrades, so
-   *  this comes from wiki `Mods_data.Tradable`. Gates the Market link on the
-   *  build-view detail popover. Defaults false. */
-  tradable: boolean
-  levelStats?: Array<{ stats: string[] }>
-  modSet?: string
-  modSetStats?: string[]
-  /** Image URL, filled by build-items-index from the central image lookup
-   *  (resolve-images.ts). */
-  imageName?: string
   /** OpenWF `compat` — either a specific item `uniqueName` (augments)
    *  or a generic class-anchor path (e.g. `.../PlayerMeleeWeapon`) for
-   *  non-augment mods. `build-items-index.ts` transforms this into
-   *  `compatItems` (a closed list of catalog item uniqueNames) and
-   *  drops this raw field before write. Not present on the emitted
-   *  mods-all.json — only here in the build-time merged shape. */
+   *  non-augment mods. `build-items-index.ts` expands it into `compatItems`
+   *  and drops it before write. */
   compat?: string
-  /** Resolved augment target: catalog item uniqueNames this mod fits.
-   *  Set by `build-items-index.ts`; absent on non-augment mods.
-   *  Runtime check: `compatItems.includes(item.uniqueName)`. */
-  compatItems?: string[]
-  /** OpenWF `compatibilityTags` — item must have ≥1 (e.g. `["SEMI_AUTO"]`).
-   *  Refined against the weapon's tags in `getModsForItem`. */
-  compatTags?: string[]
-  /** OpenWF `incompatibilityTags` — item must have none (e.g. `["GRNBOW"]`
-   *  on Split Flights, excluding the Grineer-bow Kuva Bramma). */
-  incompatTags?: string[]
-}
-
-interface FilterCounts {
-  total: number
-  kept: number
-  conclave: number
-  riven: number
-  beginner: number
-  nemesis: number
-  noNameOrCompat: number
-  hardcoded: number
 }
 
 /**
@@ -136,78 +85,32 @@ interface FilterCounts {
  */
 function shouldKeep(
   mod: DeUpgrade,
-  counts: FilterCounts,
   wikiIgnore: ReadonlySet<string>,
   wikiKnownNames: ReadonlySet<string>,
 ): boolean {
-  counts.total++
   // Wiki maintainers flagged this as unreleased / non-functional
   // (e.g. "Primed Streamline"). Honor it before anything else.
-  if (mod.uniqueName && wikiIgnore.has(mod.uniqueName)) {
-    counts.hardcoded++
-    return false
-  }
-  if (!mod.name) {
-    counts.noNameOrCompat++
-    return false
-  }
-  if (mod.name.includes("Riven Mod")) {
-    counts.riven++
-    return false
-  }
-  if (!mod.compatName && !mod.type) {
-    counts.noNameOrCompat++
-    return false
-  }
-  // Conclave (PvP) mods are kept and tagged with `isConclave` at emission
-  // time (sourced from the wiki's `Conclave = true` flag — see
-  // wiki-mod-flags.ts). The Game Mode toggle in the picker hides them
-  // by default. We still count description-based hits for the build-time
-  // diagnostic, but the count is informational only; emission decides PvP
-  // membership.
-  if (normalizeDescription(mod.description)?.includes("Conclave")) {
-    counts.conclave++
-  }
-  if (DROPPED_MOD_NAMES.has(mod.name)) {
-    counts.hardcoded++
-    return false
-  }
+  if (mod.uniqueName && wikiIgnore.has(mod.uniqueName)) return false
+  if (!mod.name) return false
+  if (mod.name.includes("Riven Mod")) return false
+  if (!mod.compatName && !mod.type) return false
+  if (DROPPED_MOD_NAMES.has(mod.name)) return false
   const uniqueName = mod.uniqueName ?? ""
-  if (uniqueName.includes("/Beginner/")) {
-    counts.beginner++
+  if (uniqueName.includes("/Beginner/")) return false
+  if (uniqueName.endsWith("Intermediate")) return false
+  if (uniqueName.endsWith("Expert") && !mod.name.includes("Primed"))
     return false
-  }
-  if (uniqueName.endsWith("Intermediate")) {
-    counts.beginner++
-    return false
-  }
-  if (uniqueName.endsWith("Expert") && !mod.name.includes("Primed")) {
-    counts.beginner++
-    return false
-  }
   // DE leaks unreleased Primed Expert mods (Primed Fast Deflection,
   // Primed Streamline, Primed Charged Chamber, Primed Blunderbuss, …).
   // Released ones (Primed Continuity, Primed Reach, Primed Fury, …) all
   // have a wiki entry with a matching Name field. The wiki is the
   // authoritative game-content index, so anything Expert-suffixed that
   // isn't named in the wiki is unreleased — drop it.
-  if (uniqueName.endsWith("Expert") && !wikiKnownNames.has(mod.name)) {
-    counts.hardcoded++
+  if (uniqueName.endsWith("Expert") && !wikiKnownNames.has(mod.name))
     return false
-  }
-  if (uniqueName.includes("/Nemesis/")) {
-    counts.nemesis++
-    return false
-  }
-  if (uniqueName.endsWith("SubMod")) {
-    counts.hardcoded++
-    return false
-  }
-  if (DROPPED_MOD_UNIQUE_NAMES.has(uniqueName)) {
-    counts.hardcoded++
-    return false
-  }
-  counts.kept++
+  if (uniqueName.includes("/Nemesis/")) return false
+  if (uniqueName.endsWith("SubMod")) return false
+  if (DROPPED_MOD_UNIQUE_NAMES.has(uniqueName)) return false
   return true
 }
 
@@ -264,9 +167,21 @@ function toMergedMod(
   }
 }
 
+function dePolarity(raw: DeUpgrade, kind: string): Polarity {
+  const polarity = DE_POLARITY_MAP[raw.polarity ?? ""]
+  if (!polarity) {
+    throw new Error(
+      `Unknown DE polarity "${raw.polarity ?? ""}" on ${kind} ${raw.name}. ` +
+        `Add to POLARITY_TABLE in packages/shared/src/warframe/polarities.ts.`,
+    )
+  }
+  return polarity
+}
+
 export interface MergeModsResult {
   mods: MergedMod[]
-  counts: FilterCounts
+  /** DE records considered: every upgrade plus the real avionics. */
+  total: number
 }
 
 export interface MergeModsOpts {
@@ -317,29 +232,9 @@ export function mergeMods(opts: MergeModsOpts): MergeModsResult {
     }
   }
 
-  const counts: FilterCounts = {
-    total: 0,
-    kept: 0,
-    conclave: 0,
-    riven: 0,
-    beginner: 0,
-    nemesis: 0,
-    noNameOrCompat: 0,
-    hardcoded: 0,
-  }
-
   const mods: MergedMod[] = []
   for (const raw of rawUpgrades) {
-    if (!shouldKeep(raw, counts, wikiIgnore, wikiKnownNames)) continue
-
-    const polarityRaw = raw.polarity ?? ""
-    const polarity = DE_POLARITY_MAP[polarityRaw] ?? null
-    if (!polarity) {
-      throw new Error(
-        `Unknown DE polarity "${polarityRaw}" on mod ${raw.name}. ` +
-          `Add to POLARITY_TABLE in packages/shared/src/warframe/polarities.ts.`,
-      )
-    }
+    if (!shouldKeep(raw, wikiIgnore, wikiKnownNames)) continue
 
     const typeRaw = raw.type ?? ""
     if (typeRaw && !KNOWN_MOD_TYPES.has(typeRaw)) {
@@ -390,7 +285,7 @@ export function mergeMods(opts: MergeModsOpts): MergeModsResult {
 
     mods.push(
       toMergedMod(raw, plus, {
-        polarity,
+        polarity: dePolarity(raw, "mod"),
         rarity,
         compatName,
         type,
@@ -407,22 +302,15 @@ export function mergeMods(opts: MergeModsOpts): MergeModsResult {
 
   // Avionics bypass `shouldKeep` / type validation, which would drop them
   // for their empty `type` and `compatName`.
+  let avionics = 0
   for (const raw of rawAvionics) {
     if (!raw.name || !raw.uniqueName) continue
     if (DROPPED_MOD_NAMES.has(raw.name)) continue
-    const polarityRaw = raw.polarity ?? ""
-    const polarity = DE_POLARITY_MAP[polarityRaw] ?? null
-    if (!polarity) {
-      throw new Error(
-        `Unknown DE polarity "${polarityRaw}" on avionic ${raw.name}. ` +
-          `Add to POLARITY_TABLE in packages/shared/src/warframe/polarities.ts.`,
-      )
-    }
     const rarity = mapRarity(raw.rarity, { context: `avionic ${raw.name}` })
     const plus = pePlus.get(raw.uniqueName)
     mods.push(
       toMergedMod(raw, plus, {
-        polarity,
+        polarity: dePolarity(raw, "avionic"),
         rarity,
         // `getModsForItem` filters by `mod.compatName ∈ modPools` and the
         // Plexus item's modPools is [PLEXUS_POOL]; sub-slot routing
@@ -436,8 +324,7 @@ export function mergeMods(opts: MergeModsOpts): MergeModsResult {
         tradable: false,
       }),
     )
-    counts.total++
-    counts.kept++
+    avionics++
   }
 
   // Primed/Umbral variants inherit their base mod's exilus eligibility. DE
@@ -460,5 +347,5 @@ export function mergeMods(opts: MergeModsOpts): MergeModsResult {
     }
   }
 
-  return { mods, counts }
+  return { mods, total: rawUpgrades.length + avionics }
 }

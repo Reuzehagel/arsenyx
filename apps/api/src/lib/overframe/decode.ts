@@ -1,6 +1,6 @@
 import type { OverframeSlotType } from "@arsenyx/shared/warframe/overframe-slots"
 
-export interface OverframeDecodedSlot {
+interface OverframeDecodedSlot {
   overframeId: string
   rank: number
   slotType: OverframeSlotType
@@ -9,7 +9,6 @@ export interface OverframeDecodedSlot {
 }
 
 function decodeBase64ToUtf8(input: string): string {
-  // Handle base64url variants
   const normalized = input.replace(/-/g, "+").replace(/_/g, "/")
   const padLen = (4 - (normalized.length % 4)) % 4
   const padded = normalized + "=".repeat(padLen)
@@ -66,69 +65,29 @@ function coerceSlotArray(
 function assignSlotTypes(
   slots: Array<{ id: string; rank: number }>,
 ): OverframeDecodedSlot[] {
-  // Heuristic mapping:
-  // - 10 entries: aura, exilus, 8 normal
-  // - 9 entries: exilus, 8 normal
-  // - 8 entries: 8 normal
-  // Anything else: treat as normal sequential.
-  const decoded: OverframeDecodedSlot[] = []
-
-  const make = (
-    overframeId: string,
-    rank: number,
-    slotType: OverframeSlotType,
-    slotIndex: number,
-  ) => ({ overframeId, rank, slotType, slotIndex })
-
-  if (slots.length === 10) {
-    decoded.push(make(slots[0].id, slots[0].rank, "aura", 0))
-    decoded.push(make(slots[1].id, slots[1].rank, "exilus", 0))
-    for (let i = 2; i < 10; i++)
-      decoded.push(make(slots[i].id, slots[i].rank, "normal", i - 2))
-    return decoded
-  }
-
-  if (slots.length === 9) {
-    decoded.push(make(slots[0].id, slots[0].rank, "exilus", 0))
-    for (let i = 1; i < 9; i++)
-      decoded.push(make(slots[i].id, slots[i].rank, "normal", i - 1))
-    return decoded
-  }
-
-  if (slots.length === 8) {
-    for (let i = 0; i < 8; i++)
-      decoded.push(make(slots[i].id, slots[i].rank, "normal", i))
-    return decoded
-  }
-
-  for (let i = 0; i < slots.length; i++) {
-    decoded.push(make(slots[i].id, slots[i].rank, "normal", i))
-  }
-  return decoded
+  // Overframe puts the special slots first; the entry count tells which it has.
+  const lead: OverframeSlotType[] =
+    slots.length === 10
+      ? ["aura", "exilus"]
+      : slots.length === 9
+        ? ["exilus"]
+        : []
+  return slots.map(({ id, rank }, i) => ({
+    overframeId: id,
+    rank,
+    slotType: lead[i] ?? "normal",
+    slotIndex: i < lead.length ? 0 : i - lead.length,
+  }))
 }
 
 export function decodeOverframeBuildString(
   buildString: string,
 ): OverframeDecodedSlot[] {
-  // Try base64 -> utf8 -> JSON
-  const text = decodeBase64ToUtf8(buildString)
-
-  let raw: unknown = text
+  let raw: unknown
   try {
-    raw = JSON.parse(text)
+    raw = JSON.parse(decodeBase64ToUtf8(buildString))
   } catch {
-    // Some formats may be JSON embedded in a string; try one more layer.
-    try {
-      const trimmed = text.trim()
-      if (
-        (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-        (trimmed.startsWith("'") && trimmed.endsWith("'"))
-      ) {
-        raw = JSON.parse(JSON.parse(trimmed))
-      }
-    } catch {
-      // Leave raw as text.
-    }
+    return []
   }
 
   const coerced = coerceSlotArray(raw)

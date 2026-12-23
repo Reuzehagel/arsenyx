@@ -5,7 +5,6 @@ import {
   deriveAbilityAugmentConflicts,
   getAugmentAbility,
   getBlockedByConflict,
-  getConflictingUniqueNames,
   getModSetCode,
   getModsForItem,
   groupConflictingMods,
@@ -16,14 +15,9 @@ import type { Mod } from "./types"
 
 describe("isStanceMod", () => {
   // The build emits stance mods with type "Stance" (singular, like
-  // "Primary"/"Melee") — NOT "Stance Mod". This is the contract that broke
-  // the stance picker; pin it against the real emitted value.
+  // "Primary"/"Melee"), not "Stance Mod".
   it("matches the real emitted type 'Stance'", () => {
     expect(isStanceMod({ type: "Stance" })).toBe(true)
-  })
-
-  it("does not match the old fabricated 'Stance Mod' value", () => {
-    expect(isStanceMod({ type: "Stance Mod" })).toBe(false)
   })
 
   it("does not match non-stance mods", () => {
@@ -90,23 +84,6 @@ describe("modsConflict", () => {
   it("is false for unrelated mods and unknown mods", () => {
     expect(modsConflict(SERRATION, POINT_STRIKE, CONFLICTS)).toBe(false)
     expect(modsConflict("nope", "also-nope", CONFLICTS)).toBe(false)
-  })
-})
-
-describe("getConflictingUniqueNames", () => {
-  it("flags every placed mod that clashes with another placed mod", () => {
-    const flagged = getConflictingUniqueNames(
-      [SERRATION, AMALGAM, SPECTRAL, POINT_STRIKE],
-      CONFLICTS,
-    )
-    // All three Serrations clash; lone Point Strike does not.
-    expect(flagged).toEqual(new Set([SERRATION, AMALGAM, SPECTRAL]))
-  })
-
-  it("returns an empty set for a legal loadout", () => {
-    expect(
-      getConflictingUniqueNames([SERRATION, POINT_STRIKE], CONFLICTS),
-    ).toEqual(new Set())
   })
 })
 

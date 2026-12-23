@@ -7,8 +7,8 @@
  * reconstruct a build, and it deliberately can't: full snapshots run 5-80 KB
  * per revision, a change list runs a few hundred bytes.
  *
- * The input is untrusted JSON out of Postgres written by any past version of
- * the client, so every read here is defensive. An unreadable document yields
+ * The input is untrusted JSON (Postgres rows written by any past client version,
+ * or a request body), so every read here is defensive. An unreadable document yields
  * a single "Updated" line rather than throwing — a history entry that says
  * little beats a save that 500s.
  *
@@ -19,13 +19,21 @@
 
 import {
   asRecord,
-  type PlacedArcane,
-  type PlacedMod,
+  type PerVariantDataField,
   type SavedBuildData,
   type SavedVariant,
-  type Untrusted,
-  type VariantMode,
 } from "./build-data"
+import {
+  DEFAULT_OPERATOR_AMP,
+  FOCUS_SCHOOLS,
+  operatorAmpLabel,
+} from "./operator-loadout"
+import { DEFAULT_DEPLOYMENT_CONTEXT } from "./types"
+import {
+  getVariants,
+  migrateLegacyAuraKey,
+  resolveVariantMode,
+} from "./variants"
 
 export type BuildChangeOp = "add" | "remove" | "modify" | "info"
 
@@ -71,11 +79,9 @@ function clipChange(c: BuildChange): BuildChange {
 }
 
 // ---------------------------------------------------------------------------
-// Defensive readers over the persisted shape (SavedBuildData). Field names are
-// checked against the real types; every value is still treated as unknown.
+// Reading. `readDoc` checks the containers, so the shared variant rules can run
+// on the result; what the containers hold is still read as unknown.
 // ---------------------------------------------------------------------------
-
-type DocJson = Untrusted<SavedBuildData>
 
 const obj = asRecord<Record<string, unknown>>
 
@@ -91,120 +97,115 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null
 }
 
-/** A placed thing reduced to what the log shows: a name and a rank. */
-interface Placed {
-  name: string
-  rank: number | null
+function readLoadout(o: Record<string, unknown>) {
+  return {
+    ...o,
+    slots: obj(o.slots) ?? {},
+    arcanes: arr(o.arcanes),
+    // Absent means something here: `getVariants` then falls back to the
+    // build's own set.
+    shards: Array.isArray(o.shards) ? o.shards.map(obj) : undefined,
+    formaPolarities: obj(o.formaPolarities) ?? undefined,
+    formIndex: num(o.formIndex) ?? 0,
+  }
 }
 
-function placedMod(v: unknown): Placed | null {
-  const o: Untrusted<PlacedMod> | null = obj(v)
+interface Doc {
+  data: SavedBuildData
+  variants: { key: string; label: string; v: SavedVariant }[]
+}
+
+function readDoc(raw: unknown): Doc | null {
+  const o = obj(raw)
   if (!o) return null
-  const name = str(obj(o.mod)?.name)
-  return name ? { name, rank: num(o.rank) } : null
+  const saved = arr(o.variants).map((v) => obj(v) ?? {})
+  const formShards = Object.entries(obj(o.formShards) ?? {})
+  const data = migrateLegacyAuraKey({
+    ...readLoadout(o),
+    variantMode:
+      o.variantMode === "linked" || o.variantMode === "independent"
+        ? o.variantMode
+        : undefined,
+    formShards: Object.fromEntries(
+      formShards.map(([form, shards]) => [form, arr(shards).map(obj)]),
+    ),
+    variants: saved.map(readLoadout),
+  } as unknown as SavedBuildData)
+  return {
+    data,
+    // Identity as stored: a build without `variants` has neither ids to match
+    // on nor a label worth showing.
+    variants: getVariants(data).map((v, i) => ({
+      key: str(saved[i]?.id) ?? `#${i}`,
+      label: str(saved[i]?.label) ?? "",
+      v,
+    })),
+  }
 }
 
-function placedArcane(v: unknown): Placed | null {
-  const o: Untrusted<PlacedArcane> | null = obj(v)
-  if (!o) return null
-  const name = str(obj(o.arcane)?.name)
-  return name ? { name, rank: num(o.rank) } : null
-}
-
-interface Variant {
-  key: string
-  label: string
-  /** Twin-frame form index; 0 for normal frames. */
-  form: number
-  mods: Placed[]
-  arcanes: Placed[]
-  shards: string[]
-  forma: Record<string, unknown>
-  helminth: string[]
-  guideSummary: string | null
-  guideDescription: string | null
-  incarnonEnabled: boolean
-  incarnonPerks: string[]
-}
-
-/** Stable identity for a shard/perk slot so counting differences doesn't
- *  depend on object key order. */
+/** A flat record as text, so comparing two doesn't depend on key order (the
+ *  database reorders keys). */
 function stamp(v: unknown): string {
-  const o = obj(v)
-  if (!o) return v == null ? "" : JSON.stringify(v)
-  return Object.keys(o)
-    .sort()
-    .map((k) => `${k}=${JSON.stringify(o[k])}`)
+  return Object.entries(obj(v) ?? {})
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([k, value]) => `${k}=${JSON.stringify(value)}`)
     .join(",")
 }
 
-function helminthNames(v: unknown): string[] {
-  const o = obj(v)
-  if (!o) return []
-  return Object.keys(o)
-    .sort()
-    .map((k) => str(obj(o[k])?.name) ?? "")
-    .filter(Boolean)
+/** A placed mod or arcane reduced to what the log shows. */
+interface Placed {
+  name: string
+  rank: number | null
+  /** A riven's roll; empty for other mods. */
+  roll: string
+  alternate: string
 }
 
-function readVariant(v: unknown, index: number, fallback: DocJson): Variant {
-  const o: Untrusted<SavedVariant> = obj(v) ?? {}
-  // Legacy single-loadout documents have no `variants`; their loadout lives on
-  // the top-level fields, which is what `fallback` carries.
-  const src: Untrusted<SavedVariant> = Object.keys(o).length > 0 ? o : fallback
-  return {
-    key: str(o.id) ?? `#${index}`,
-    label: str(o.label) ?? "",
-    form: num(o.formIndex) ?? 0,
-    mods: Object.values(obj(src.slots) ?? {})
-      .map(placedMod)
-      .filter((m): m is Placed => m !== null),
-    arcanes: arr(src.arcanes)
-      .map(placedArcane)
-      .filter((a): a is Placed => a !== null),
-    shards: arr(src.shards).map(stamp),
-    // Variants saved before per-variant forma only have the top-level set.
-    forma: obj(src.formaPolarities) ?? obj(fallback.formaPolarities) ?? {},
-    helminth: helminthNames(src.helminth ?? fallback.helminth),
-    // Kept as separate fields and compared field-by-field. Folding them into
-    // one string would mean allocating a copy of the guide prose (up to 50 KB
-    // a variant) on both sides of every diff, and would need escaping so two
-    // different pairs couldn't collide into the same value.
-    guideSummary: str(src.guideSummary),
-    guideDescription: str(src.guideDescription),
-    incarnonEnabled: src.incarnonEnabled === true,
-    incarnonPerks: arr(src.incarnonPerks).map((p) => str(p) ?? ""),
-  }
+function readPlaced(v: unknown, key: "mod" | "arcane"): Placed[] {
+  const placed = obj(v)
+  const entry = obj(placed?.[key])
+  const name = str(entry?.name)
+  if (!name) return []
+  const riven = obj(entry?.rivenStats)
+  const roll = riven
+    ? [
+        ...arr(riven.positives).map(stamp),
+        "/",
+        ...arr(riven.negatives).map(stamp),
+        entry?.polarity,
+        entry?.baseDrain,
+      ].join("|")
+    : ""
+  const alternate = str(obj(obj(placed?.alternate)?.mod)?.name) ?? ""
+  return [{ name, rank: num(placed?.rank), roll, alternate }]
 }
 
-/** The stored mode, or for builds saved before it existed, "independent" when
- *  two variants of the same form disagree on forma or shards — the same
- *  inference the editor's `resolveVariantMode` makes on load. */
-function variantModeOf(doc: DocJson, variants: Variant[]): VariantMode {
-  if (doc.variantMode === "linked" || doc.variantMode === "independent")
-    return doc.variantMode
-  const seen = new Map<number, string>()
-  for (const v of variants) {
-    const sig = `${stamp(v.forma)}|${v.shards.join(";")}`
-    const prior = seen.get(v.form)
-    if (prior !== undefined && prior !== sig) return "independent"
-    seen.set(v.form, sig)
-  }
-  return "linked"
-}
-
-function readVariants(doc: DocJson): Variant[] {
-  const list = arr(doc.variants)
-  if (list.length === 0) return [readVariant(null, 0, doc)]
-  return list.map((v, i) => readVariant(v, i, doc))
-}
+const readMods = (v: SavedVariant) =>
+  Object.values(v.slots).flatMap((p) => readPlaced(p, "mod"))
+const readArcanes = (v: SavedVariant) =>
+  v.arcanes.flatMap((p) => readPlaced(p, "arcane"))
 
 // ---------------------------------------------------------------------------
 // Diff
 // ---------------------------------------------------------------------------
 
+/** What changed on one placed mod or arcane that kept its name. */
+function placedDetail(before: Placed, after: Placed): string {
+  const out: string[] = []
+  if (before.rank !== after.rank)
+    out.push(`rank ${before.rank ?? 0} → ${after.rank ?? 0}`)
+  if (before.roll !== after.roll) out.push("riven changed")
+  if (before.alternate !== after.alternate)
+    out.push(
+      after.alternate
+        ? `alternate ${after.alternate}`
+        : `alternate ${before.alternate} removed`,
+    )
+  return out.join(", ")
+}
+
 /** Adds and removes of the same name inside one variant are a slot move, not
- *  an edit — drop both sides. Rank changes are matched here too, so swapping a
+ *  an edit — drop both sides. Other changes are matched here too, so swapping a
  *  mod's rank while also moving it still reads as a single `~` line. */
 function cancelMoves(added: Placed[], removed: Placed[]): BuildChange[] {
   const out: BuildChange[] = []
@@ -219,25 +220,24 @@ function cancelMoves(added: Placed[], removed: Placed[]): BuildChange[] {
     else removedBy.set(r.name, [r])
   }
 
-  const survivingAdds: Placed[] = []
-  for (const a of added) {
+  // Pair off untouched copies first, so two placements of one name don't read
+  // as two edits when neither changed.
+  const edited = added.filter((a) => {
     const bucket = removedBy.get(a.name)
-    if (!bucket || bucket.length === 0) {
-      survivingAdds.push(a)
-      continue
-    }
-    // Prefer the copy at the same rank, so two placements at different ranks
-    // don't read as two rank changes when neither actually moved.
-    const exact = bucket.findIndex((r) => r.rank === a.rank)
-    const match = bucket.splice(exact >= 0 ? exact : 0, 1)[0]
-    if (bucket.length === 0) removedBy.delete(a.name)
-    if (match.rank !== a.rank) {
+    const same = bucket?.findIndex((r) => !placedDetail(r, a)) ?? -1
+    if (same >= 0) bucket?.splice(same, 1)
+    return same < 0
+  })
+  const survivingAdds: Placed[] = []
+  for (const a of edited) {
+    const match = removedBy.get(a.name)?.shift()
+    if (match)
       out.push({
         op: "modify",
         label: a.name,
-        detail: `rank ${match.rank ?? 0} → ${a.rank ?? 0}`,
+        detail: placedDetail(match, a),
       })
-    }
+    else survivingAdds.push(a)
   }
 
   for (const bucket of removedBy.values()) {
@@ -259,16 +259,98 @@ function cancelMoves(added: Placed[], removed: Placed[]): BuildChange[] {
   return out
 }
 
-function countChanged(before: string[], after: string[]): number {
-  const len = Math.max(before.length, after.length)
+const swap = (before: string, after: string) => `${before} → ${after}`
+
+/** How the log compares and words each per-variant setting. `read` gives a
+ *  setting's text with the editor's default filled in, so storing a default
+ *  isn't an edit. Fields sharing a label log once. */
+const SETTINGS: Record<
+  PerVariantDataField,
+  {
+    label: string
+    read: (v: unknown) => string
+    detail: (before: string, after: string) => string
+  }
+> = {
+  helminth: {
+    label: "Helminth",
+    read: (v) =>
+      Object.values(obj(v) ?? {})
+        .flatMap((ability) => str(obj(ability)?.name) ?? [])
+        .join(", "),
+    detail: (b, a) => (b && a ? swap(b, a) : a ? `added ${a}` : `removed ${b}`),
+  },
+  incarnonEnabled: {
+    label: "Incarnon",
+    read: (v) => (v === true ? "on" : ""),
+    detail: () => "perks changed",
+  },
+  incarnonPerks: {
+    label: "Incarnon",
+    read: (v) =>
+      arr(v)
+        .map((p) => str(p) ?? "")
+        .join("|")
+        .replace(/\|+$/, ""),
+    detail: () => "perks changed",
+  },
+  deploymentContext: {
+    label: "Deployment",
+    read: (v) => str(v) ?? DEFAULT_DEPLOYMENT_CONTEXT,
+    detail: swap,
+  },
+  operatorAmp: {
+    label: "Amp",
+    read: (v) => operatorAmpLabel(str(v) ?? DEFAULT_OPERATOR_AMP),
+    detail: swap,
+  },
+  focusSchool: {
+    label: "Focus school",
+    read: (v) => FOCUS_SCHOOLS.find((s) => s.value === v)?.label ?? "none",
+    detail: swap,
+  },
+  formIndex: {
+    label: "Form",
+    read: (v) => String(num(v) ?? 0),
+    detail: () => "changed",
+  },
+}
+
+function settingChanges(
+  before: SavedVariant,
+  after: SavedVariant,
+): BuildChange[] {
+  const byLabel = new Map<string, BuildChange>()
+  for (const field of Object.keys(SETTINGS) as PerVariantDataField[]) {
+    const { label, read, detail } = SETTINGS[field]
+    const b = read(before[field])
+    const a = read(after[field])
+    if (b !== a)
+      byLabel.set(label, { op: "modify", label, detail: detail(b, a) })
+  }
+  return [...byLabel.values()]
+}
+
+function shardChange(
+  before: SavedVariant["shards"] = [],
+  after: SavedVariant["shards"] = [],
+): BuildChange[] {
+  const total = Math.max(before.length, after.length)
   let n = 0
-  for (let i = 0; i < len; i++) if (before[i] !== after[i]) n++
-  return n
+  for (let i = 0; i < total; i++) if (stamp(before[i]) !== stamp(after[i])) n++
+  if (n === 0) return []
+  return [
+    {
+      op: "modify",
+      label: "Archon Shards",
+      detail: `${n} of ${total} changed`,
+    },
+  ]
 }
 
 function formaChange(
-  before: Record<string, unknown>,
-  after: Record<string, unknown>,
+  before: Record<string, unknown> = {},
+  after: Record<string, unknown> = {},
 ): BuildChange[] {
   const slots = new Set([...Object.keys(before), ...Object.keys(after)])
   const n = [...slots].filter((k) => str(before[k]) !== str(after[k])).length
@@ -283,64 +365,41 @@ function formaChange(
 }
 
 function diffVariant(
-  before: Variant,
-  after: Variant,
+  before: SavedVariant,
+  after: SavedVariant,
   perVariantForma: boolean,
 ): BuildChange[] {
-  const out: BuildChange[] = [
-    ...cancelMoves(after.mods, before.mods),
-    ...cancelMoves(after.arcanes, before.arcanes),
+  const out = [
+    ...cancelMoves(readMods(after), readMods(before)),
+    ...cancelMoves(readArcanes(after), readArcanes(before)),
+    ...shardChange(before.shards, after.shards),
   ]
-
-  const shardsChanged = countChanged(before.shards, after.shards)
-  if (shardsChanged > 0) {
-    const total = Math.max(after.shards.length, before.shards.length)
-    out.push({
-      op: "modify",
-      label: "Archon Shards",
-      detail: `${shardsChanged} of ${total} changed`,
-    })
-  }
-
-  // Linked builds share one forma set — diffBuildWide reports it once.
-  if (perVariantForma) out.push(...formaChange(before.forma, after.forma))
-
-  // Helminth isn't a slot, so there's no +/- form for it — name the swap.
-  const bh = before.helminth.join(", ")
-  const ah = after.helminth.join(", ")
-  if (bh !== ah) {
-    out.push({
-      op: "modify",
-      label: "Helminth",
-      detail: bh && ah ? `${bh} → ${ah}` : ah ? `added ${ah}` : `removed ${bh}`,
-    })
-  }
-
-  if (
-    before.incarnonEnabled !== after.incarnonEnabled ||
-    countChanged(before.incarnonPerks, after.incarnonPerks) > 0
-  ) {
-    out.push({ op: "modify", label: "Incarnon", detail: "perks changed" })
-  }
+  // Linked builds share one forma set, reported once for the build.
+  if (perVariantForma)
+    out.push(...formaChange(before.formaPolarities, after.formaPolarities))
+  out.push(...settingChanges(before, after))
 
   // A guide edit is a real change that no +/- line can describe.
   if (
-    before.guideSummary !== after.guideSummary ||
-    before.guideDescription !== after.guideDescription
+    str(before.guideSummary) !== str(after.guideSummary) ||
+    str(before.guideDescription) !== str(after.guideDescription)
   ) {
     out.push({ op: "info", label: "Guide updated" })
   }
-
-  return out.map((c) => (after.label ? { ...c, scope: after.label } : c))
+  return out
 }
 
-function diffBuildWide(before: DocJson, after: DocJson): BuildChange[] {
+function diffBuildWide(
+  before: SavedBuildData,
+  after: SavedBuildData,
+): BuildChange[] {
   const out: BuildChange[] = []
 
-  if (before.hasReactor !== after.hasReactor) {
+  const reactor = after.hasReactor !== false
+  if ((before.hasReactor !== false) !== reactor) {
     out.push({
       op: "modify",
-      label: after.hasReactor === false ? "Reactor removed" : "Reactor added",
+      label: reactor ? "Reactor added" : "Reactor removed",
       detail: "capacity changed",
     })
   }
@@ -368,15 +427,13 @@ function diffBuildWide(before: DocJson, after: DocJson): BuildChange[] {
  * Cynical do".
  */
 export function diffBuildData(before: unknown, after: unknown): BuildChange[] {
-  const a = obj(before)
-  const b = obj(after)
+  const a = readDoc(before)
+  const b = readDoc(after)
   if (!a || !b) return [{ op: "info", label: "Updated" }]
 
-  const beforeVariants = readVariants(a)
-  const afterVariants = readVariants(b)
-  const byKey = new Map(beforeVariants.map((v) => [v.key, v]))
-  const modeBefore = variantModeOf(a, beforeVariants)
-  const modeAfter = variantModeOf(b, afterVariants)
+  const byKey = new Map(a.variants.map((v) => [v.key, v]))
+  const modeBefore = resolveVariantMode(a.data)
+  const modeAfter = resolveVariantMode(b.data)
   // Forma goes per variant when either side is independent: switching to
   // shared overwrites the other variants' forma, which a build-wide compare of
   // the active set can't see. Twin-frame forms each have their own forma even
@@ -384,7 +441,7 @@ export function diffBuildData(before: unknown, after: unknown): BuildChange[] {
   const independent =
     modeBefore === "independent" ||
     modeAfter === "independent" ||
-    new Set(afterVariants.map((v) => v.form)).size > 1
+    new Set(b.variants.map(({ v }) => v.formIndex)).size > 1
 
   const out: BuildChange[] = []
   if (modeBefore !== modeAfter) {
@@ -395,14 +452,14 @@ export function diffBuildData(before: unknown, after: unknown): BuildChange[] {
     })
   }
 
-  afterVariants.forEach((av, i) => {
+  b.variants.forEach((av, i) => {
     // Match on the variant's stable id. Position is only a fallback for
     // documents written before variants carried ids — with ids on both sides a
     // miss means the variant is genuinely new, and pairing it with whatever sat
     // at its index would turn "variant added" into a mod-by-mod diff against an
     // unrelated loadout (the editor's Duplicate inserts mid-array, so this is
     // the common case, not a corner one).
-    const positional = beforeVariants[i]
+    const positional = a.variants[i]
     const positionalMatch =
       positional &&
       byKey.has(positional.key) &&
@@ -413,14 +470,12 @@ export function diffBuildData(before: unknown, after: unknown): BuildChange[] {
     if (prev) byKey.delete(prev.key)
 
     if (!prev) {
-      // A fresh variant reads as "every slot added" — ~10 green lines that say
-      // less than one. Collapse it; the prototype showed the long form drowns
-      // everything around it.
+      // One line instead of an add per slot, which would bury every other change.
       out.push({
         op: "add",
         ...(av.label && { scope: av.label }),
         label: "Variant added",
-        detail: `${av.mods.length} mods`,
+        detail: `${readMods(av.v).length} mods`,
       })
       return
     }
@@ -433,7 +488,11 @@ export function diffBuildData(before: unknown, after: unknown): BuildChange[] {
         detail: `${prev.label} → ${av.label}`,
       })
     }
-    out.push(...diffVariant(prev, av, independent))
+    out.push(
+      ...diffVariant(prev.v, av.v, independent).map((c) =>
+        av.label ? { ...c, scope: av.label } : c,
+      ),
+    )
   })
 
   for (const gone of byKey.values()) {
@@ -444,14 +503,9 @@ export function diffBuildData(before: unknown, after: unknown): BuildChange[] {
     })
   }
 
-  out.push(...diffBuildWide(a, b))
+  out.push(...diffBuildWide(a.data, b.data))
   if (!independent)
-    out.push(
-      ...formaChange(
-        obj(a.formaPolarities) ?? {},
-        obj(b.formaPolarities) ?? {},
-      ),
-    )
+    out.push(...formaChange(a.data.formaPolarities, b.data.formaPolarities))
 
   if (out.length === 0) return [{ op: "info", label: NO_CHANGES_LABEL }]
   if (out.length > MAX_CHANGES) {

@@ -3,18 +3,13 @@ import {
   normalSlotId,
   type PlacedMod,
   type SlotId,
+  slotIndex,
+  slotKind,
 } from "@arsenyx/shared/warframe/build-data"
 
-import { slotIndex, slotKind } from "./slot-id"
+import type { BuildLayout } from "./layout"
 
-export interface SlotLayout {
-  normalSlotCount: number
-  auraSlotCount: number
-  showExilus: boolean
-  showStance: boolean
-  /** A locked exalted stance is display-only — never selectable or placeable. */
-  stanceLocked?: boolean
-}
+export type SlotLayout = Omit<BuildLayout, "arcaneCount" | "columns">
 
 /** Reading-order rank: aura-0, stance, exilus, aura-1..N, normal-0..N. */
 function slotOrderIndex(id: SlotId): number {

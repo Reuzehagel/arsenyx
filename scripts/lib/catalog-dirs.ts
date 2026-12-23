@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs"
 import { relative } from "node:path"
 
+import { CATALOG_FILES } from "@arsenyx/shared/warframe/catalog-files"
+
 import { findJsonFiles } from "./json-records"
 
 /** meta.json's build timestamp differs on every build; nothing else may. */
 function normalize(rel: string, text: string): string {
-  if (rel !== "meta.json") return text
+  if (rel !== CATALOG_FILES.meta) return text
   const { generatedAt: _, ...rest } = JSON.parse(text) as Record<
     string,
     unknown

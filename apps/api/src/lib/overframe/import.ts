@@ -1,8 +1,10 @@
 import { encodeOverframeSlotId } from "@arsenyx/shared/warframe/overframe-slots"
-import type {
-  OverframeImportWarning,
-  OverframeRawSlot,
-  OverframeScrapeResponse,
+import {
+  OVERFRAME_HOSTS,
+  OVERFRAME_NO_POLARITY,
+  type OverframeImportWarning,
+  type OverframeRawSlot,
+  type OverframeScrapeResponse,
 } from "@arsenyx/shared/warframe/overframe-wire"
 
 import { decodeOverframeBuildString } from "./decode"
@@ -18,8 +20,7 @@ import { mapOverframePolarity } from "./polarity"
 export function parseOverframeBuildUrl(value: string): { id: string } | null {
   try {
     const url = new URL(value)
-    if (url.hostname !== "overframe.gg" && url.hostname !== "www.overframe.gg")
-      return null
+    if (!OVERFRAME_HOSTS.includes(url.hostname)) return null
     const m = url.pathname.match(/^\/build\/(\d+)(\/|$)/)
     return m ? { id: m[1] } : null
   } catch {
@@ -91,12 +92,13 @@ export function scrapeOverframeFromNextData(
       // encoding, for display only — read alone it would misplace a weapon's
       // exilus as an arcane.
       slots = decodeOverframeBuildString(extracted.buildString).map((s) => ({
-        slot_id: encodeOverframeSlotId(s.slotType, s.slotIndex, "warframes"),
+        slot_id:
+          encodeOverframeSlotId(s.slotType, s.slotIndex, "warframes") ?? 0,
         slotType: s.slotType,
         slotIndex: s.slotIndex,
         overframeId: s.overframeId,
         rank: s.rank,
-        polarityCode: 0,
+        polarityCode: OVERFRAME_NO_POLARITY,
       }))
       if (slots.length === 0) {
         warnings.push({
@@ -126,7 +128,6 @@ export function scrapeOverframeFromNextData(
     source: {
       url,
       pageTitle: extracted.pageTitle,
-      pageDescription: extracted.pageDescription,
       guideDescription: extracted.guideDescription,
       buildId,
       buildString: extracted.buildString,

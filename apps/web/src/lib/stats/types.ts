@@ -59,18 +59,9 @@ export interface ParsedStat {
   type: StatType
   value: number
   operation: StatOperation
-  damageType?: DamageType
   isConditional?: boolean
   maxStacks?: number
-  condition?: ConditionLabel
 }
-
-export type ConditionLabel =
-  | "On Kill"
-  | "On Hit"
-  | "When Damaged"
-  | "After Reload"
-  | "After Headshot"
 
 export interface StatContribution {
   name: string

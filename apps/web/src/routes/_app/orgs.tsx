@@ -16,22 +16,17 @@ import { UserAvatar } from "@/components/user-avatar"
 import { useOrgsFixture } from "@/dev/fixtures"
 import { orgsDirectoryQuery } from "@/lib/queries/org-query"
 import { pageSeo } from "@/lib/seo"
-import {
-  parseDirectorySearch,
-  type DirectorySearchParams,
-} from "@/lib/util/directory-search"
+import { parseDirectorySearch } from "@/lib/util/directory-search"
 
 export const Route = createFileRoute("/_app/orgs")({
   head: () => pageSeo("/orgs"),
   validateSearch: parseDirectorySearch,
-  loaderDeps: ({ search }): DirectorySearchParams => ({
+  loaderDeps: ({ search }) => ({
     page: search.page ?? 1,
     q: search.q,
   }),
   loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(
-      orgsDirectoryQuery(deps.page ?? 1, deps.q),
-    ),
+    context.queryClient.ensureQueryData(orgsDirectoryQuery(deps.page, deps.q)),
   component: OrgsDirectoryPage,
 })
 
@@ -39,7 +34,7 @@ function OrgsDirectoryPage() {
   return (
     <DirectoryPage
       path="/orgs"
-      search={Route.useSearch()}
+      search={Route.useLoaderDeps()}
       title="Organizations"
       description="Communities on Arsenyx. Browse their public builds — joining is invite-only."
       noun="organizations"
@@ -50,13 +45,12 @@ function OrgsDirectoryPage() {
 }
 
 function Results() {
-  const search = Route.useSearch()
+  const search = Route.useLoaderDeps()
   const data = useOrgsFixture(
-    useSuspenseQuery(orgsDirectoryQuery(search.page ?? 1, search.q)).data,
+    useSuspenseQuery(orgsDirectoryQuery(search.page, search.q)).data,
   )
   return (
     <DirectoryGrid
-      path="/orgs"
       search={search}
       noun="organizations"
       emptyMessage="No organizations yet. Be the first to create one."

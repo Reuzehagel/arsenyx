@@ -48,7 +48,7 @@ export function BuildsListView({
 }) {
   const { page, sort, q, category, hasGuide, hasShards } = params
 
-  // Any change but paging starts over at page 1.
+  // Any change to the filters starts over at page 1.
   const patch = (next: Partial<ListViewParams>) =>
     onUpdateSearch({ ...params, page: 1, ...next })
 
@@ -126,7 +126,6 @@ export function BuildsListView({
         page={page}
         q={q}
         isFiltered={isFiltered}
-        onPage={(p) => patch({ page: p })}
         emptyState={emptyState}
       />
     </div>
@@ -138,14 +137,12 @@ function Results({
   page,
   q,
   isFiltered,
-  onPage,
   emptyState,
 }: {
   query: BuildsQuery
   page: number
   q: string
   isFiltered: boolean
-  onPage: (p: number) => void
   emptyState: ReactNode
 }) {
   // Keep the current page on screen (dimmed) while the next one loads.
@@ -155,9 +152,8 @@ function Results({
   })
   const data = useBuildListFixture(res.data)
   const isFetching = res.isFetching
-  const isPending = res.isPending && !data
 
-  if (isPending || !data) {
+  if (!data) {
     return (
       <div
         role="status"
@@ -171,8 +167,6 @@ function Results({
       </div>
     )
   }
-
-  const totalPages = Math.max(1, Math.ceil(data.total / data.limit))
 
   return (
     <>
@@ -207,16 +201,9 @@ function Results({
         />
       )}
 
-      {totalPages > 1 ? (
-        <div className="flex justify-center pt-2">
-          <Pagination
-            page={page}
-            total={data.total}
-            limit={data.limit}
-            onPage={onPage}
-          />
-        </div>
-      ) : null}
+      <div className="pt-2 empty:hidden">
+        <Pagination page={page} total={data.total} limit={data.limit} replace />
+      </div>
     </>
   )
 }

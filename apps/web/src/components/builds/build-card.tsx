@@ -108,10 +108,7 @@ function FormaStat({
   count: number
   withDivider?: boolean
 }) {
-  // `!(count > 0)` (not `count <= 0`) so a missing/undefined count — e.g. a
-  // stale React Query cache entry serialized before this field shipped — hides
-  // the badge instead of rendering "undefined forma".
-  if (!(count > 0)) return null
+  if (count <= 0) return null
   return (
     <>
       {withDivider && <span aria-hidden className="bg-border h-3 w-px" />}

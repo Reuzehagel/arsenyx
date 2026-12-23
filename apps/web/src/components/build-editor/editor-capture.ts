@@ -5,20 +5,18 @@ import {
   type VariantMode,
 } from "@arsenyx/shared/warframe/build-data"
 import type { Arcane, Mod } from "@arsenyx/shared/warframe/types"
-
-import { type ExtrasState, extrasToSaved } from "@/lib/build/extras"
-import { foldedVariants } from "@/lib/build/variants"
 import {
   isSyntheticVariant,
   linkVariants,
-  stripPersistedImages,
   SYNTHETIC_VARIANT_ID,
   SYNTHETIC_VARIANT_LABEL,
-} from "@/lib/codec/build-codec-adapter"
-import { collectGuideRefs } from "@/lib/guide-refs"
+} from "@arsenyx/shared/warframe/variants"
 
-import type { ArcaneSlotsState } from "./use-arcane-slots"
-import type { BuildSlotsState } from "./use-build-slots"
+import { extrasToSaved } from "@/lib/build/extras"
+import type { LiveLoadout } from "@/lib/build/loadout"
+import { foldedVariants } from "@/lib/build/variants"
+import { stripPersistedImages } from "@/lib/codec/build-codec-adapter"
+import { collectGuideRefs } from "@/lib/guide-refs"
 
 export type EditorCapture = ReturnType<typeof makeEditorCapture>
 
@@ -27,9 +25,7 @@ export type EditorCapture = ReturnType<typeof makeEditorCapture>
 export function makeEditorCapture({
   variants,
   clampedActiveIndex,
-  slots,
-  arcanes,
-  extras,
+  live,
   buildDescription,
   allMods,
   allArcanes,
@@ -38,34 +34,32 @@ export function makeEditorCapture({
   variantMode: VariantMode
   variants: SavedVariant[]
   clampedActiveIndex: number
-  slots: Pick<BuildSlotsState, "placed" | "formaPolarities">
-  arcanes: Pick<ArcaneSlotsState, "placed">
-  extras: ExtrasState
+  live: LiveLoadout
   buildDescription: string
   allMods: Mod[]
   allArcanes: Arcane[]
 }) {
   /** The active variant's live loadout + extras, in persisted shape. */
   const captureLive = () => ({
-    ...extrasToSaved(extras),
-    slots: slots.placed,
-    formaPolarities: slots.formaPolarities,
-    arcanes: arcanes.placed,
+    ...extrasToSaved(live.extras),
+    slots: live.placed,
+    formaPolarities: live.formaPolarities,
+    arcanes: live.arcanes,
   })
 
   const captureActiveSnapshot = (): SavedVariant => {
     const existing = variants[clampedActiveIndex]
-    const live = captureLive()
+    const saved = captureLive()
     return {
       id: existing?.id ?? SYNTHETIC_VARIANT_ID,
       label: existing?.label ?? SYNTHETIC_VARIANT_LABEL,
-      slots: live.slots,
-      arcanes: live.arcanes,
+      slots: saved.slots,
+      arcanes: saved.arcanes,
       // Shards and forma are stored per-variant: capture the live sets.
-      shards: live.shards,
-      formaPolarities: live.formaPolarities,
+      shards: saved.shards,
+      formaPolarities: saved.formaPolarities,
       // formIndex is set by the form selector, not live editor state.
-      ...pickPerVariantData({ ...live, formIndex: existing?.formIndex }),
+      ...pickPerVariantData({ ...saved, formIndex: existing?.formIndex }),
       // Per-variant guides are written straight into `variants[i]` by the
       // guide editor; keep them so a save while editing build-wide doesn't
       // wipe them.
@@ -88,8 +82,6 @@ export function makeEditorCapture({
       : merged
   }
 
-  // Every value read here must also be in useDraftAutosave's `deps`, or
-  // editing it alone never writes a draft.
   const captureBuildData = (): SavedBuildData => {
     const nextVariants = captureVariants()
     // Snapshot every mod/arcane referenced from guide text so the viewer
@@ -116,10 +108,5 @@ export function makeEditorCapture({
     })
   }
 
-  return {
-    captureLive,
-    captureActiveSnapshot,
-    captureVariants,
-    captureBuildData,
-  }
+  return { captureLive, captureVariants, captureBuildData }
 }

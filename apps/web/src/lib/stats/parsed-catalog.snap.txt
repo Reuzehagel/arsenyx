@@ -181,14 +181,14 @@ Shotgun Ammo Mutation | —
 Tactical Pump | reload_speed +60%
 Counterbalance | recoil -60%
 Seeking Force | punch_through +2.1
-Galvanized Acceleration | projectile_speed +30% | projectile_speed +30% (conditional ×2, On Kill)
+Galvanized Acceleration | projectile_speed +30% | projectile_speed +30% (conditional ×2)
 Fatal Acceleration | projectile_speed +40%
 Lingering Torment | status_duration +90%
 Magnetic Welt | —
 Disruptor | impact +150%
 Chilling Grasp | cold +90%
 Shotgun Barrage | fire_rate +90%
-Galvanized Hell | multishot +110% | multishot +30% (conditional ×4, On Kill)
+Galvanized Hell | multishot +110% | multishot +30% (conditional ×4)
 Hell's Chamber | multishot +120%
 Incendiary Coat | heat +90%
 Sweeping Serration | slash +180% | status_duration +45%
@@ -380,7 +380,7 @@ Rupture | impact +150%
 Adhesive Blast | —
 Cryo Rounds | cold +90%
 Speed Trigger | fire_rate +60%
-Galvanized Chamber | multishot +80% | multishot +30% (conditional ×5, On Kill)
+Galvanized Chamber | multishot +80% | multishot +30% (conditional ×5)
 Split Chamber | multishot +90%
 Hellfire | heat +90%
 Bane of The Murmur | —
@@ -410,7 +410,7 @@ Semi-Rifle Cannonade | damage +240% | punch_through +1.5
 Napalm Grenades | —
 Primed Chamber | —
 Sharpshooter | energy +15 (conditional)
-Split Flights | multishot +100% (conditional ×4, On Hit)
+Split Flights | multishot +100% (conditional ×4)
 Thunderbolt | —
 Primed Sniper Ammo Mutation | —
 Primed Rifle Ammo Mutation | —
@@ -525,7 +525,7 @@ Hydraulic Chamber | recoil -60% | magazine_size -10%
 Loaded Capacity | magazine_size +30% | reload_speed -15%
 Soft Hands | recoil -40% (conditional)
 Broad Eye | —
-Kill Switch | reload_speed +50% (conditional, On Kill)
+Kill Switch | reload_speed +50% (conditional)
 Loose Chamber | reload_speed +30% | recoil +50%
 Snap Shot | —
 Flak Shot | —
@@ -554,8 +554,8 @@ Lucky Shot | projectile_speed +40%
 Overview | —
 Lie In Wait | recoil +100%
 Brain Storm | —
-Gorgon Frenzy | fire_rate +30% (conditional, On Kill)
-Emergent Aftermath | reload_speed +50% (conditional, On Kill)
+Gorgon Frenzy | fire_rate +30% (conditional)
+Emergent Aftermath | reload_speed +50% (conditional)
 Loose Hatch | reload_speed +30% | recoil +50%
 Plan B | —
 Agile Aim | —
@@ -579,7 +579,7 @@ Full Capacity | magazine_size +30% | reload_speed -15%
 Reflex Draw | recoil -40% (conditional)
 Blind Shot | projectile_speed +40%
 Air Recon | —
-Secondary Wind | reload_speed +50% (conditional, On Kill)
+Secondary Wind | reload_speed +50% (conditional)
 Loose Magazine | reload_speed +50% | recoil +50%
 Spry Sights | —
 Draining Gloom | magazine_size -60% | ammo_max -60%
@@ -622,7 +622,7 @@ Suppress | —
 Concussion Rounds | impact +150%
 Deep Freeze | cold +90%
 Gunslinger | fire_rate +72%
-Galvanized Diffusion | multishot +110% | multishot +30% (conditional ×4, On Kill)
+Galvanized Diffusion | multishot +110% | multishot +30% (conditional ×4)
 Barrel Diffusion | multishot +120%
 Heated Charge | heat +90%
 Maim | slash +180% | status_duration +45%
@@ -916,8 +916,8 @@ Dreamer's Bond | —
 Enemy Radar | —
 Summoner's Wrath | —
 Infested Impedance | —
-Shield Disruption | shield -18%
-Corrosive Projection | armor -18%
+Shield Disruption | —
+Corrosive Projection | —
 Power Donation | ability_strength -30%
 Stand United | armor +25%
 Empowered Blades | —
@@ -1513,9 +1513,9 @@ Theorem Contagion | —
 Secondary Fortifier | —
 Melee Crescendo | —
 Arcane Thermodynamic | cold +24% (conditional ×10) | heat +24% (conditional ×10)
-Molt Augmented | ability_strength +0.24% (conditional ×250, On Kill)
+Molt Augmented | ability_strength +0.24% (conditional ×250)
 Primary Frostbite | critical_multiplier +3% (conditional ×40) | multishot +2.25% (conditional ×40)
-Primary Merciless | damage +30% (conditional ×12, On Kill) | reload_speed +30%
+Primary Merciless | damage +30% (conditional ×12) | reload_speed +30%
 Primary Dexterity | damage +60% (conditional ×6)
 Primary Deadhead | damage +120% (conditional ×3) | recoil -50%
 Primary Plated Round | —
@@ -1531,7 +1531,7 @@ Secondary Cryogenic | —
 Secondary Kinship | —
 Secondary Enervate | —
 Cascadia Flare | damage +12% (conditional ×40)
-Secondary Merciless | damage +30% (conditional ×12, On Kill) | reload_speed +30%
+Secondary Merciless | damage +30% (conditional ×12) | reload_speed +30%
 Secondary Dexterity | damage +60% (conditional ×6)
 Secondary Deadhead | damage +120% (conditional ×3) | recoil -50%
 Secondary Shiver | —
@@ -1544,16 +1544,16 @@ Primary Crux | status_chance +30% (conditional ×10)
 Exodia Triumph | —
 Exodia Force | —
 Theorem Demulcent | —
-Virtuos Tempo | fire_rate +60% (conditional, On Kill)
+Virtuos Tempo | fire_rate +60% (conditional)
 Virtuos Shadow | critical_chance +60% (conditional)
 Virtuos Strike | critical_multiplier +80% (conditional)
 Virtuos Fury | damage +30% (conditional)
 Virtuos Null | —
 Virtuos Ghost | status_chance +60% (conditional)
-Virtuos Surge | void +98% (conditional, On Hit)
-Virtuos Forge | void +98% (conditional, On Hit)
-Virtuos Spike | void +98% (conditional, On Hit)
-Virtuos Trojan | void +98% (conditional, On Hit)
+Virtuos Surge | void +98% (conditional)
+Virtuos Forge | void +98% (conditional)
+Virtuos Spike | void +98% (conditional)
+Virtuos Trojan | void +98% (conditional)
 Magus Husk | armor +300 (conditional)
 Magus Firewall | —
 Magus Elevate | —

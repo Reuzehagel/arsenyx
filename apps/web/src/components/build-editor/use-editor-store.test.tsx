@@ -22,7 +22,7 @@ import {
   saveImportDraft,
 } from "@/lib/drafts"
 import { arcanesQuery } from "@/lib/queries/arcanes-query"
-import { buildKeys } from "@/lib/queries/build-query"
+import { buildKeys } from "@/lib/queries/build-keys"
 import { helminthQuery } from "@/lib/queries/helminth-query"
 import { incarnonAdapterImagesQuery } from "@/lib/queries/incarnon-query"
 import { itemQuery } from "@/lib/queries/item-query"
@@ -92,10 +92,6 @@ function openEditor(props: Partial<SessionProps> = {}) {
     </QueryClientProvider>,
   )
 }
-
-/** Let the 500ms undo debounce record the last edit as a history step. */
-const settleHistory = () =>
-  act(() => new Promise((resolve) => setTimeout(resolve, 600)))
 
 const modIn = (slots: SavedVariant["slots"] | undefined) =>
   slots?.["normal-0"]?.mod.name
@@ -233,7 +229,7 @@ describe("build editor session", () => {
   it("doesn't bring back a draft cleared before leaving (a save)", () => {
     const editor = openEditor()
     act(() => store.slots.placeAt("normal-0", mod("Serration")))
-    clearEditorDraft(STORE_KEY)
+    store.discardDraft()
     editor.unmount()
     expect(loadEditorDraft(STORE_KEY)).toBeNull()
   })
@@ -269,10 +265,17 @@ describe("build editor session", () => {
     expect(store.slots.placed).toEqual({})
   })
 
-  it("undo after a variant switch stays inside the new variant", async () => {
+  it("autosaves a draft when only an extra or the variant mode changes", async () => {
+    openEditor()
+    act(() => store.setExtras({ ...store.extras, hasReactor: false }))
+    await draftSettles((data) => data.hasReactor === false)
+    act(() => store.applyVariantMode("independent"))
+    await draftSettles((data) => data.variantMode === "independent")
+  })
+
+  it("undo after a variant switch stays inside the new variant", () => {
     openEditor()
     act(() => store.slots.placeAt("normal-0", mod("Serration")))
-    await settleHistory()
     expect(store.history.canUndo).toBe(true)
 
     act(() => store.variantActions.addVariant())
@@ -368,22 +371,72 @@ describe("build editor session", () => {
   })
 })
 
+describe("undo and redo", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const place = (name: string) =>
+    act(() => store.slots.placeAt("normal-0", mod(name)))
+  const settle = () =>
+    act(() => {
+      vi.advanceTimersByTime(500)
+    })
+  const shown = () => modIn(store.slots.placed)
+
+  it("takes back an edit still inside the debounce, not the step before it", () => {
+    openEditor()
+    place("Serration")
+    settle()
+    place("Vitality")
+    act(() => store.history.undo())
+    expect(shown()).toBe("Serration")
+    act(() => store.history.redo())
+    expect(shown()).toBe("Vitality")
+  })
+
+  it("groups a burst of edits into one step", () => {
+    openEditor()
+    place("Serration")
+    place("Vitality")
+    settle()
+    act(() => store.history.undo())
+    expect(shown()).toBeUndefined()
+    expect(store.history.canUndo).toBe(false)
+  })
+
+  it("a new edit drops what could be redone", () => {
+    openEditor()
+    place("Serration")
+    settle()
+    act(() => store.history.undo())
+    expect(store.history.canRedo).toBe(true)
+    place("Vitality")
+    act(() => store.history.redo())
+    expect(shown()).toBe("Vitality")
+  })
+
+  it("covers forma, arcanes and extras", () => {
+    openEditor()
+    act(() => {
+      store.slots.setForma("normal-0", "madurai")
+      store.setExtras((e) => ({ ...e, hasReactor: false }))
+    })
+    act(() => store.history.undo())
+    expect(store.slots.formaPolarities).toEqual({})
+    expect(store.extras.hasReactor).toBe(true)
+  })
+})
+
 // Random sessions against a model of what the stored draft should hold, to
 // cover interleavings the examples above don't (an edit, a save and a leave
 // landing inside one 600ms autosave window). Seeded: a failure names its seed
 // and the steps that led there.
 describe("draft lifecycle model", () => {
   const AUTOSAVE_MS = 600
-  // performance.now() is faked too: the hook and clearEditorDraft compare its
-  // stamps. A fake clock restarts at 0, but the clear stamps in lib/drafts
-  // outlive a test, so each seed first moves past every earlier one.
-  let clockStart = 0
   beforeEach(() => {
-    vi.useFakeTimers({
-      toFake: ["setTimeout", "clearTimeout", "Date", "performance"],
-    })
-    clockStart += 1_000_000
-    vi.advanceTimersByTime(clockStart)
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
   })
   afterEach(() => vi.useRealTimers())
 
@@ -403,7 +456,7 @@ describe("draft lifecycle model", () => {
     act(() => {
       vi.advanceTimersByTime(100)
     })
-    clearEditorDraft(STORE_KEY) // what a successful save does before navigating
+    store.discardDraft() // what a successful save does before navigating
     act(() => {
       vi.advanceTimersByTime(AUTOSAVE_MS)
     })
@@ -423,11 +476,9 @@ describe("draft lifecycle model", () => {
       let shown: string | null = null
       let stored: string | null = null
       let pendingSince: number | null = null
-      let clearedAt = -Infinity
       let edits = 0
       const writePending = () => {
-        // A write scheduled before a clear (a save, a discard) never lands.
-        if (pendingSince !== null && clearedAt <= pendingSince) stored = shown
+        if (pendingSince !== null) stored = shown
         pendingSince = null
       }
       const tick = (ms: number) =>
@@ -437,30 +488,23 @@ describe("draft lifecycle model", () => {
 
       let editor = openEditor()
       for (let i = 0; i < 14; i++) {
-        tick(1) // distinct stamps between steps
-        if (
-          pendingSince !== null &&
-          performance.now() >= pendingSince + AUTOSAVE_MS
-        )
+        if (pendingSince !== null && Date.now() >= pendingSince + AUTOSAVE_MS)
           writePending()
         const step = STEPS[Math.floor(rand() * STEPS.length)]
         if (step === "edit") {
           shown = `M${++edits}`
           act(() => store.slots.placeAt("normal-0", mod(shown!)))
-          pendingSince = performance.now()
+          pendingSince = Date.now()
           log.push(`edit ${shown}`)
         } else if (step === "wait") {
           const ms = [100, 300, 700, 1500][Math.floor(rand() * 4)]
           tick(ms)
-          if (
-            pendingSince !== null &&
-            performance.now() >= pendingSince + AUTOSAVE_MS
-          )
+          if (pendingSince !== null && Date.now() >= pendingSince + AUTOSAVE_MS)
             writePending()
           log.push(`wait ${ms}`)
         } else if (step === "save") {
-          clearEditorDraft(STORE_KEY)
-          clearedAt = performance.now()
+          store.discardDraft()
+          pendingSince = null
           stored = null
           log.push("save")
         } else {

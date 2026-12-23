@@ -32,9 +32,7 @@ export function useCodeMirror(opts: {
   value: string
   onChange: (value: string) => void
   placeholder: string
-  autoFocus?: boolean
   viewRef: React.RefObject<EditorView | null>
-  onReady?: () => void
   /** Fires on cursor/selection or doc changes — drives active toolbar state. */
   onStateChange?: (state: EditorView["state"]) => void
   /** Fires on editor scroll — drives split-view scroll sync. */
@@ -43,7 +41,7 @@ export function useCodeMirror(opts: {
    *  ref at completion time, so async catalog loads need no editor rebuild. */
   getRefCandidates?: () => RefCandidate[]
 }) {
-  const { value, placeholder: ph, autoFocus, viewRef, onReady } = opts
+  const { value, placeholder: ph, viewRef } = opts
   const containerRef = useRef<HTMLDivElement>(null)
   const onChangeRef = useRef(opts.onChange)
   onChangeRef.current = opts.onChange
@@ -54,7 +52,7 @@ export function useCodeMirror(opts: {
   const getRefCandidatesRef = useRef(opts.getRefCandidates)
   getRefCandidatesRef.current = opts.getRefCandidates
 
-  // Create once. value/autoFocus/ph are read at mount; later `value` changes
+  // Create once. value/ph are read at mount; later `value` changes
   // are handled by the sync effect below.
   const createView = useEffectEvent(() => {
     const parent = containerRef.current
@@ -87,9 +85,7 @@ export function useCodeMirror(opts: {
       ],
     })
     viewRef.current = view
-    if (autoFocus) view.focus()
     onStateChangeRef.current?.(view.state)
-    onReady?.()
 
     const scroller = view.scrollDOM
     const handleScroll = () => onScrollRef.current?.(scroller)

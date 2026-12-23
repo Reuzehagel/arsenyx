@@ -1,11 +1,8 @@
 import { Fragment } from "react"
 
-import {
-  DAMAGE_TYPE_ICON,
-  DAMAGE_TYPE_STYLE,
-} from "@/components/build-loadout/damage-style"
 import { DAMAGE_TYPE_COLORS, DAMAGE_TYPE_LABELS } from "@/lib/stats/types"
-import { cn } from "@/lib/util/utils"
+
+import { DAMAGE_TYPE_ICON, DAMAGE_TYPE_STYLE } from "./damage-style"
 
 // In-game stat strings embed inline tokens from the UI:
 //   <DT_FIRE_COLOR>Heat …    — colors the element name + icon
@@ -15,8 +12,7 @@ import { cn } from "@/lib/util/utils"
 //
 // The DT_*_COLOR tags are *unclosed* in the source data — they nominally
 // color everything that follows until the next break. Rendering the entire
-// trailing sentence in element color is visually noisy (issue #161
-// feedback), so we narrow the colored span to just the element name plus
+// trailing sentence in element color is visually noisy, so we narrow the colored span to just the element name plus
 // an optional trailing keyword that forms one noun phrase with it
 // (e.g. "Heat Status", "Cold proc", "Viral Damage"). The rest of the line
 // reverts to normal text. Colors and icons come from the canonical
@@ -38,8 +34,7 @@ type Segment =
   | { kind: "br" }
 
 // Strip any remaining angle-bracket tokens (e.g. <ENERGY>, <DT_SLASH>) that
-// we don't render specially. Equivalent to mod-card.tsx's old
-// `stripInlineTags`, but limited to the residue left after DT extraction.
+// we don't render specially.
 const RESIDUAL_TAG_PATTERN = /<[A-Z_][A-Z0-9_]*>/g
 
 // The same strings also embed DE's pipe-delimited placeholders, which the
@@ -113,17 +108,29 @@ export function parseStatText(input: string): Segment[] {
   return segments
 }
 
-interface StatTextProps {
-  text: string
-  /** Override icon size — defaults to 1em so it tracks surrounding text. */
-  iconClassName?: string
+/** Split a colored segment into its noun phrase (element name + optional
+ *  trailing keyword) and the plain remainder. A segment that doesn't start
+ *  with the canonical name colors just its first word. */
+export function splitElementPhrase(
+  text: string,
+  name: string,
+): [colored: string, rest: string] {
+  let end: number
+  if (text.startsWith(name)) {
+    const trailing = text.slice(name.length).match(DT_TRAILING_KEYWORD)
+    end = name.length + (trailing?.[0].length ?? 0)
+  } else {
+    // Stop at punctuation so "Heat," doesn't fold the comma into the span.
+    end = text.match(/^[^\s,.:;!?]+/)?.[0].length ?? text.length
+  }
+  return [text.slice(0, end), text.slice(end)]
 }
 
 /**
  * Render in-game stat / description text with inline element icons and
  * colored damage-type spans, matching the in-game tooltip styling.
  */
-export function StatText({ text, iconClassName }: StatTextProps) {
+export function StatText({ text }: { text: string }) {
   const segments = parseStatText(text)
   return (
     <>
@@ -138,28 +145,7 @@ export function StatText({ text, iconClassName }: StatTextProps) {
         const icon = DAMAGE_TYPE_ICON[damageType]
         const name = DAMAGE_TYPE_LABELS[damageType]
 
-        // Split the segment into the colored prefix (element name +
-        // optional trailing keyword) and the plain remainder. If the
-        // segment doesn't start with the canonical element name
-        // (unexpected data shape), color just the first word as a safe
-        // fallback.
-        let colored: string
-        let rest: string
-        if (seg.text.startsWith(name)) {
-          colored = name
-          rest = seg.text.slice(name.length)
-          const trailing = rest.match(DT_TRAILING_KEYWORD)
-          if (trailing) {
-            colored += trailing[0]
-            rest = rest.slice(trailing[0].length)
-          }
-        } else {
-          // Stop at whitespace or trailing punctuation so an unexpected
-          // "Heat," or "Heat:" doesn't fold the comma into the colored span.
-          const firstWord = seg.text.match(/^[^\s,.:;!?]+/)
-          colored = firstWord ? firstWord[0] : seg.text
-          rest = firstWord ? seg.text.slice(firstWord[0].length) : ""
-        }
+        const [colored, rest] = splitElementPhrase(seg.text, name)
 
         return (
           <Fragment key={i}>
@@ -169,10 +155,7 @@ export function StatText({ text, iconClassName }: StatTextProps) {
                   src={icon}
                   alt=""
                   aria-hidden
-                  className={cn(
-                    "mr-0.5 inline-block h-[1em] w-[1em] -translate-y-px align-middle",
-                    iconClassName,
-                  )}
+                  className="mr-0.5 inline-block h-[1em] w-[1em] -translate-y-px align-middle"
                 />
               )}
               {colored}

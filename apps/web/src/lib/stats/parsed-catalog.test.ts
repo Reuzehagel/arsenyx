@@ -21,7 +21,6 @@ function format(s: ParsedStat): string {
   if (s.isConditional) {
     out += " (conditional"
     if (s.maxStacks) out += ` ×${s.maxStacks}`
-    if (s.condition) out += `, ${s.condition}`
     out += ")"
   }
   return out

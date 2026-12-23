@@ -1,3 +1,4 @@
+import { PLEXUS_SLOT_COUNTS } from "./plexus"
 import type { BrowseCategory } from "./types"
 
 // Pure, category-only slot-layout facts. Shared because both the web editor
@@ -7,14 +8,14 @@ import type { BrowseCategory } from "./types"
 // category.
 
 /** Normal mod slot count. Operators have 5 (their Tektolyst Artifact's mod
- *  slots), companions have 10, necramechs have 12, the Plexus has 14
- *  (3 Battle + 3 Tactical + 8 Integrated; its 1 Aura is counted separately),
- *  everything else 8. */
+ *  slots), companions have 10, necramechs have 12, everything
+ *  else 8. */
 export function getNormalSlotCount(category: BrowseCategory): number {
   if (category === "operators") return 5
   if (category === "companions") return 10
   if (category === "necramechs") return 12
-  if (category === "railjack") return 14
+  if (category === "railjack")
+    return Object.values(PLEXUS_SLOT_COUNTS).reduce((sum, n) => sum + n, 0)
   return 8
 }
 
@@ -42,22 +43,4 @@ export function hasExilusSlot(category: BrowseCategory): boolean {
  *  (wiki.warframe.com/w/Antique_Mods). */
 export function hasModCapacity(category: BrowseCategory): boolean {
   return category !== "operators"
-}
-
-/** Warframes and necramechs are "warframe-shaped" for Overframe's base 8 mod
- *  slots (slot_id 8 → normal-0 … 1 → normal-7). Warframes then put aura at
- *  slot_id 9 and exilus at 10; necramechs instead have 4 more normal slots and
- *  no aura/exilus/arcane, so `decodeOverframeSlotId` special-cases them. This
- *  predicate keeps both OUT of the uniform all-normal path used by
- *  companions/archwing/railjack. */
-export function isWarframeLike(category: BrowseCategory): boolean {
-  return category === "warframes" || category === "necramechs"
-}
-
-/** Categories whose Overframe slot numbering includes a Stance slot at slot_id
- *  9 — which pushes Exilus to slot_id 10 and Arcanes to 11+. Only melee weapons
- *  hit this here: beast companion weapons carry a Posture (stance) slot too, but
- *  they have no Exilus/Arcane slots and are handled by the all-normal path. */
-export function hasStanceSlot(category: BrowseCategory): boolean {
-  return category === "melee"
 }

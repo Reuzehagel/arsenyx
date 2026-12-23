@@ -6,7 +6,6 @@ import type {
 import {
   findIncarnonEvolution,
   hasIncarnon,
-  isIncarnonFormAttack,
 } from "@arsenyx/shared/warframe/incarnon-data"
 import { isKitgunChamber } from "@arsenyx/shared/warframe/kitgun-data"
 import {
@@ -21,10 +20,7 @@ import {
 import { hasModCapacity } from "@arsenyx/shared/warframe/slot-layout"
 import type {
   DeploymentContext,
-  Gun,
-  Melee,
   BrowseCategory,
-  Ability,
 } from "@arsenyx/shared/warframe/types"
 import { isZawItem as isZawStrikeItem } from "@arsenyx/shared/warframe/zaw-data"
 import { useQuery } from "@tanstack/react-query"
@@ -49,6 +45,7 @@ import { Switch } from "@/components/ui/switch"
 import {
   type ExtrasState,
   kitgunClass,
+  SHARD_SLOT_COUNT,
   withHelminth,
   withIncarnonPerk,
   withShard,
@@ -57,19 +54,17 @@ import { isLichWeapon } from "@/lib/build/layout"
 import type { DetailItem } from "@/lib/catalog"
 import { incarnonEvolutionsQuery } from "@/lib/queries/incarnon-query"
 import { modularQuery } from "@/lib/queries/modular-query"
-import { SHARD_SLOT_COUNT } from "@/lib/shards"
 import {
-  calculateCompanionStats,
-  calculateWeaponStats,
+  itemCompanionStats,
+  hasAtmosphericVariant,
   hasConditionalStats,
   incarnonPerkStats,
-  type CompanionStats,
-  type WeaponStats,
+  itemStatKind,
+  itemWeaponStats,
 } from "@/lib/stats"
-import { adjustChamberForKitgun, adjustStrikeForZaw } from "@/lib/stats/modular"
 import { cn } from "@/lib/util/utils"
 
-import { AbilityIcon } from "./ability-icon"
+import { AbilityRow } from "./ability-icon"
 import { CapacityBar } from "./capacity-bar"
 import { IncarnonTierGrid, IncarnonTierGridSkeleton } from "./incarnon-controls"
 import { KitgunComponentSelector } from "./kitgun-component-selector"
@@ -80,7 +75,7 @@ import {
   WarframeStatsPanel,
   WeaponStatsPanel,
 } from "./stats-panels"
-import { itemHasWeaponData, useLoadoutStats } from "./use-loadout-stats"
+import { useLoadoutStats } from "./use-loadout-stats"
 import { ZawComponentSelector } from "./zaw-component-selector"
 
 const DEPLOYMENT_ITEMS: { value: DeploymentContext; label: string }[] = [
@@ -110,14 +105,13 @@ interface ItemSidebarEdit {
 }
 
 export interface ItemSidebarProps {
+  /** The form-overlaid item (see `useFormAxis`). */
   item: DetailItem
   category: BrowseCategory
   extras: ExtrasState
   capacity: { used: number; max: number }
   placedMods: Partial<Record<SlotId, PlacedMod>>
   placedArcanes: (PlacedArcane | null)[]
-  /** Twin-frames: the active form's ability set, overriding `item.abilities`. */
-  formAbilities?: Ability[]
   /** Absent in the read-only viewer. */
   edit?: ItemSidebarEdit
   /** Render without card chrome or the mobile "Show stats" toggle (inside the
@@ -132,7 +126,6 @@ export function ItemSidebar({
   capacity,
   placedMods,
   placedArcanes,
-  formAbilities,
   edit,
   bare = false,
 }: ItemSidebarProps) {
@@ -159,37 +152,17 @@ export function ItemSidebar({
     (category === "primary" || category === "secondary") &&
     isKitgunChamber(item.uniqueName)
   const cls = kitgunClass(category)
-  const hasWeaponData = itemHasWeaponData(item)
+  const statKind = itemStatKind(item, category)
+  const isWarframe = statKind === "frame"
+  const isWeapon = statKind === "weapon"
   const hasStats = hasModCapacity(category)
-  const isPureWarframe = category === "warframes"
-  // A companion's own body stats; its weapon-like entries go through weapons.
-  const isCompanion = category === "companions" && !hasWeaponData
-  const isWeapon =
-    hasWeaponData &&
-    (category === "primary" ||
-      category === "secondary" ||
-      category === "melee" ||
-      category === "companion-weapons" ||
-      category === "archwing" ||
-      category === "exalted-weapons" ||
-      category === "companions")
   const showLichBonus = isWeapon && isLichWeapon(item)
   const showShards = category === "warframes"
-  const abilities = formAbilities ?? item.abilities ?? []
+  const abilities = item.abilities ?? []
 
   const showIncarnon = isWeapon && hasIncarnon(item.name)
 
-  // Atmospheric Archguns lose innate elemental damage when deployed on the
-  // ground, so the toggle only appears for arch-guns with an explicit
-  // atmospheric variant. Non-arch-guns are pinned to "archwing".
-  const hasAtmosphericVariant =
-    isWeapon &&
-    category === "archwing" &&
-    item.displayClass === "Archgun" &&
-    item.atmosphericDamage !== undefined
-  const effectiveDeploymentContext: DeploymentContext = hasAtmosphericVariant
-    ? deploymentContext
-    : "archwing"
+  const showDeploymentContext = hasAtmosphericVariant(item, category)
 
   const isCustomAmp = isModularAmp(operatorAmp)
   const ampParts = isCustomAmp ? operatorAmp.split("-") : ["1", "1", "1"]
@@ -225,7 +198,6 @@ export function ItemSidebar({
   const {
     mods: modList,
     arcanes: arcaneList,
-    isWarframe,
     warframeStats,
   } = useLoadoutStats({
     item,
@@ -249,80 +221,37 @@ export function ItemSidebar({
     [modList, arcaneList, incarnonStats],
   )
 
-  const weaponStats = useMemo<WeaponStats | null>(() => {
-    if (!isWeapon) return null
-    const baseWeapon = item as unknown as Gun | Melee
-    let weapon: Gun | Melee = baseWeapon
-    if (isZawItem && zawComponents) {
-      weapon = adjustStrikeForZaw(
-        baseWeapon,
-        item.name,
-        zawComponents.grip,
-        zawComponents.link,
-      )
-    } else if (isKitgunItem && kitgunComponents) {
-      weapon = adjustChamberForKitgun(
-        baseWeapon as Gun,
-        item.family ?? "",
-        cls,
-        kitgunComponents.grip,
-        kitgunComponents.loader,
-        modular?.kitgun,
-      )
-    }
-    const stats = calculateWeaponStats({
-      weapon,
-      mods: modList,
-      arcanes: arcaneList,
+  const weaponStats = useMemo(
+    () =>
+      itemWeaponStats(item, category, {
+        mods: modList,
+        arcanes: arcaneList,
+        showMaxStacks,
+        extras,
+        incarnonStats,
+        modular: modular?.kitgun,
+      }),
+    [
+      item,
+      category,
+      modList,
+      arcaneList,
       showMaxStacks,
-      deploymentContext: effectiveDeploymentContext,
-      lichBonusElement,
+      extras,
       incarnonStats,
-    })
-    // The Incarnon Form alt-fire is only available with the adapter installed.
-    if (showIncarnon && !incarnonEnabled) {
-      return {
-        ...stats,
-        attackModes: stats.attackModes.filter(
-          (m) => !isIncarnonFormAttack(m.name),
-        ),
-      }
-    }
-    return stats
-  }, [
-    isWeapon,
-    isZawItem,
-    zawComponents,
-    isKitgunItem,
-    kitgunComponents,
-    cls,
-    modular,
-    item,
-    modList,
-    arcaneList,
-    showMaxStacks,
-    showIncarnon,
-    incarnonEnabled,
-    effectiveDeploymentContext,
-    lichBonusElement,
-    incarnonStats,
-  ])
+      modular,
+    ],
+  )
 
-  const companionStats = useMemo<CompanionStats | null>(() => {
-    if (!isCompanion) return null
-    return calculateCompanionStats({
-      companion: {
-        name: item.name,
-        health: item.health,
-        shield: item.shield,
-        armor: item.armor,
-        power: item.power,
-      },
-      mods: modList,
-      arcanes: arcaneList,
-      showMaxStacks,
-    })
-  }, [isCompanion, item, modList, arcaneList, showMaxStacks])
+  const companionStats = useMemo(
+    () =>
+      itemCompanionStats(item, category, {
+        mods: modList,
+        arcanes: arcaneList,
+        showMaxStacks,
+      }),
+    [item, category, modList, arcaneList, showMaxStacks],
+  )
 
   return (
     <>
@@ -337,31 +266,17 @@ export function ItemSidebar({
         {isWarframe && abilities.length > 0 && (
           <>
             <div className="flex justify-around p-3">
-              {abilities.slice(0, 4).map((a, i) => {
-                // Helminth is per-variant (and so per-form): each twin-frame
-                // form shows its own subsume, or the raw ability when unset.
-                const replaced = helminth[i]
-                const displayed = replaced
-                  ? {
-                      uniqueName: replaced.uniqueName,
-                      name: replaced.name,
-                      description: replaced.description,
-                      imageName: replaced.imageName,
-                    }
-                  : a
-                return (
-                  <AbilityIcon
-                    key={i}
-                    ability={displayed}
-                    isHelminth={Boolean(replaced)}
-                    canSubsume={isPureWarframe && !!edit}
-                    onSelectHelminth={(ab) =>
-                      update((e) => withHelminth(e, i, ab))
-                    }
-                    totals={warframeStats ?? undefined}
-                  />
-                )
-              })}
+              <AbilityRow
+                abilities={abilities}
+                helminth={helminth}
+                totals={warframeStats ?? undefined}
+                onSelectHelminth={
+                  edit && category === "warframes"
+                    ? (i, ability) =>
+                        edit.update((e) => withHelminth(e, i, ability))
+                    : undefined
+                }
+              />
             </div>
             <Separator />
           </>
@@ -596,12 +511,12 @@ export function ItemSidebar({
                 />
               </div>
             )}
-            {hasAtmosphericVariant && (
+            {showDeploymentContext && (
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">Deployment</span>
                 <Select
                   items={DEPLOYMENT_ITEMS}
-                  value={effectiveDeploymentContext}
+                  value={deploymentContext}
                   onValueChange={(v) =>
                     set({ deploymentContext: v as DeploymentContext })
                   }

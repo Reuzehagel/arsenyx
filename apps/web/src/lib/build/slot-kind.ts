@@ -1,4 +1,8 @@
-import type { SlotId } from "@arsenyx/shared/warframe/build-data"
+import {
+  type SlotId,
+  type ModSlotKind,
+  slotKind,
+} from "@arsenyx/shared/warframe/build-data"
 import {
   getPlexusSlotKind,
   isPlexusAuraMod,
@@ -9,7 +13,6 @@ import { isRivenMod } from "@arsenyx/shared/warframe/rivens"
 import type { Mod } from "@arsenyx/shared/warframe/types"
 
 import { plexusGroupForSlot } from "./plexus"
-import { type ModSlotKind, slotKind } from "./slot-id"
 
 function isAuraMod(mod: Mod): boolean {
   return mod.compatName?.toUpperCase() === "AURA"

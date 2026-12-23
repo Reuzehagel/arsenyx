@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { parseStatText } from "./stat-text"
+import { parseStatText, splitElementPhrase } from "./stat-text"
 
 // These cases come from the actual arcane + mod corpus and cover the
 // parsing rules that are painful to regress silently: unclosed DT_*_COLOR
@@ -8,40 +8,13 @@ import { parseStatText } from "./stat-text"
 // and residual <ENERGY>/<DT_SLASH> stripping.
 
 describe("parseStatText", () => {
-  it("colors element name + trailing 'Resistance' as one phrase", () => {
-    // Toxin Resistance mods: only the noun phrase should carry the color.
-    const segs = parseStatText("<DT_POISON_COLOR>Toxin Resistance")
-    expect(segs).toEqual([
-      { kind: "dt", token: "DT_POISON_COLOR", text: "Toxin Resistance" },
-    ])
-  })
-
-  it("colors 'Heat Status' but leaves the rest of the clause plain", () => {
-    // The unclosed span nominally carries through end-of-line; the renderer
-    // narrows it to the noun phrase. Parser keeps the raw segment text;
-    // narrowing happens in <StatText>, so here we just check the segment
-    // boundaries are correct.
+  it("carries a color token to the end of the line", () => {
     const segs = parseStatText("<DT_FIRE_COLOR>Heat Status effect on enemies")
     expect(segs).toEqual([
       {
         kind: "dt",
         token: "DT_FIRE_COLOR",
         text: "Heat Status effect on enemies",
-      },
-    ])
-  })
-
-  it("captures the full span when there's no trailing keyword", () => {
-    // "Electricity on Bullet Jump" — no Status/Damage/Resistance suffix,
-    // so the renderer will color just "Electricity" and leave the rest.
-    const segs = parseStatText(
-      "<DT_ELECTRICITY_COLOR>Electricity on Bullet Jump",
-    )
-    expect(segs).toEqual([
-      {
-        kind: "dt",
-        token: "DT_ELECTRICITY_COLOR",
-        text: "Electricity on Bullet Jump",
       },
     ])
   })
@@ -108,13 +81,6 @@ describe("parseStatText", () => {
     ])
   })
 
-  it("treats bare DT_SLASH as a stripped tag, not an active color", () => {
-    // DT_SLASH has no _COLOR suffix — it's a damage-type symbol, not a
-    // color span. Text after it should stay plain.
-    const segs = parseStatText("<DT_SLASH>Slash damage")
-    expect(segs).toEqual([{ kind: "text", text: "Slash damage" }])
-  })
-
   // DE's pipe placeholders are filled in by the live game. We strip the
   // non-numeric ones and deliberately keep the numeric ones literal — see
   // the comment above PLACEHOLDER_PATTERN in stat-text.tsx.
@@ -170,5 +136,22 @@ describe("parseStatText", () => {
       { kind: "text", text: "affected by " },
       { kind: "dt", token: "DT_FIRE_COLOR", text: "Heat" },
     ])
+  })
+})
+
+describe("splitElementPhrase", () => {
+  it.each([
+    ["Toxin Resistance", "Toxin", "Toxin Resistance", ""],
+    ["Heat Status effect", "Heat", "Heat Status", " effect"],
+    [
+      "Electricity on Bullet Jump",
+      "Electricity",
+      "Electricity",
+      " on Bullet Jump",
+    ],
+    // Not the canonical name: only the first word, without its punctuation.
+    ["Fire, then ice", "Heat", "Fire", ", then ice"],
+  ])("%j", (text, name, colored, rest) => {
+    expect(splitElementPhrase(text, name)).toEqual([colored, rest])
   })
 })

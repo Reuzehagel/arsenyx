@@ -1,30 +1,28 @@
 import { clamp } from "../util/math"
-import type { BuildDoc, BuildVariant } from "./build-doc"
-import { projectVariant } from "./build-doc"
+import type {
+  BuildDoc,
+  BuildVariant,
+  LinkMod,
+  ModSlot,
+  VariantExtras,
+} from "./build-doc"
 import { parseFocusSchool, parseOperatorAmp } from "./operator-loadout"
 import { normalizePolarity } from "./polarities"
-import { createSyntheticRiven, isRivenMod } from "./rivens"
 import { SHARD_COLORS, SHARD_STATS, getStatIndex } from "./shards"
 import { DEFAULT_DEPLOYMENT_CONTEXT, LICH_BONUS_ELEMENTS } from "./types"
 import type {
   BrowseCategory,
-  BuildState,
   DeploymentContext,
   LichBonusElement,
-  ModSlot,
-  BuildStateArcane,
-  BuildStateMod,
   PlacedShard,
 } from "./types"
+import { SYNTHETIC_VARIANT_ID, SYNTHETIC_VARIANT_LABEL } from "./variants"
 
 // The codec serializes a build to a compact JSON shape, base64'd into a share
 // link. Two wire versions exist: v1 (a single loadout, the original format)
-// and v2 (multi-variant). Both are produced from, and decoded back into, the
-// SAME set of primitives below — there is no per-version copy of the slot /
-// shard / incarnon / shared-metadata logic, so the two formats can't drift
-// (which is what previously lost `activeIndex` and desynced incarnon state).
-// v1 stays the emitted format for single-variant builds to keep those URLs
-// short; multi-variant builds emit v2. Decoding accepts both, forever.
+// and v2 (multi-variant), built from the same primitives below. v1 stays the
+// emitted format for single-variant builds to keep those URLs short. Decoding
+// accepts both, forever.
 
 function parseLichBonusElement(raw: unknown): LichBonusElement | undefined {
   return typeof raw === "string" &&
@@ -99,6 +97,15 @@ interface EncodedIncarnon {
   p?: (string | null)[]
 }
 
+/** `VariantExtras` on the wire, identical between v1 (top-level) and a v2
+ *  variant. */
+interface EncodedExtras {
+  ic?: EncodedIncarnon
+  dc?: DeploymentContext
+  oa?: string
+  fs?: string
+}
+
 /** The per-loadout slot fields, identical between v1 (top-level) and a v2
  *  variant. */
 interface EncodedSlotGroup {
@@ -128,20 +135,14 @@ interface EncodedSharedMeta {
   n?: string
 }
 
-interface EncodedBuild extends EncodedSlotGroup, EncodedSharedMeta {
+interface EncodedBuild
+  extends EncodedSlotGroup, EncodedSharedMeta, EncodedExtras {
   v: 1
   i: string
   c: string
   r: boolean
-  oa?: string
-  fs?: string
-  ic?: EncodedIncarnon
-  dc?: DeploymentContext
 }
 
-// v2 intentionally drops `itemName` / `itemImageName` from the payload — the
-// receiving client re-fetches them via `itemQuery(category, uniqueName)` when
-// rendering, so encoding them would just bloat the URL.
 interface EncodedBuildV2 extends EncodedSharedMeta {
   v: 2
   i: string
@@ -151,13 +152,9 @@ interface EncodedBuildV2 extends EncodedSharedMeta {
   vs: EncodedVariant[]
 }
 
-interface EncodedVariant extends EncodedSlotGroup {
+interface EncodedVariant extends EncodedSlotGroup, EncodedExtras {
   l: string
-  oa?: string
-  fs?: string
   id?: string
-  ic?: EncodedIncarnon
-  dc?: DeploymentContext
   gs?: string
   gd?: string
   /** Twin-frame form index (omitted when 0/absent). */
@@ -167,65 +164,44 @@ interface EncodedVariant extends EncodedSlotGroup {
 }
 
 // =============================================================================
-// Shared primitives (used by both wire versions)
+// Primitives
 // =============================================================================
 
-function encodeSlot(slot: ModSlot): EncodedSlot {
+function encodeSlot({ formaPolarity, mod }: ModSlot): EncodedSlot {
   const encoded: EncodedSlot = {}
-  if (slot.formaPolarity) encoded.p = slot.formaPolarity
-  if (slot.mod) {
-    const m: EncodedMod = { u: slot.mod.uniqueName, r: slot.mod.rank }
-    if (slot.mod.rivenStats) {
-      m.rv = {
-        p: slot.mod.rivenStats.positives.map((s) => ({
-          s: s.stat,
-          v: s.value,
-        })),
-        n: slot.mod.rivenStats.negatives.map((s) => ({
-          s: s.stat,
-          v: s.value,
-        })),
-        d: slot.mod.baseDrain,
-        pol: slot.mod.polarity,
+  if (formaPolarity) encoded.p = formaPolarity
+  if (mod) {
+    encoded.m = { u: mod.uniqueName, r: mod.rank }
+    if (mod.rivenStats) {
+      const { positives, negatives, checkedAgainstRanges } = mod.rivenStats
+      encoded.m.rv = {
+        p: positives.map((s) => ({ s: s.stat, v: s.value })),
+        n: negatives.map((s) => ({ s: s.stat, v: s.value })),
+        d: mod.baseDrain ?? 0,
+        pol: mod.polarity ?? "universal",
       }
-      if (slot.mod.rivenStats.checkedAgainstRanges) m.rv.ck = 1
+      if (checkedAgainstRanges) encoded.m.rv.ck = 1
     }
-    encoded.m = m
   }
   return encoded
 }
 
-function decodeSlot(
-  encoded: EncodedSlot,
-  type: "aura" | "exilus" | "stance" | "normal",
-  id: string,
-): ModSlot {
-  const slot: ModSlot = { id, type }
+function decodeSlot(encoded: EncodedSlot): ModSlot {
+  const slot: ModSlot = {}
   if (encoded.p) slot.formaPolarity = normalizePolarity(encoded.p)
   if (encoded.m) {
-    const riven = isRivenMod({ uniqueName: encoded.m.u })
-      ? createSyntheticRiven()
-      : null
-    const mod: BuildStateMod = {
-      uniqueName: encoded.m.u,
-      name: riven?.name ?? "",
-      imageName: riven?.imageName,
-      polarity: normalizePolarity(encoded.m.rv?.pol),
-      baseDrain: encoded.m.rv?.d ?? 0,
-      fusionLimit: riven?.fusionLimit ?? 0,
-      // Clamp to the absolute in-game rank ceiling. `fusionLimit` is 0 for
-      // non-rivens at decode time (we don't have the mod's data here), so it
-      // can't gate the rank — a crafted link must not be able to inject an
-      // arbitrary rank into capacity / endo math downstream.
-      rank: parseRank(encoded.m.r, MAX_MOD_RANK),
-      rarity: riven?.rarity ?? "",
-    }
-    if (encoded.m.rv) {
+    const { u, r, rv } = encoded.m
+    // The mod's own max rank isn't known here, so clamp to the game's ceiling:
+    // a crafted link must not feed an arbitrary rank into capacity math.
+    const mod: LinkMod = { uniqueName: u, rank: parseRank(r, MAX_MOD_RANK) }
+    if (rv) {
+      mod.baseDrain = rv.d ?? 0
+      mod.polarity = normalizePolarity(rv.pol)
       mod.rivenStats = {
-        positives: encoded.m.rv.p.map((s) => ({ stat: s.s, value: s.v })),
-        negatives: encoded.m.rv.n.map((s) => ({ stat: s.s, value: s.v })),
+        positives: rv.p.map((s) => ({ stat: s.s, value: s.v })),
+        negatives: rv.n.map((s) => ({ stat: s.s, value: s.v })),
       }
-      if (encoded.m.rv.ck === 1) mod.rivenStats.checkedAgainstRanges = true
+      if (rv.ck === 1) mod.rivenStats.checkedAgainstRanges = true
     }
     slot.mod = mod
   }
@@ -268,11 +244,11 @@ function decodeShards(encoded: number[]): (PlacedShard | null)[] {
 // Encode whenever the user touched any incarnon field. We deliberately omit
 // the enabled flag (`e`) when it's `undefined` (untouched) so the decoder's
 // default-on heuristic can apply — and only write it when it was explicitly
-// set. Identical for v1 and v2.
-function encodeIncarnon(
-  enabled: boolean | undefined,
-  perks: (string | null)[] | undefined,
-): EncodedIncarnon | undefined {
+// set.
+function encodeIncarnon({
+  incarnonEnabled: enabled,
+  incarnonPerks: perks,
+}: VariantExtras): EncodedIncarnon | undefined {
   const hasPickedPerks = perks?.some((p) => p) ?? false
   if (enabled === undefined && !hasPickedPerks) return undefined
   const ic: EncodedIncarnon = {}
@@ -281,13 +257,30 @@ function encodeIncarnon(
   return ic
 }
 
-function applyIncarnon(
-  target: { incarnonEnabled?: boolean; incarnonPerks?: (string | null)[] },
-  ic: EncodedIncarnon | undefined,
-): void {
-  if (!ic) return
-  target.incarnonEnabled = ic.e
-  target.incarnonPerks = ic.p
+function encodeExtras(v: VariantExtras): EncodedExtras {
+  return {
+    ic: encodeIncarnon(v),
+    dc:
+      v.deploymentContext === DEFAULT_DEPLOYMENT_CONTEXT
+        ? undefined
+        : v.deploymentContext,
+    oa: v.operatorAmp || undefined,
+    fs: v.focusSchool || undefined,
+  }
+}
+
+/** Every key is required, so a new `VariantExtras` field can't be left out of
+ *  links unnoticed. */
+function decodeExtras(e: EncodedExtras): {
+  [K in keyof Required<VariantExtras>]: VariantExtras[K]
+} {
+  return {
+    incarnonEnabled: e.ic?.e,
+    incarnonPerks: e.ic?.p,
+    deploymentContext: e.dc || undefined,
+    operatorAmp: parseOperatorAmp(e.oa),
+    focusSchool: parseFocusSchool(e.fs),
+  }
 }
 
 type SlotGroupSource = Pick<
@@ -303,33 +296,21 @@ function encodeSlotGroup(target: EncodedSlotGroup, src: SlotGroupSource): void {
     target.e = encodeSlot(src.exilusSlot)
   if (src.stanceSlot?.mod || src.stanceSlot?.formaPolarity)
     target.st = encodeSlot(src.stanceSlot)
-  const placed = (src.arcaneSlots ?? []).filter(
-    (a): a is BuildStateArcane => a !== null,
-  )
+  const placed = src.arcaneSlots.filter((a) => a !== null)
   if (placed.length > 0)
     target.ar = placed.map((a) => ({ u: a.uniqueName, r: a.rank }))
 }
 
 function decodeSlotGroup(g: EncodedSlotGroup): SlotGroupSource {
   return {
-    auraSlots: g.A
-      ? g.A.map((s, i) => decodeSlot(s, "aura", `aura-${i}`))
-      : g.a
-        ? [decodeSlot(g.a, "aura", "aura-0")]
-        : [],
-    exilusSlot: g.e ? decodeSlot(g.e, "exilus", "exilus-0") : undefined,
-    stanceSlot: g.st ? decodeSlot(g.st, "stance", "stance") : undefined,
-    normalSlots: (g.s ?? []).map((s, i) =>
-      decodeSlot(s, "normal", `normal-${i}`),
-    ),
-    arcaneSlots:
-      g.ar && g.ar.length > 0
-        ? g.ar.map((a) => ({
-            uniqueName: a.u,
-            name: "",
-            rank: parseRank(a.r, MAX_ARCANE_RANK),
-          }))
-        : [],
+    auraSlots: g.A ? g.A.map(decodeSlot) : g.a ? [decodeSlot(g.a)] : [],
+    exilusSlot: g.e && decodeSlot(g.e),
+    stanceSlot: g.st && decodeSlot(g.st),
+    normalSlots: (g.s ?? []).map(decodeSlot),
+    arcaneSlots: (g.ar ?? []).map((a) => ({
+      uniqueName: a.u,
+      rank: parseRank(a.r, MAX_ARCANE_RANK),
+    })),
   }
 }
 
@@ -417,68 +398,15 @@ function decodeSharedMeta(encoded: EncodedSharedMeta): DecodedSharedMeta {
 }
 
 // =============================================================================
-// v1 — single loadout (BuildState)
-// =============================================================================
-
-export function encodeBuild(state: BuildState): string {
-  const encoded: EncodedBuild = {
-    v: 1,
-    i: state.itemUniqueName,
-    c: state.itemCategory,
-    r: state.hasReactor,
-    s: [],
-  }
-  encodeSlotGroup(encoded, state)
-  encodeSharedMeta(encoded, state)
-  const ic = encodeIncarnon(state.incarnonEnabled, state.incarnonPerks)
-  if (ic) encoded.ic = ic
-  if (
-    state.deploymentContext &&
-    state.deploymentContext !== DEFAULT_DEPLOYMENT_CONTEXT
-  )
-    encoded.dc = state.deploymentContext
-  if (state.operatorAmp) encoded.oa = state.operatorAmp
-  if (state.focusSchool) encoded.fs = state.focusSchool
-  return toBase64(encoded)
-}
-
-export function decodeBuild(base64String: string): Partial<BuildState> | null {
-  try {
-    const encoded = JSON.parse(fromBase64(base64String)) as { v?: number }
-    return encoded.v === 1 ? decodeV1(encoded as EncodedBuild) : null
-  } catch {
-    return null
-  }
-}
-
-function decodeV1(encoded: EncodedBuild): Partial<BuildState> {
-  const state: Partial<BuildState> = {
-    itemUniqueName: encoded.i,
-    itemCategory: encoded.c as BrowseCategory,
-    hasReactor: encoded.r,
-    ...decodeSlotGroup(encoded),
-    ...decodeSharedMeta(encoded),
-  }
-  applyIncarnon(state, encoded.ic)
-  if (encoded.dc) state.deploymentContext = encoded.dc
-  state.operatorAmp = parseOperatorAmp(encoded.oa)
-  state.focusSchool = parseFocusSchool(encoded.fs)
-  return state
-}
-
-// =============================================================================
-// v2 — multi-variant share links
+// Variants and whole builds
 // =============================================================================
 
 function encodeVariant(v: BuildVariant): EncodedVariant {
   const ev: EncodedVariant = { l: v.label, id: v.id, s: [] }
   encodeSlotGroup(ev, v)
-  const ic = encodeIncarnon(v.incarnonEnabled, v.incarnonPerks)
-  if (v.operatorAmp) ev.oa = v.operatorAmp
-  if (v.focusSchool) ev.fs = v.focusSchool
-  if (ic) ev.ic = ic
-  if (v.deploymentContext && v.deploymentContext !== DEFAULT_DEPLOYMENT_CONTEXT)
-    ev.dc = v.deploymentContext
+  // Key order is part of a link's text: v2 puts the amp and school first.
+  const { oa, fs, ic, dc } = encodeExtras(v)
+  Object.assign(ev, { oa, fs, ic, dc })
   if (v.guideSummary) ev.gs = v.guideSummary
   if (v.guideDescription) ev.gd = v.guideDescription
   if (v.formIndex) ev.fi = v.formIndex
@@ -509,43 +437,43 @@ function decodeVariant(
   index: number,
   legacy: DecodedSharedMeta,
 ): BuildVariant {
-  const variant: BuildVariant = {
+  const formIndex =
+    typeof ev.fi === "number" && ev.fi > 0 ? Math.floor(ev.fi) : undefined
+  return {
     id: ev.id ?? `v${index}`,
     label: ev.l,
     ...decodeSlotGroup(ev),
-    shardSlots: [],
+    ...decodeExtras(ev),
+    shardSlots: ev.sh
+      ? decodeShards(ev.sh)
+      : seedLegacyShards(legacy, formIndex ?? 0),
+    guideSummary: ev.gs || undefined,
+    guideDescription: ev.gd || undefined,
+    formIndex,
   }
-  applyIncarnon(variant, ev.ic)
-  if (ev.dc) variant.deploymentContext = ev.dc
-  if (ev.gs) variant.guideSummary = ev.gs
-  if (ev.gd) variant.guideDescription = ev.gd
-  if (typeof ev.fi === "number" && ev.fi > 0) {
-    variant.formIndex = Math.floor(ev.fi)
-  }
-  variant.shardSlots = ev.sh
-    ? decodeShards(ev.sh)
-    : seedLegacyShards(legacy, variant.formIndex ?? 0)
-  variant.operatorAmp = parseOperatorAmp(ev.oa)
-  variant.focusSchool = parseFocusSchool(ev.fs)
-  return variant
 }
 
 /**
- * Encode a `BuildDoc` for a share link. Single-variant docs round-trip through
- * the v1 encoder so existing URLs / outside consumers see no change.
- * Multi-variant docs emit v2.
+ * Encode a `BuildDoc` for a share link: v1 for a single variant, so existing
+ * URLs and outside consumers see no change, else v2. v1 has no key for
+ * `formIndex`, so a lone variant on a non-primary twin-frame form is v2 too.
  */
 export function encodeBuildDoc(doc: BuildDoc, activeIndex = 0): string {
-  // The v1 wire format has no slot for `formIndex`, so a single-variant build
-  // that selects a non-primary twin-frame form must still go out as v2.
-  if (doc.variants.length === 1 && !doc.variants[0].formIndex) {
-    return encodeBuild(projectVariant(doc, 0))
-  }
-  const encoded: EncodedBuildV2 = {
-    v: 2,
+  const [first] = doc.variants
+  const item = {
     i: doc.itemUniqueName,
     c: doc.itemCategory,
     r: doc.hasReactor,
+  }
+  if (doc.variants.length === 1 && !first.formIndex) {
+    const encoded: EncodedBuild = { v: 1, ...item, s: [] }
+    encodeSlotGroup(encoded, first)
+    encodeSharedMeta(encoded, { ...doc, shardSlots: first.shardSlots })
+    return toBase64(Object.assign(encoded, encodeExtras(first)))
+  }
+  const encoded: EncodedBuildV2 = {
+    v: 2,
+    ...item,
     vs: doc.variants.map(encodeVariant),
   }
   encodeSharedMeta(encoded, doc)
@@ -555,73 +483,47 @@ export function encodeBuildDoc(doc: BuildDoc, activeIndex = 0): string {
 }
 
 /**
- * Decode a share link to a `BuildDoc`. Accepts both v1 (wrapped as a
- * single-variant doc) and v2. Returns `null` on parse failure or an
- * unsupported version, matching `decodeBuild`'s tolerant contract.
+ * Decode a share link to a `BuildDoc`. Accepts both v1 (as a single-variant
+ * doc) and v2. Returns `null` on parse failure or an unsupported version.
  */
 export function decodeBuildDoc(base64String: string): BuildDoc | null {
   try {
-    const raw = JSON.parse(fromBase64(base64String)) as { v?: number }
-    if (raw.v === 1) return buildStateToBuildDoc(decodeV1(raw as EncodedBuild))
-    if (raw.v === 2) return decodeV2(raw as unknown as EncodedBuildV2)
-    return null
+    const raw = JSON.parse(fromBase64(base64String)) as
+      | EncodedBuild
+      | EncodedBuildV2
+    if (raw.v === 1) {
+      const variant = {
+        ...raw,
+        id: SYNTHETIC_VARIANT_ID,
+        l: SYNTHETIC_VARIANT_LABEL,
+      }
+      return decodeDoc(raw, [variant])
+    }
+    // A doc with no variants crashes the editor; treat it as an invalid link.
+    if (raw.v !== 2 || !Array.isArray(raw.vs) || raw.vs.length === 0)
+      return null
+    const doc = decodeDoc(raw, raw.vs)
+    const ai = typeof raw.ai === "number" ? Math.floor(raw.ai) : 0
+    if (ai > 0) doc.activeIndex = Math.min(ai, doc.variants.length - 1)
+    return doc
   } catch {
     return null
   }
 }
 
-function decodeV2(encoded: EncodedBuildV2): BuildDoc | null {
-  // A doc with no variants crashes the editor; treat it as an invalid link.
-  if (!Array.isArray(encoded.vs) || encoded.vs.length === 0) return null
+function decodeDoc(
+  encoded: EncodedBuild | EncodedBuildV2,
+  variants: EncodedVariant[],
+): BuildDoc {
   // The legacy top-level shard fields seed any variant lacking its own `sh`
-  // (old links); they never live on the doc, so strip them before spreading.
+  // (old links); they never live on the doc.
   const legacy = decodeSharedMeta(encoded)
   const { shardSlots: _sh, formShardSlots: _shf, ...meta } = legacy
-  const doc: BuildDoc = {
-    itemUniqueName: encoded.i,
-    itemCategory: encoded.c as BrowseCategory,
-    itemName: "",
-    hasReactor: encoded.r,
-    ...meta,
-    variants: encoded.vs.map((ev, i) => decodeVariant(ev, i, legacy)),
-  }
-  if (typeof encoded.ai === "number") {
-    const ai = Math.floor(encoded.ai)
-    if (Number.isFinite(ai) && ai > 0) {
-      doc.activeIndex = Math.min(ai, doc.variants.length - 1)
-    }
-  }
-  return doc
-}
-
-function buildStateToBuildDoc(state: Partial<BuildState>): BuildDoc {
   return {
-    itemUniqueName: state.itemUniqueName ?? "",
-    itemName: state.itemName ?? "",
-    itemCategory: (state.itemCategory ?? "warframes") as BrowseCategory,
-    itemImageName: state.itemImageName,
-    hasReactor: state.hasReactor ?? false,
-    helminthAbility: state.helminthAbility,
-    zawComponents: state.zawComponents,
-    kitgunComponents: state.kitgunComponents,
-    lichBonusElement: state.lichBonusElement,
-    buildName: state.buildName,
-    variants: [
-      {
-        id: "v0",
-        label: "Main",
-        auraSlots: state.auraSlots ?? [],
-        exilusSlot: state.exilusSlot,
-        stanceSlot: state.stanceSlot,
-        normalSlots: state.normalSlots ?? [],
-        arcaneSlots: state.arcaneSlots ?? [],
-        shardSlots: state.shardSlots ?? [],
-        incarnonEnabled: state.incarnonEnabled,
-        incarnonPerks: state.incarnonPerks,
-        deploymentContext: state.deploymentContext,
-        operatorAmp: state.operatorAmp,
-        focusSchool: state.focusSchool,
-      },
-    ],
+    itemUniqueName: encoded.i ?? "",
+    itemCategory: (encoded.c ?? "warframes") as BrowseCategory,
+    hasReactor: encoded.r ?? false,
+    ...meta,
+    variants: variants.map((ev, i) => decodeVariant(ev, i, legacy)),
   }
 }

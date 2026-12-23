@@ -9,9 +9,10 @@ import type {
   Weapon,
 } from "@arsenyx/shared/warframe/types"
 
-import { accumulate, round } from "./helpers"
+import { accumulate, applyStat, round } from "./helpers"
 import {
   collectSourcedStats,
+  resolveConditional,
   type PlacedArcaneInput,
   type PlacedModInput,
   type SourcedStat,
@@ -80,10 +81,9 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
     stats.push(lichBonusStat(input.lichBonusElement))
   }
   // Situational perks follow the same "Max stacks" toggle as mods/arcanes.
-  for (const s of input.incarnonStats ?? []) {
-    if (!s.isConditional) stats.push(s)
-    else if (input.showMaxStacks)
-      stats.push({ ...s, value: s.value * (s.maxStacks ?? 1) })
+  for (const stat of input.incarnonStats ?? []) {
+    const s = resolveConditional(stat, input.showMaxStacks ?? false)
+    if (s) stats.push(s)
   }
   const statsFor = (attackName: string) => {
     const scope = isIncarnonFormAttack(attackName) ? "incarnon" : "normal"
@@ -222,13 +222,7 @@ function calcStat(
   stats: SourcedStat[],
   digits = 2,
 ): StatValue {
-  const { percent, flat, contributions } = accumulate(statType, stats)
-  const modified = base * (1 + percent / 100) + flat
-  return {
-    base: round(base, digits),
-    modified: round(modified, digits),
-    contributions,
-  }
+  return applyStat(base, accumulate(statType, stats), digits)
 }
 
 function totalDamageFromBreakdown(
@@ -254,7 +248,7 @@ function totalDamageFromBreakdown(
   const contributions: StatContribution[] = []
   for (const entry of [...breakdown.physical, ...breakdown.elemental]) {
     for (const c of entry.contributions) {
-      const key = `${c.group ?? ""}|${c.name}|${c.operation}`
+      const key = contributionKey(c)
       if (seen.has(key)) continue
       seen.add(key)
       contributions.push(c)
@@ -268,19 +262,17 @@ function totalDamageFromBreakdown(
   }
 }
 
+/** {@link accumulate} without flat additions, which these stats ignore. */
+function percentOnly(statType: StatType, stats: SourcedStat[]) {
+  return accumulate(
+    statType,
+    stats.filter((s) => s.operation === "percent_add"),
+  )
+}
+
 function calcReloadTime(base: number, stats: SourcedStat[]): StatValue {
   // Reload Speed % reduces reload *time*. modified = base / (1 + Σ%)
-  const contributions: StatContribution[] = []
-  let percent = 0
-  for (const s of stats) {
-    if (s.type !== "reload_speed" || s.operation !== "percent_add") continue
-    percent += s.value
-    contributions.push({
-      name: s.sourceName,
-      amount: s.value,
-      operation: "percent_add",
-    })
-  }
+  const { percent, contributions } = percentOnly("reload_speed", stats)
   // A −100% (or worse) sum would divide by zero / flip the sign. No real mod
   // set reaches it, but a hand-entered riven or a malformed imported build
   // can — floor the divisor so the panel shows a finite number instead of
@@ -294,52 +286,30 @@ function calcDamageBreakdown(
   stats: SourcedStat[],
 ): DamageBreakdown {
   // Base-damage (Serration-style) multiplier + its contributors.
-  let baseMult = 1
-  const baseDamageContribs: StatContribution[] = []
-  for (const s of stats) {
-    if (s.type === "damage" && s.operation === "percent_add") {
-      baseMult += s.value / 100
-      baseDamageContribs.push({
-        name: s.sourceName,
-        amount: s.value,
-        operation: "percent_add",
-        group: "Base Damage",
-      })
-    }
-  }
+  const damageMods = percentOnly("damage", stats).contributions
+  const baseMult = multiplierOf(damageMods)
+  const baseDamageContribs = inGroup(damageMods, "Base Damage")
 
   const physical: DamageEntry[] = []
   const makePhysical = (
     type: "impact" | "puncture" | "slash",
     base: number,
   ) => {
-    const typeMult = physicalMult(type, stats)
-    const value = base * baseMult * typeMult
-    const contribs: StatContribution[] = [...baseDamageContribs]
-    for (const s of stats) {
-      if (s.type === type && s.operation === "percent_add") {
-        contribs.push({
-          name: s.sourceName,
-          amount: s.value,
-          operation: "percent_add",
-          group: DAMAGE_TYPE_LABELS[type],
-        })
-      }
-    }
+    const { contributions } = percentOnly(type, stats)
     physical.push({
       type,
-      value: round1(value),
+      value: round1(base * baseMult * multiplierOf(contributions)),
       base: round1(base),
-      contributions: contribs,
+      contributions: [
+        ...baseDamageContribs,
+        ...inGroup(contributions, DAMAGE_TYPE_LABELS[type]),
+      ],
     })
   }
   if (baseDamage.impact) makePhysical("impact", baseDamage.impact)
   if (baseDamage.puncture) makePhysical("puncture", baseDamage.puncture)
   if (baseDamage.slash) makePhysical("slash", baseDamage.slash)
 
-  // Split the weapon's innate elementals once — the three stages below (base
-  // sum, base-element combination, combined-element emission) each need a
-  // different slice and used to re-derive the classification themselves.
   const innateBase: [DamageType, number][] = []
   const innateCombined: [DamageType, number][] = []
   for (const [type, value] of Object.entries(baseDamage)) {
@@ -364,31 +334,7 @@ function calcDamageBreakdown(
   const totalModdedBase =
     physical.reduce((s, e) => s + e.value, 0) + innateElementalBase * baseMult
 
-  // Collect elemental mods grouped by type, preserving source attribution.
-  const elementalMods: {
-    type: DamageType
-    value: number
-    sources: { name: string; value: number }[]
-    isInnate?: boolean
-  }[] = []
-
-  // Modded elements (later in slot order).
-  const byType = new Map<DamageType, { name: string; value: number }[]>()
-  for (const s of stats) {
-    if (
-      BASE_ELEMENTS.includes(s.type as DamageType) &&
-      s.operation === "percent_add" &&
-      !s.innate
-    ) {
-      const type = s.type as DamageType
-      if (!byType.has(type)) byType.set(type, [])
-      byType.get(type)!.push({ name: s.sourceName, value: s.value })
-    }
-  }
-  for (const [type, sources] of byType) {
-    const sum = sources.reduce((t, c) => t + c.value, 0)
-    elementalMods.push({ type, value: sum, sources })
-  }
+  const elementalMods = elementSources(stats, BASE_ELEMENTS)
 
   // Innate base elements come LAST in the combination hierarchy: modded
   // elements combine with each other first, and the innate only combines
@@ -423,21 +369,10 @@ function calcDamageBreakdown(
 
   // Combined-element stats from mods/rivens/arcanes (e.g. a Riven rolling
   // +Magnetic Damage). These don't combine further, so emit them directly.
-  const combinedByType = new Map<
-    DamageType,
-    { name: string; value: number }[]
-  >()
-  for (const s of stats) {
-    if (s.operation !== "percent_add") continue
-    if (!COMBINED_ELEMENTS.includes(s.type as DamageType)) continue
-    const t = s.type as DamageType
-    if (!combinedByType.has(t)) combinedByType.set(t, [])
-    combinedByType.get(t)!.push({ name: s.sourceName, value: s.value })
-  }
-  for (const [type, sources] of combinedByType) {
+  for (const source of elementSources(stats, COMBINED_ELEMENTS)) {
     mergeElemental(
       elemental,
-      makeUncombinedEntry(type, sources, totalModdedBase, baseDamageContribs),
+      makeEntry(source.type, [source], totalModdedBase, baseDamageContribs),
     )
   }
 
@@ -461,6 +396,9 @@ function calcDamageBreakdown(
   return { physical, elemental }
 }
 
+const contributionKey = (c: StatContribution) =>
+  `${c.group ?? ""}|${c.name}|${c.operation}`
+
 /** Append a combined-element entry, folding it into an existing entry of the
  *  same type instead of emitting a second row for it. A damage type is a
  *  single number in-game, but three independent sources can produce the same
@@ -477,39 +415,60 @@ function mergeElemental(elemental: DamageEntry[], entry: DamageEntry): void {
   existing.value = round1(existing.value + entry.value)
   existing.base = round1(existing.base + entry.base)
   // Both entries start from a copy of the base-damage contributors, so a naive
-  // concat lists Serration twice in the row's tooltip. Same dedupe key as
-  // `totalDamageFromBreakdown`.
-  const seen = new Set(
-    existing.contributions.map(
-      (c) => `${c.group ?? ""}|${c.name}|${c.operation}`,
-    ),
-  )
+  // concat lists Serration twice in the row's tooltip.
+  const seen = new Set(existing.contributions.map(contributionKey))
   for (const c of entry.contributions) {
-    if (seen.has(`${c.group ?? ""}|${c.name}|${c.operation}`)) continue
-    existing.contributions.push(c)
+    if (!seen.has(contributionKey(c))) existing.contributions.push(c)
   }
 }
 
-function physicalMult(
-  type: "impact" | "puncture" | "slash",
-  stats: SourcedStat[],
-): number {
-  let m = 1
-  for (const s of stats) {
-    if (s.type === type && s.operation === "percent_add") {
-      m += s.value / 100
-    }
-  }
-  return m
+/** One element's share of the modded base damage, in percent, by source. */
+interface ElementSource {
+  type: DamageType
+  value: number
+  sources: { name: string; value: number }[]
+  isInnate?: boolean
 }
+
+/** The added elements among `types`, in the order they first appear. */
+function elementSources(
+  stats: SourcedStat[],
+  types: DamageType[],
+): ElementSource[] {
+  const byType = new Map<DamageType, ElementSource>()
+  for (const s of stats) {
+    const type = s.type as DamageType
+    if (s.operation !== "percent_add" || s.innate || !types.includes(type))
+      continue
+    let element = byType.get(type)
+    if (!element) byType.set(type, (element = { type, value: 0, sources: [] }))
+    element.value += s.value
+    element.sources.push({ name: s.sourceName, value: s.value })
+  }
+  return [...byType.values()]
+}
+
+const multiplierOf = (contributions: StatContribution[]): number =>
+  contributions.reduce((m, c) => m + c.amount / 100, 1)
+
+const inGroup = (
+  contributions: StatContribution[],
+  group: string,
+): StatContribution[] => contributions.map((c) => ({ ...c, group }))
+
+const elementContributions = ({
+  type,
+  sources,
+}: Pick<ElementSource, "type" | "sources">): StatContribution[] =>
+  sources.map(({ name, value }) => ({
+    name,
+    amount: value,
+    operation: "percent_add",
+    group: DAMAGE_TYPE_LABELS[type],
+  }))
 
 function combineElements(
-  elements: {
-    type: DamageType
-    value: number
-    sources: { name: string; value: number }[]
-    isInnate?: boolean
-  }[],
+  elements: ElementSource[],
   totalModdedBase: number,
   baseDamageContribs: StatContribution[],
 ): DamageEntry[] {
@@ -540,10 +499,9 @@ function combineElements(
         ELEMENTAL_COMBINATIONS[`${first.type}+${second.type}`]
       if (combinedType) {
         result.push({
-          entry: makeCombinedEntry(
+          entry: makeEntry(
             combinedType,
-            first,
-            second,
+            [first, second],
             totalModdedBase,
             baseDamageContribs,
           ),
@@ -556,9 +514,9 @@ function combineElements(
     }
     if (!combined) {
       result.push({
-        entry: makeUncombinedEntry(
+        entry: makeEntry(
           first.type,
-          first.sources,
+          [first],
           totalModdedBase,
           baseDamageContribs,
         ),
@@ -576,14 +534,7 @@ function combineElements(
     if (sharing) {
       const added = (totalModdedBase * innate.value) / 100
       sharing.entry.value = round1(sharing.entry.value + added)
-      for (const src of innate.sources) {
-        sharing.entry.contributions.push({
-          name: src.name,
-          amount: src.value,
-          operation: "percent_add",
-          group: DAMAGE_TYPE_LABELS[innate.type],
-        })
-      }
+      sharing.entry.contributions.push(...elementContributions(innate))
       continue
     }
 
@@ -601,21 +552,15 @@ function combineElements(
       const combinedType =
         ELEMENTAL_COMBINATIONS[`${innate.type}+${partnerType}`]!
       const added = (totalModdedBase * innate.value) / 100
-      const newContribs: StatContribution[] = [...partner.entry.contributions]
-      for (const src of innate.sources) {
-        newContribs.push({
-          name: src.name,
-          amount: src.value,
-          operation: "percent_add",
-          group: DAMAGE_TYPE_LABELS[innate.type],
-        })
-      }
       result[partnerIdx] = {
         entry: {
           type: combinedType,
           value: round1(partner.entry.value + added),
           base: 0,
-          contributions: newContribs,
+          contributions: [
+            ...partner.entry.contributions,
+            ...elementContributions(innate),
+          ],
         },
         sourceTypes: new Set([partnerType, innate.type]),
       }
@@ -624,9 +569,9 @@ function combineElements(
 
     // 3. No fit — emit as standalone (innate Heat with no compatible mods).
     result.push({
-      entry: makeUncombinedEntry(
+      entry: makeEntry(
         innate.type,
-        innate.sources,
+        [innate],
         totalModdedBase,
         baseDamageContribs,
       ),
@@ -637,66 +582,22 @@ function combineElements(
   return result.map((r) => r.entry)
 }
 
-function makeCombinedEntry(
-  combinedType: DamageType,
-  first: {
-    type: DamageType
-    value: number
-    sources: { name: string; value: number }[]
-  },
-  second: {
-    type: DamageType
-    value: number
-    sources: { name: string; value: number }[]
-  },
-  totalModdedBase: number,
-  baseDamageContribs: StatContribution[],
-): DamageEntry {
-  const totalPct = first.value + second.value
-  const value = (totalModdedBase * totalPct) / 100
-  const contribs: StatContribution[] = [...baseDamageContribs]
-  for (const src of first.sources) {
-    contribs.push({
-      name: src.name,
-      amount: src.value,
-      operation: "percent_add",
-      group: DAMAGE_TYPE_LABELS[first.type],
-    })
-  }
-  for (const src of second.sources) {
-    contribs.push({
-      name: src.name,
-      amount: src.value,
-      operation: "percent_add",
-      group: DAMAGE_TYPE_LABELS[second.type],
-    })
-  }
-  return {
-    type: combinedType,
-    value: round1(value),
-    base: 0,
-    contributions: contribs,
-  }
-}
-
-function makeUncombinedEntry(
+function makeEntry(
   type: DamageType,
-  sources: { name: string; value: number }[],
+  parts: ElementSource[],
   totalModdedBase: number,
   baseDamageContribs: StatContribution[],
 ): DamageEntry {
-  const sum = sources.reduce((t, s) => t + s.value, 0)
-  const value = (totalModdedBase * sum) / 100
-  const contribs: StatContribution[] = [...baseDamageContribs]
-  for (const src of sources) {
-    contribs.push({
-      name: src.name,
-      amount: src.value,
-      operation: "percent_add",
-      group: DAMAGE_TYPE_LABELS[type],
-    })
+  const percent = parts.reduce((sum, p) => sum + p.value, 0)
+  return {
+    type,
+    value: round1((totalModdedBase * percent) / 100),
+    base: 0,
+    contributions: [
+      ...baseDamageContribs,
+      ...parts.flatMap(elementContributions),
+    ],
   }
-  return { type, value: round1(value), base: 0, contributions: contribs }
 }
 
 export function sumDamage(d: DamageTypes): number {

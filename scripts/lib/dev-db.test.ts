@@ -7,7 +7,7 @@ describe("isComposeDbUrl", () => {
     expect(isComposeDbUrl("postgresql://p:p@localhost:54320/a")).toBe(true)
     expect(isComposeDbUrl("postgresql://p:p@127.0.0.1:54320/a")).toBe(false)
     expect(isComposeDbUrl("postgresql://p:p@localhost:5432/a")).toBe(false)
-    expect(isComposeDbUrl("postgresql://p:p@x.neon.tech/a")).toBe(false)
+    expect(isComposeDbUrl("postgresql://p:p@db.example.com/a")).toBe(false)
     expect(isComposeDbUrl(undefined)).toBe(false)
   })
 })

@@ -67,9 +67,8 @@ export function readWiki(module: WikiModule): Record<string, unknown> {
   return readWikiModule(resolve(RAW_WIKI_DIR, wikiModuleFile(module)))
 }
 
-/** Every `Weapons/data/*` module in WIKI_MODULES, sorted by file name (a
- *  later subpage wins a duplicate weapon name; the sort keeps the order the
- *  old directory scan had). */
+/** Every `Weapons/data/*` module in WIKI_MODULES, sorted by file name: a later
+ *  subpage wins a duplicate weapon name, and catalog order follows it. */
 export function readWikiWeaponSubpages(): Record<string, unknown>[] {
   return WIKI_MODULES.filter((m) => m.startsWith("Weapons/data/"))
     .map(wikiModuleFile)

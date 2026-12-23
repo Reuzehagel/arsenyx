@@ -6,10 +6,10 @@ import type {
 } from "@arsenyx/shared/warframe/types"
 import { useMemo } from "react"
 
+import type { MultiVariantInput } from "@/lib/build/auto-forma"
 import {
   calculateCapacity,
   calculateTotalEndoCost,
-  type CapacityInput,
 } from "@/lib/build/calculations"
 import { computeFormaCount } from "@/lib/build/forma-count"
 import {
@@ -19,18 +19,19 @@ import {
   getLockedStance,
   getMaxLevelCap,
 } from "@/lib/build/layout"
-import { plexusGroupForIndex } from "@/lib/build/plexus"
-import { getInnatePolarities } from "@/lib/build/polarities"
+import { PLEXUS_CONSUMES_DRAIN } from "@/lib/build/plexus"
+import { formableSlots, getInnatePolarities } from "@/lib/build/polarities"
 import type { DetailItem } from "@/lib/catalog"
+
+type SharedInputs = Omit<MultiVariantInput, "variantSlots" | "formaPolarities">
 
 export interface BuildDerived {
   arcaneConfig: ArcaneSlotConfig
   totalEndoCost: number
   formaCount: number
   capacity: { used: number; max: number; base: number; auraBonus: number }
-  /** Capacity inputs that don't vary per variant, for the multi-variant
-   *  auto-forma planner (which swaps `placed` per variant). */
-  capacitySharedInputs: Omit<CapacityInput, "placed" | "formaPolarities">
+  /** The auto-forma planner's inputs that don't vary per variant. */
+  capacitySharedInputs: SharedInputs
 }
 
 /** Arcane picker config, endo/forma totals and capacity — the same derivation
@@ -45,7 +46,6 @@ export function useBuildDerived(input: {
   hasReactor: boolean
 }): BuildDerived {
   const { item, category, layout, placed, formaPolarities, allArcanes } = input
-  const { normalSlotCount } = layout
 
   const arcaneConfig = useMemo(
     () => getArcaneSlotConfig(allArcanes, category, item),
@@ -63,23 +63,17 @@ export function useBuildDerived(input: {
     [item, category, formaPolarities],
   )
 
-  const capacitySharedInputs = useMemo<
-    Omit<CapacityInput, "placed" | "formaPolarities">
-  >(
+  const capacitySharedInputs = useMemo<SharedInputs>(
     () => ({
       innates,
       hasReactor: input.hasReactor,
       maxLevelCap: getMaxLevelCap(category, item),
       lockedStance: getLockedStance(item, category),
       normalSlotConsumesDrain:
-        category === "railjack"
-          ? Array.from(
-              { length: normalSlotCount },
-              (_, i) => plexusGroupForIndex(i)?.consumesDrain ?? false,
-            )
-          : undefined,
+        category === "railjack" ? PLEXUS_CONSUMES_DRAIN : undefined,
+      formableSlots: formableSlots(layout, category),
     }),
-    [innates, input.hasReactor, category, item, normalSlotCount],
+    [innates, input.hasReactor, category, item, layout],
   )
   const capacity = useMemo(
     () =>

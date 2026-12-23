@@ -1,6 +1,13 @@
-import type { SavedVariant } from "@arsenyx/shared/warframe/build-data"
-import type { VariantMode } from "@arsenyx/shared/warframe/build-data"
+import type {
+  SavedVariant,
+  VariantMode,
+} from "@arsenyx/shared/warframe/build-data"
 import { MAX_VARIANTS } from "@arsenyx/shared/warframe/build-doc"
+import {
+  formOf,
+  linkVariants,
+  newVariantSeed,
+} from "@arsenyx/shared/warframe/variants"
 
 import type { BuildWideExtras } from "@/lib/build/extras"
 import {
@@ -9,7 +16,6 @@ import {
   withDistinctLabels,
 } from "@/lib/build/merge-builds"
 import type { SetVariants } from "@/lib/build/variants"
-import { linkVariants, newVariantSeed } from "@/lib/codec/build-codec-adapter"
 
 interface VariantActions {
   switchVariant: (i: number) => void
@@ -61,8 +67,6 @@ export function useVariantActions(opts: {
     variantMode,
   } = opts
 
-  const formOf = (v: SavedVariant) => v.formIndex ?? 0
-  // Variants belonging to the active form — the per-form budget + tab set.
   const formCount = variants.filter((v) => formOf(v) === activeFormIndex).length
 
   const newVariantId = () =>

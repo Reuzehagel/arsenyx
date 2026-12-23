@@ -183,7 +183,11 @@ describe("metaFromSnapshot", () => {
       image: null,
     }
     const e = metaFromSnapshot({ ...full, hideAuthor: true, user: hidden })
-    expect(e.user).toEqual(hidden)
+    expect(e.user).toEqual({
+      name: null,
+      username: null,
+      displayUsername: null,
+    })
   })
 
   it("null org and guide", () => {

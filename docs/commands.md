@@ -32,7 +32,7 @@ git diff <merge-base> HEAD -- . ':!apps/web/public/data' ':!data/curated/wiki-im
 
 Oxlint / oxfmt config lives at the repo root (`.oxlintrc.json`, `.oxfmtrc.json`).
 
-`.githooks/pre-commit` blocks commits that fail `fmt:check`; `.githooks/commit-msg` strips Claude co-author, `Claude-Session` and "Generated with/by Claude Code" lines; `post-merge` / `post-checkout` run `just deps` when `bun.lock` changed, so `bun run` scripts after a pull don't hit missing packages. `bun install` enables them (the root `prepare` script sets `core.hooksPath`), as does `just setup`, and cloud sessions get it from `.claude/hooks/cloud-session-setup.sh`.
+`.githooks/pre-commit` blocks commits that fail `fmt:check`; `.githooks/commit-msg` strips the AI-attribution lines listed in `.githooks/ai-attribution` (CI checks the same file); `post-merge` / `post-checkout` run `just deps` when `bun.lock` changed, so `bun run` scripts after a pull don't hit missing packages. `bun install` enables them (the root `prepare` script sets `core.hooksPath`); cloud sessions get it from `.claude/hooks/cloud-session-setup.sh`.
 
 ## Database (apps/api)
 
@@ -43,7 +43,7 @@ so parallel worktrees never collide. `just setup` points `apps/api/.env` at it
 (both `DATABASE_URL` and the Hyperdrive local string), pushes the schema, applies
 the search migration, and seeds an admin plus generated sample data
 ([seed-sample.ts](../apps/api/scripts/seed-sample.ts): users, an org, ~70 builds
-of real catalog items with likes/guides). No prod or Neon data is copied.
+of real catalog items with likes/guides). No prod data is copied.
 
 ```bash
 just db-reset                      # drop + rebuild this checkout's DB (same sample data each time)
@@ -105,11 +105,10 @@ Destructive/manual migrations live in `apps/api/scripts/migrations/` as dated
 `.sql` files, applied with `prisma db execute --file`.
 
 [apps/api/scripts/dump-search-schema.sql](../apps/api/scripts/dump-search-schema.sql)
-dumps the full-text-search objects (the `searchVector` column, its GIN index, and
-whichever mechanism populates it) that exist **only in the live database**.
-Read-only; run it in PlanetScale's SQL console (needs no local `psql` or
-`DATABASE_URL`). Use it to capture those definitions as a migration, and
-afterwards to verify the migration still matches production.
+dumps the full-text-search objects Prisma can't express (the `searchVector`
+column, its GIN index and trigger). Read-only; run it in PlanetScale's SQL
+console to verify production still matches the
+`2026-08-04_build_search_vector.sql` migration.
 
 ## Cloudflare Workers usage
 
@@ -118,9 +117,20 @@ edge-cache hit rate, and API CPU per route. Rising `msPerReq` is a per-request
 regression; flat `msPerReq` with rising `requests` is plain traffic growth. Auth
 and flags are in the header of [scripts/cf-usage.ts](../scripts/cf-usage.ts).
 
+## Occasional tools
+
+```bash
+bun run inspect "Acceltra Prime" --mods "Serration" # what the editor would show for one item; flags in apps/web/scripts/inspect.ts
+bun --cwd apps/web run recompute:forma              # dry run: stored forma counts vs a fixed calc or catalog; --apply writes
+bun run cf:profile                                  # CPU-profile the local API Worker
+bun run bundle:report                               # what every page downloads before first render, per package
+uv run --with pillow python scripts/tint-set-crests.py # regenerate bronze/gold mod-set crests
+```
+
 ## Data pipeline
 
-Sources (no npm dep): DE PublicExport JSON blobs (`data/raw/de/`) +
+Sources: DE PublicExport JSON blobs (`data/raw/de/`), the
+`warframe-public-export-plus` npm package (mod `compat` and weapon tags) and
 wiki Lua modules (`data/raw/wiki/`, the list is `WIKI_MODULES` in
 [scripts/build/read-wiki.ts](../scripts/build/read-wiki.ts)). The build merges them with the
 curated overrides under `data/curated/` — per-item game facts the sources get
@@ -175,13 +185,16 @@ bun run sync:images                # mirror emitted images into R2, rewrite cata
 
 # guards (CI) + manual-edit helper:
 bun run check:images               # fail if catalog still hotlinks content/wiki.warframe.com
-bun run check:data-version         # fail if catalog changed but meta.json generatedAt didn't
+bun run check:data-version         # fail if catalog changed but meta.json generatedAt didn't (both are in check:static)
 bun run check:wrangler             # wrangler dry-run of both Workers; fails on config warnings (needs apps/web dist/) — run after editing a wrangler.toml
 bun run data:stamp                 # bump meta.json generatedAt + recount records — run after any HAND-edit to apps/web/public/data/
 bun run data:ab [base-ref]          # ship only a pipeline change's catalog delta; --check verifies a no-op refactor (see "Shipping a pipeline fix" below)
 bun run data:patch <base> <fixed>  # the patch step data:ab runs, for hand-built snapshots
 bun run data:diff [ref]            # markdown summary of catalog changes vs ref (default HEAD); the data cron's PR body
 ```
+
+`build:items` refuses to write when item, mod or arcane counts drop sharply; if a
+drop is real, set `ARSENYX_ALLOW_SHRINK=1`.
 
 `build:items` alone leaves upstream CDN URLs in the catalog; `sync:images`
 mirrors the bytes into R2 and rewrites them to `img.arsenyx.com`. Always pair
@@ -230,18 +243,10 @@ every change). Anything there besides your fix is drift: stop and investigate.
 mod and arcane, so a mod or arcane data change (or a `lib/stats/parser.ts` change) moves
 it. Its diff is the list of items whose stats changed. Check each line before you accept it.
 
-Both sync and build rewrite tracked files as a side effect: `data:sync` →
-`data/PINS.json`, `build:items` → `data/curated/wiki-image-urls.json` (the
-image-URL cache). Revert them unless the change is a full refresh (`data:ab`
-restores the image cache itself). Patched
+`build:items` also rewrites a tracked file, `data/curated/wiki-image-urls.json`
+(the image-URL cache). Revert it unless the change is a full refresh (`data:ab`
+restores it itself). Patched
 records keep the committed `img.arsenyx.com` URLs; a record the fix *adds*
 carries an upstream URL, which `check:images` flags — run `sync:images` then.
 Re-running `data:ab` after editing the fix refreshes the records it added
 (back to upstream URLs, so `sync:images` again).
-
-Occasional dev tools (run by path, not aliased):
-
-```bash
-bun run scripts/diff-index.ts <golden-dir> <new-dir>    # regression-diff two catalog snapshots
-uv run --with pillow python scripts/tint-set-crests.py  # regenerate bronze/gold mod-set crests
-```

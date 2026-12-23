@@ -8,6 +8,7 @@ import type { Polarity, BrowseCategory } from "@arsenyx/shared/warframe/types"
 
 import type { DetailItem } from "@/lib/catalog"
 
+import type { ExtrasState } from "./extras"
 import { resolveInitialArcanes, type BuildLayout } from "./layout"
 import { dropOrphanSlots } from "./slot-order"
 
@@ -17,6 +18,12 @@ export interface Loadout {
   formaPolarities: Partial<Record<SlotId, Polarity>>
   /** Exactly `layout.arcaneCount` entries. */
   arcanes: (PlacedArcane | null)[]
+}
+
+/** Everything the editor holds live for the active variant. Fields are replaced,
+ *  never mutated, so the record's identity says whether anything changed. */
+export interface LiveLoadout extends Loadout {
+  extras: ExtrasState
 }
 
 /** Saved variant data → the loadout the viewer renders and the editor seeds

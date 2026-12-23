@@ -1,3 +1,4 @@
+import type { BuildDetailResponse } from "@arsenyx/shared/api/build-dto"
 import { decodeBuildDoc } from "@arsenyx/shared/warframe/build-codec"
 import type { SavedBuildData } from "@arsenyx/shared/warframe/build-data"
 import type {
@@ -17,6 +18,7 @@ import {
   loadEditorDraft,
   loadImportDraft,
   type EditorDraftPayload,
+  type ImportDraft,
 } from "@/lib/drafts"
 import { arcanesQuery } from "@/lib/queries/arcanes-query"
 import { editedBuildQuery } from "@/lib/queries/build-query"
@@ -26,28 +28,44 @@ import { itemQuery } from "@/lib/queries/item-query"
 import { modConflictsQuery } from "@/lib/queries/mod-conflicts-query"
 import { modsQuery } from "@/lib/queries/mods-query"
 
-/** Which source seeds a fresh editor, in priority order. Pure so the order is
- *  testable; `normalize` re-resolves catalog images for persisted data. */
-export function resolveSavedDataAll(
+type Share = { data: SavedBuildData; buildName: string | undefined }
+
+/** What a fresh editor starts from: the first source present, in this order,
+ *  supplies the build data, name and guide alike. */
+export function resolveInitial(
   sources: {
-    importDraft: SavedBuildData | null
-    // Wrapped so presence (not the payload's truthiness) decides precedence.
-    localDraft: { raw: unknown } | null
-    savedBuild: { raw: unknown } | null
-    share: SavedBuildData | null
+    importDraft: ImportDraft | null
+    localDraft: EditorDraftPayload | null
+    savedBuild: Pick<BuildDetailResponse, "buildData" | "name" | "guide"> | null
+    share: Share | null
   },
+  itemName: string,
+  /** Persisted data has its images stripped; this re-resolves them. */
   normalize: (raw: unknown) => SavedBuildData,
-): SavedBuildData {
-  if (sources.importDraft) return sources.importDraft
-  // A restored draft overrides the saved build — that's the whole point.
-  // The "Draft restored" toast + reset control keep it from being haunted.
-  // Normalize like a saved build: the draft persisted with mod/arcane
-  // `imageName` stripped (see stripPersistedImages), so re-resolve images
-  // from the catalog — otherwise restored mods render with a blank "?" tile.
-  if (sources.localDraft) return normalize(sources.localDraft.raw)
-  if (sources.savedBuild) return normalize(sources.savedBuild.raw)
-  if (sources.share) return sources.share
-  return {} as SavedBuildData
+): EditorDraftPayload {
+  const { importDraft, localDraft, savedBuild, share } = sources
+  if (importDraft)
+    return {
+      buildData: importDraft.data,
+      buildName: importDraft.buildName ?? itemName,
+      guideSummary: "",
+      guideDescription: importDraft.guideDescription ?? "",
+    }
+  if (localDraft)
+    return { ...localDraft, buildData: normalize(localDraft.buildData) }
+  if (savedBuild)
+    return {
+      buildData: normalize(savedBuild.buildData),
+      buildName: savedBuild.name,
+      guideSummary: savedBuild.guide?.summary ?? "",
+      guideDescription: savedBuild.guide?.description ?? "",
+    }
+  return {
+    buildData: share?.data ?? ({} as SavedBuildData),
+    buildName: share?.buildName ?? itemName,
+    guideSummary: "",
+    guideDescription: "",
+  }
 }
 
 /** A share link's editor data and the build name it carries, or null when it
@@ -58,7 +76,7 @@ export function hydrateShare(
   encoded: string,
   mods: Mod[],
   arcanes: Arcane[],
-): { data: SavedBuildData; buildName: string | undefined } | null {
+): Share | null {
   const doc = decodeBuildDoc(encoded)
   return doc
     ? {
@@ -118,17 +136,17 @@ export function useEditorHydration({
       : null,
   )
 
-  // Full normalized saved data (all variants intact); used when persisting.
   // Read once: a background refetch of the saved build must not change what a
   // variant switch seeds from mid-session.
-  const [savedDataAll] = useState(() =>
-    resolveSavedDataAll(
+  const [initial] = useState(() =>
+    resolveInitial(
       {
-        importDraft: draft?.data ?? null,
-        localDraft: localDraft ? { raw: localDraft.buildData } : null,
-        savedBuild: existingBuild ? { raw: existingBuild.buildData } : null,
-        share: shareHydrated?.data ?? null,
+        importDraft: draft,
+        localDraft,
+        savedBuild: existingBuild,
+        share: shareHydrated,
       },
+      item.name,
       (data) =>
         loadBuildData(data, {
           mods: allMods,
@@ -145,11 +163,9 @@ export function useEditorHydration({
     allArcanes,
     incarnonAdapterImages,
     conflictMap,
-    draft,
     storeKey,
-    localDraft,
+    restoredDraft: localDraft !== null,
     adoption,
-    savedDataAll,
-    shareBuildName: shareHydrated?.buildName,
+    initial,
   }
 }

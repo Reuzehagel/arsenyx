@@ -22,6 +22,14 @@ export const BUILD_SEARCH_Q_MAX = 200
  *  a pile of orgs to spam the directory. */
 export const MAX_ORGS_PER_USER = 3
 
+/** The longest take-back window an org may give its authors: a week. */
+export const ORG_GRACE_MINUTES_MAX = 7 * 24 * 60
+
+/** How long a deleted build can still be restored. */
+export const DELETION_RETENTION_DAYS = 90
+
+/** What the API stores of a guide's body; longer text is cut there. */
+export const GUIDE_DESCRIPTION_MAX = 50_000
 /** What the API stores for a build's guide summary. */
 export const GUIDE_SUMMARY_MAX = 400
 /** The guide editor's input limit — tighter than what the API stores

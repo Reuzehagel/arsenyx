@@ -1,42 +1,67 @@
+import type { KitgunComponents } from "./kitgun-data"
+import type { Polarity } from "./polarities"
 import type {
   BrowseCategory,
-  BuildState,
   DeploymentContext,
+  HelminthAbility,
   LichBonusElement,
-  ModSlot,
-  BuildStateArcane,
   PlacedShard,
+  RivenStats,
 } from "./types"
+import type { ZawComponents } from "./zaw-data"
 
 export const MAX_VARIANTS = 5
 
+/** Settings each variant holds beside its slots, in saved builds and links
+ *  alike. */
+export interface VariantExtras {
+  /** Absent = the item's default (on for innate Incarnons). */
+  incarnonEnabled?: boolean
+  /** Picked perk name per tier. Index 0 (tier 1) is always null: tier 1 has no
+   *  choice. */
+  incarnonPerks?: (string | null)[]
+  /** Only meaningful for arch-guns with a separate atmospheric profile. */
+  deploymentContext?: DeploymentContext
+  operatorAmp?: string
+  focusSchool?: string
+}
+
+/** A mod as a link carries it: the rest comes from the catalog on load. Rivens
+ *  aren't in the catalog, so they bring their drain, polarity and stats. */
+export interface LinkMod {
+  uniqueName: string
+  rank: number
+  baseDrain?: number
+  polarity?: Polarity
+  rivenStats?: RivenStats
+}
+
+export interface LinkArcane {
+  uniqueName: string
+  rank: number
+}
+
+export interface ModSlot {
+  formaPolarity?: Polarity
+  mod?: LinkMod
+}
+
 /**
- * Per-variant slice of a build. Mods/arcanes/incarnon perks/deployment
- * context/Archon Shards/forma vary between variants; everything else (item,
- * reactor, helminth, lich element, guide, name) is shared across all
- * variants of one build.
- *
- * Forma lives on each variant's `ModSlot.formaPolarity`. In a "linked" build
- * the editor keeps it (and same-form shards) identical across variants; the
- * mode itself isn't encoded — the web adapter infers it on decode.
+ * Per-variant slice of a share link; everything else (item, reactor, helminth,
+ * lich element, name) is shared across all variants of one build. Forma lives
+ * on each variant's slots. Whether variants share forma and shards isn't
+ * encoded: `resolveVariantMode` infers it on load.
  */
-export interface BuildVariant {
+export interface BuildVariant extends VariantExtras {
   id: string
   label: string
+  /** 1 slot (2 for Jade). */
   auraSlots: ModSlot[]
   exilusSlot?: ModSlot
   stanceSlot?: ModSlot
   normalSlots: ModSlot[]
-  arcaneSlots: (BuildStateArcane | null)[]
-  /** This variant's Archon Shards. Per-variant: each loadout installs its own
-   *  set (a twin-frame's two halves are just variants with different
-   *  `formIndex`, so they get independent shards for free). */
+  arcaneSlots: (LinkArcane | null)[]
   shardSlots: (PlacedShard | null)[]
-  incarnonEnabled?: boolean
-  incarnonPerks?: (string | null)[]
-  operatorAmp?: string
-  focusSchool?: string
-  deploymentContext?: DeploymentContext
   guideSummary?: string
   guideDescription?: string
   /** Twin-frames (e.g. Sirius & Orion): which switchable form this variant
@@ -45,67 +70,30 @@ export interface BuildVariant {
   formIndex?: number
 }
 
-/**
- * Top-level build document. Holds shared metadata + 1..MAX_VARIANTS
- * variants. Legacy single-loadout (v1) builds are wrapped as a one-entry
- * variants array by `decodeBuildDoc` (build-codec.ts); the web adapter
- * `editorStateToBuildState` (apps/web/src/lib/codec/build-codec-adapter.ts)
- * bridges saved DB builds into a `BuildState`.
- */
+/** A share link's content (build-codec.ts encodes it): shared metadata plus
+ *  the variants. Saved builds use `SavedBuildData` instead; the web adapter
+ *  (apps/web/src/lib/codec/build-codec-adapter.ts) converts between the two. */
 export interface BuildDoc {
   itemUniqueName: string
-  itemName: string
   itemCategory: BrowseCategory
-  itemImageName?: string
   hasReactor: boolean
-  helminthAbility?: BuildState["helminthAbility"]
-  zawComponents?: BuildState["zawComponents"]
-  kitgunComponents?: BuildState["kitgunComponents"]
+  helminthAbility?: {
+    slotIndex: number
+    // Links may omit the description; the catalog entry always has one.
+    ability: Omit<HelminthAbility, "description" | "stats"> & {
+      description?: string
+    }
+  }
+  zawComponents?: ZawComponents
+  kitgunComponents?: KitgunComponents
   lichBonusElement?: LichBonusElement
   buildName?: string
 
   variants: BuildVariant[]
 
   /** Variant the share link was generated on (v2 `ai`). Absent / 0 = first
-   *  variant. Surfaced by `decodeBuildDoc`; the editor clamps it against the
-   *  actual variant count via `clampVariantIndex`. */
+   *  variant. */
   activeIndex?: number
-}
-
-/**
- * Project a (doc, index) pair back into a `BuildState` that the existing
- * stat engine, capacity calc, and mod search already understand. Capacity
- * fields are zeroed because every consumer recomputes them downstream.
- */
-export function projectVariant(doc: BuildDoc, index: number): BuildState {
-  const v = doc.variants[index] ?? doc.variants[0]
-  return {
-    itemUniqueName: doc.itemUniqueName,
-    itemName: doc.itemName,
-    itemCategory: doc.itemCategory,
-    itemImageName: doc.itemImageName,
-    hasReactor: doc.hasReactor,
-    // Shards are per-variant — each loadout carries its own set.
-    shardSlots: v?.shardSlots ?? [],
-    helminthAbility: doc.helminthAbility,
-    zawComponents: doc.zawComponents,
-    kitgunComponents: doc.kitgunComponents,
-    lichBonusElement: doc.lichBonusElement,
-    buildName: doc.buildName,
-    auraSlots: v.auraSlots,
-    exilusSlot: v.exilusSlot,
-    stanceSlot: v.stanceSlot,
-    normalSlots: v.normalSlots,
-    arcaneSlots: v.arcaneSlots,
-    incarnonEnabled: v.incarnonEnabled,
-    incarnonPerks: v.incarnonPerks,
-    deploymentContext: v.deploymentContext,
-    operatorAmp: v.operatorAmp,
-    focusSchool: v.focusSchool,
-    baseCapacity: 0,
-    currentCapacity: 0,
-    formaCount: 0,
-  }
 }
 
 /** Generous upper bound applied when parsing a `?v=` index from the URL,

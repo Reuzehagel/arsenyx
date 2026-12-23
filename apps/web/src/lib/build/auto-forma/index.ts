@@ -5,20 +5,18 @@ import { calculateCapacity, calculateFormaCount } from "../calculations"
 import { combinationsOfK, tryArrangeVariant } from "./arrange"
 import {
   applyCandidate,
-  gatherKindCandidates,
   gatherSlotSpecs,
   listFormaCandidates,
   listInPlaceCandidates,
   type FormaSlotChoice,
 } from "./candidates"
-import { diffFormaSteps, planFromSearchResult } from "./plan"
+import { planFromSearchResult } from "./plan"
 import type {
   AutoFormaStage,
   AutoFormaStep,
   FullAutoFormaPlan,
   IterBudget,
   MultiVariantInput,
-  MultiVariantPlan,
   SharedCapacityInput,
 } from "./plan"
 
@@ -27,17 +25,11 @@ export {
   computeReduceFormaPlans,
   computeSharedFormaPlan,
 } from "./fewest"
-export type { FewestFormaPlan, FullAutoFormaPlan } from "./plan"
-
-function sharedFrom(input: MultiVariantInput): SharedCapacityInput {
-  return {
-    innates: input.innates,
-    hasReactor: input.hasReactor,
-    maxLevelCap: input.maxLevelCap,
-    lockedStance: input.lockedStance,
-    normalSlotConsumesDrain: input.normalSlotConsumesDrain,
-  }
-}
+export type {
+  FewestFormaPlan,
+  FullAutoFormaPlan,
+  MultiVariantInput,
+} from "./plan"
 
 function isFeasible(
   variantSlots: Partial<Record<SlotId, PlacedMod>>[],
@@ -66,19 +58,17 @@ function isFeasible(
  * pool dedup), so the planner naturally prefers reusing existing formas
  * over adding new ones.
  */
-export function computeMultiVariantStage1Plan(
+function computeFormaOnlyPlan(
   input: MultiVariantInput,
-): MultiVariantPlan | null {
-  const shared = sharedFrom(input)
+): FullAutoFormaPlan | null {
+  const plan = (formaPolarities: MultiVariantInput["formaPolarities"]) =>
+    planFromSearchResult(input, 1, {
+      formaPolarities,
+      arrangements: input.variantSlots,
+    })
 
-  // Already feasible? Return an empty plan — but only signal that to the UI
-  // when caller asked: the EditorShell still hides the button when active
-  // variant fits.
-  if (isFeasible(input.variantSlots, shared, input.formaPolarities)) {
-    // Defensive copy — callers shouldn't be able to mutate the editor's
-    // forma map by reaching into the returned plan.
-    return { formaPolarities: { ...input.formaPolarities }, steps: [] }
-  }
+  if (isFeasible(input.variantSlots, input, input.formaPolarities))
+    return plan({ ...input.formaPolarities })
 
   const specs = gatherSlotSpecs(input)
   if (specs.length === 0) return null
@@ -96,7 +86,7 @@ export function computeMultiVariantStage1Plan(
   function dfs(idx: number): boolean {
     if (iters++ > ITER_CAP) return false
     if (idx === specs.length) {
-      if (!isFeasible(input.variantSlots, shared, cur)) return true
+      if (!isFeasible(input.variantSlots, input, cur)) return true
       const count = calculateFormaCount({
         innates: input.innates,
         formaPolarities: cur,
@@ -126,14 +116,7 @@ export function computeMultiVariantStage1Plan(
   if (!best) return null
 
   // TS can't carry the closure mutation through to here, so assert.
-  const bestFormas = (best as { formas: Partial<Record<SlotId, Polarity>> })
-    .formas
-  // Stage 1 only adds/changes formas, never removes — diffFormaSteps drops
-  // any `after === undefined` entry, and the search space only produces
-  // `"__none__"` for slots that started without a forma anyway.
-  const { steps } = diffFormaSteps(input.formaPolarities, bestFormas)
-
-  return { formaPolarities: bestFormas, steps }
+  return plan((best as { formas: MultiVariantInput["formaPolarities"] }).formas)
 }
 
 // ─── Stage 2 & 3: rearrangement and Omni Forma ─────────────────────────────
@@ -168,7 +151,6 @@ function searchWithKNewFormas(
   formaPolarities: Partial<Record<SlotId, Polarity>>
   arrangements: (Partial<Record<SlotId, PlacedMod>> | null)[]
 } | null {
-  const shared = sharedFrom(input)
   const tryCombo = (
     combo: FormaSlotChoice[],
   ): {
@@ -188,7 +170,7 @@ function searchWithKNewFormas(
     for (const c of combo) trial[c.id] = c.polarity
     const arrangements: (Partial<Record<SlotId, PlacedMod>> | null)[] = []
     for (const placed of input.variantSlots) {
-      const arr = tryArrangeVariant(placed, shared, trial, budget)
+      const arr = tryArrangeVariant(placed, input, trial, budget)
       if (!arr) return null
       arrangements.push(arr)
     }
@@ -212,8 +194,7 @@ function searchWithRearrangement(
   input: MultiVariantInput,
   allowOmni: boolean,
 ): FullAutoFormaPlan | null {
-  const buckets = gatherKindCandidates(input, allowOmni)
-  const candidates = listFormaCandidates(input, buckets)
+  const candidates = listFormaCandidates(input, allowOmni)
   const stage: AutoFormaStage = allowOmni ? 3 : 2
   // Shared by the outer forma-combo search and the inner per-variant one.
   const budget: IterBudget = {
@@ -245,7 +226,6 @@ function searchWithRearrangement(
  * the smallest feasible forma count allows.
  */
 function searchOmniInPlace(input: MultiVariantInput): FullAutoFormaPlan | null {
-  const shared = sharedFrom(input)
   const candidates: FormaSlotChoice[] = listInPlaceCandidates(input)
   const maxK = Math.min(candidates.length, MAX_NEW_FORMAS)
   let iters = 0
@@ -258,7 +238,7 @@ function searchOmniInPlace(input: MultiVariantInput): FullAutoFormaPlan | null {
       if (best && omniCount >= best.omniCount) continue
       const formaPolarities = { ...input.formaPolarities }
       for (const c of combo) formaPolarities[c.id] = c.polarity
-      if (!isFeasible(input.variantSlots, shared, formaPolarities)) continue
+      if (!isFeasible(input.variantSlots, input, formaPolarities)) continue
       best = {
         stage: 3,
         formaPolarities,
@@ -276,8 +256,7 @@ function searchOmniInPlace(input: MultiVariantInput): FullAutoFormaPlan | null {
  * Greedy partial-fix fallback. Walks slot-by-slot, applies the single best
  * forma that improves the worst variant's headroom without making any
  * other variant worse, repeating until no slot helps. May return a plan
- * that *improves* capacity without fully fitting it — matches the original
- * single-variant auto-forma's UX, where the button shipped any reduction.
+ * that *improves* capacity without fully fitting it.
  *
  * O(slots² × variants × placed-mods) per slot examined, no permutation —
  * safe to call on every render even for heavy builds.
@@ -285,14 +264,13 @@ function searchOmniInPlace(input: MultiVariantInput): FullAutoFormaPlan | null {
 function computeBestEffortPlan(
   input: MultiVariantInput,
 ): FullAutoFormaPlan | null {
-  const shared = sharedFrom(input)
   const formaPolarities: Partial<Record<SlotId, Polarity>> = {
     ...input.formaPolarities,
   }
   const headroom = () => {
     let worst = Infinity
     for (const placed of input.variantSlots) {
-      const cap = calculateCapacity({ ...shared, placed, formaPolarities })
+      const cap = calculateCapacity({ ...input, placed, formaPolarities })
       const h = cap.max - cap.used
       if (h < worst) worst = h
     }
@@ -306,7 +284,7 @@ function computeBestEffortPlan(
   // other variant worse than it started.
   const initialHeadrooms = input.variantSlots.map((placed) => {
     const cap = calculateCapacity({
-      ...shared,
+      ...input,
       placed,
       formaPolarities: input.formaPolarities,
     })
@@ -337,7 +315,7 @@ function computeBestEffortPlan(
         let trialHeadroom = Infinity
         for (let i = 0; i < input.variantSlots.length; i++) {
           const cap = calculateCapacity({
-            ...shared,
+            ...input,
             placed: input.variantSlots[i],
             formaPolarities: trial,
           })
@@ -379,26 +357,15 @@ function computeBestEffortPlan(
 export function computeReactiveAutoFormaPlan(
   input: MultiVariantInput,
 ): FullAutoFormaPlan | null {
-  const s1 = computeMultiVariantStage1Plan(input)
-  if (s1 && s1.steps.length > 0) {
-    return {
-      stage: 1,
-      formaPolarities: s1.formaPolarities,
-      steps: s1.steps,
-      rearrangements: [],
-      omniCount: 0,
-    }
-  }
-  // Stage 1 may have returned an empty-steps plan ("already feasible") —
-  // in that case we shouldn't fall back to best-effort.
-  if (s1) return null
+  const s1 = computeFormaOnlyPlan(input)
+  // An empty plan means everything fits already, so there's nothing to fix.
+  if (s1) return s1.steps.length > 0 ? s1 : null
   return computeBestEffortPlan(input)
 }
 
 /** Whether each variant fits with every mod in a matching slot — the best any
  *  plan could do, so a build that fails this isn't worth searching. */
 function fitsFullyPolarized(input: MultiVariantInput): boolean {
-  const shared = sharedFrom(input)
   return input.variantSlots.every((placed) => {
     const formaPolarities: Partial<Record<SlotId, Polarity>> = {}
     for (const [id, mod] of Object.entries(placed))
@@ -406,7 +373,7 @@ function fitsFullyPolarized(input: MultiVariantInput): boolean {
         // A "universal" mod matches no regular polarity, only Omni Forma.
         formaPolarities[id as SlotId] =
           mod.mod.polarity === "universal" ? "any" : mod.mod.polarity
-    return isFeasible([placed], shared, formaPolarities)
+    return isFeasible([placed], input, formaPolarities)
   })
 }
 
@@ -422,18 +389,8 @@ function fitsFullyPolarized(input: MultiVariantInput): boolean {
 export function computeAutoFormaOptions(
   input: MultiVariantInput,
 ): FullAutoFormaPlan[] {
-  const s1 = computeMultiVariantStage1Plan(input)
-  if (s1) {
-    return [
-      {
-        stage: 1,
-        formaPolarities: s1.formaPolarities,
-        steps: s1.steps,
-        rearrangements: [],
-        omniCount: 0,
-      },
-    ]
-  }
+  const s1 = computeFormaOnlyPlan(input)
+  if (s1) return [s1]
   if (!fitsFullyPolarized(input)) return []
   const inPlace = searchOmniInPlace(input)
   // Stage 1 can hit its iteration cap and miss a plan that needs no Omni.

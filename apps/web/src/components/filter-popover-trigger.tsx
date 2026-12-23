@@ -1,4 +1,5 @@
-import { Icons } from "@/components/icons"
+import { Filter } from "lucide-react"
+
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { PopoverTrigger } from "@/components/ui/popover"
@@ -10,7 +11,7 @@ export function FilterPopoverTrigger({ count }: { count: number }) {
     <PopoverTrigger
       render={<Button variant="outline" className="shrink-0 gap-2" />}
     >
-      <Icons.filter data-icon="inline-start" />
+      <Filter data-icon="inline-start" />
       Filters
       {count > 0 && (
         <Badge variant="secondary" className="ml-1 text-xs">

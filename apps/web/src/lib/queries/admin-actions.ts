@@ -18,10 +18,10 @@ import {
   toQueryString,
 } from "@/lib/util/api-client"
 
-import { buildKeys } from "./build-query"
-import { orgKeys } from "./org-query"
+import { buildKeys, dropBuild } from "./build-keys"
+import { dropOrg, invalidateOrg } from "./org-query"
 
-type AdminListParams = { page: number; q: string; category?: string }
+type AdminListParams = { page: number; q: string }
 
 const adminKeys = {
   users: ["admin", "users"] as const,
@@ -35,7 +35,7 @@ const adminCall = <T = unknown>(path: string, init: ApiFetchInit = {}) =>
   apiCall<T>(path, { ...init, serverMessage: true })
 
 const listQuery = (p: AdminListParams) =>
-  toQueryString({ page: p.page, q: p.q, category: p.category }, { page: 1 })
+  toQueryString({ page: p.page, q: p.q }, { page: 1 })
 
 // ---------------- Users
 
@@ -66,6 +66,7 @@ export function useAdminPatchUser() {
 export function useAdminDeleteUser() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorToast: "Couldn't delete the user" },
     mutationFn: (id: string) =>
       adminCall<void>(`/admin/users/${encodeURIComponent(id)}`, {
         method: "DELETE",
@@ -73,6 +74,7 @@ export function useAdminDeleteUser() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: adminKeys.users })
       void qc.invalidateQueries({ queryKey: adminKeys.stats })
+      void qc.invalidateQueries({ queryKey: buildKeys.lists })
     },
   })
 }
@@ -89,14 +91,15 @@ export const adminBuildsQuery = (params: AdminListParams) =>
 export function useAdminDeleteBuild() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorToast: "Couldn't delete the build" },
     mutationFn: (slug: string) =>
       adminCall<void>(`/admin/builds/${encodeURIComponent(slug)}`, {
         method: "DELETE",
       }),
-    onSuccess: () => {
+    onSuccess: (_data, slug) => {
+      dropBuild(qc, slug)
       void qc.invalidateQueries({ queryKey: adminKeys.builds })
       void qc.invalidateQueries({ queryKey: adminKeys.stats })
-      void qc.invalidateQueries({ queryKey: buildKeys.lists })
     },
   })
 }
@@ -171,11 +174,6 @@ export function useAdminSetOrgVerified() {
     // Confirm the admin list from the PATCH response rather than refetching:
     // the mutation response is authoritative, so a refetch would just spend a
     // round trip (and a flicker) to learn what we were already told.
-    //
-    // This originally also worked around Hyperdrive serving pre-write reads for
-    // ~60s. That's now disabled on the Hyperdrive config (see
-    // apps/api/wrangler.toml), but confirming from the response is the better
-    // pattern regardless, so it stays.
     onSuccess: (data, input) => {
       qc.setQueriesData<AdminOrgsResponse>(
         { queryKey: adminKeys.orgs },
@@ -189,15 +187,7 @@ export function useAdminSetOrgVerified() {
               }
             : old,
       )
-      // Verified drives the purple-vs-muted org rendering on the org page, the
-      // directory, and build cards — refresh them all. These carried
-      // refetchType "none" while Hyperdrive's query cache could serve a
-      // pre-write row into an eager refetch; with caching disabled there's no
-      // stale window to dodge, so a plain invalidate is correct and also
-      // updates any of these that happen to be mounted.
-      void qc.invalidateQueries({ queryKey: orgKeys.detail(input.slug) })
-      void qc.invalidateQueries({ queryKey: orgKeys.all })
-      void qc.invalidateQueries({ queryKey: buildKeys.lists })
+      invalidateOrg(qc, input.slug)
     },
   })
 }
@@ -205,11 +195,13 @@ export function useAdminSetOrgVerified() {
 export function useAdminDeleteOrg() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { errorToast: "Couldn't delete the organization" },
     mutationFn: (slug: string) =>
       adminCall<void>(`/admin/orgs/${encodeURIComponent(slug)}`, {
         method: "DELETE",
       }),
-    onSuccess: () => {
+    onSuccess: (_data, slug) => {
+      dropOrg(qc, slug)
       void qc.invalidateQueries({ queryKey: adminKeys.orgs })
       void qc.invalidateQueries({ queryKey: adminKeys.stats })
     },

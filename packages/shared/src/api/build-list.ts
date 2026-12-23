@@ -4,6 +4,12 @@
 
 export const LIST_LIMIT = 24
 
+/** Hard ceiling on `?page`. Paging is OFFSET-based, so an unbounded page lets
+ *  an anonymous caller make Postgres walk and discard millions of rows per
+ *  request. At LIST_LIMIT rows this is still 12k rows deep, past any real
+ *  result set and past what crawlers walk. */
+export const MAX_PAGE = 500
+
 export const LIST_SORTS = [
   "newest",
   "updated",

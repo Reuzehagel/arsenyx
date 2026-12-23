@@ -4,7 +4,8 @@ import { type EditorView } from "@codemirror/view"
 import { useQuery } from "@tanstack/react-query"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { MarkdownBody } from "@/components/markdown-body"
+import { MarkdownBody } from "@/components/build-loadout/markdown-body"
+import { GUIDE_PROSE_CLASS } from "@/lib/guide"
 import { makeRefResolver, type GuideRefResolver } from "@/lib/guide-refs"
 import { arcanesQuery } from "@/lib/queries/arcanes-query"
 import { modsQuery } from "@/lib/queries/mods-query"
@@ -18,10 +19,6 @@ import {
 import { MarkdownToolbar, type ViewMode } from "./markdown-toolbar"
 import type { RefCandidate } from "./ref-autocomplete"
 import { useCodeMirror } from "./use-codemirror"
-
-/** Shared prose styling for the live preview — matches the published guide. */
-const PREVIEW_PROSE_CLASS =
-  "prose prose-sm dark:prose-invert [&_a]:text-primary [&_code]:bg-muted [&_pre]:bg-muted [&_blockquote]:border-border [&_blockquote]:text-muted-foreground [&_th]:border-border [&_td]:border-border max-w-none [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_code]:rounded [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_h1]:mt-0 [&_h1]:mb-2 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-4 [&_h2]:mb-2 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:mb-1 [&_h3]:font-semibold [&_li]:ml-4 [&_li]:list-disc [&_ol]:mb-2 [&_ol]:list-decimal [&_ol]:pl-4 [&_ol_li]:list-decimal [&_p]:mb-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:p-2 [&_pre]:text-xs [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:w-full [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_ul]:mb-2 [&_ul]:list-disc [&_ul]:pl-4"
 
 function CodeEditor({
   value,
@@ -72,7 +69,7 @@ const Preview = memo(function Preview({
     <div className="p-3">
       <MarkdownBody
         source={source}
-        className={PREVIEW_PROSE_CLASS}
+        className={GUIDE_PROSE_CLASS}
         resolveGuideRef={resolveGuideRef}
       />
     </div>
@@ -94,13 +91,11 @@ const Preview = memo(function Preview({
 export function MarkdownEditor({
   value,
   onChange,
-  placeholder,
   docKey,
 }: {
   value: string
   onChange: (value: string) => void
-  placeholder?: string
-  docKey?: string
+  docKey: string
 }) {
   const viewRef = useRef<EditorView | null>(null)
   const previewRef = useRef<HTMLDivElement>(null)
@@ -138,10 +133,7 @@ export function MarkdownEditor({
   // Split is the default on a roomy screen; on narrow ones it stacks awkwardly,
   // so start in single-pane write mode there.
   const [viewMode, setViewMode] = useState<ViewMode>(() =>
-    typeof window !== "undefined" &&
-    window.matchMedia("(min-width: 640px)").matches
-      ? "split"
-      : "write",
+    window.matchMedia("(min-width: 640px)").matches ? "split" : "write",
   )
   const [active, setActive] = useState<Set<ActiveFormat>>(() => new Set())
   // The preview lags the editor by a short debounce so a fast typing burst
@@ -216,13 +208,10 @@ export function MarkdownEditor({
           )}
         >
           <CodeEditor
-            key={docKey ?? "build"}
+            key={docKey}
             value={value}
             onChange={onChange}
-            placeholder={
-              placeholder ??
-              "Write your build guide in Markdown… Type [[ to link a mod or arcane."
-            }
+            placeholder="Write your build guide in Markdown… Type [[ to link a mod or arcane."
             viewRef={viewRef}
             onStateChange={handleStateChange}
             onScroll={handleScroll}

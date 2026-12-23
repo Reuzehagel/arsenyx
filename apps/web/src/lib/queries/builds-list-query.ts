@@ -2,26 +2,16 @@ import type { BuildListResponse } from "@arsenyx/shared/api/build-dto"
 import {
   LIST_DEFAULT_SORTS,
   type ListScope,
-  type ListSort,
 } from "@arsenyx/shared/api/build-list"
 import { queryOptions } from "@tanstack/react-query"
 
 import { apiCall, toQueryString } from "@/lib/util/api-client"
 
-import { buildKeys } from "./build-query"
-
-export type BuildListParams = {
-  page: number
-  sort: ListSort
-  q?: string
-  category?: string
-  item?: string
-  limit?: number
-  hasGuide?: boolean
-  hasShards?: boolean
-}
-
-export type BuildListScope = "public" | "mine" | "bookmarks"
+import {
+  buildKeys,
+  type BuildListParams,
+  type BuildListScope,
+} from "./build-keys"
 
 /** Query string for every build-list endpoint — all parse the same filters
  *  (api `parseListQuery`). Keys are listed in wire order. */

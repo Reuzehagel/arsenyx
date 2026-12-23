@@ -36,12 +36,7 @@ function BuildsIndexPage() {
               title="No community builds yet"
               description="Be the first to publish one for everyone to find."
               action={
-                <Button
-                  nativeButton={false}
-                  render={
-                    <Link to="/browse" search={{ category: "warframes" }} />
-                  }
-                >
+                <Button nativeButton={false} render={<Link to="/browse" />}>
                   Create a build
                 </Button>
               }

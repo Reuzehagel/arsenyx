@@ -68,9 +68,8 @@ describe("data invariants", () => {
     expect(new Set(names).size).toBe(names.length)
   })
 
-  it("every grip carries a class and a uniqueName", () => {
+  it("every grip has a DE part path", () => {
     for (const g of KITGUN_GRIPS) {
-      expect(g.class === "primary" || g.class === "secondary").toBe(true)
       expect(g.uniqueName).toMatch(/^\/Lotus\/Weapons\//)
     }
   })

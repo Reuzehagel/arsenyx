@@ -49,7 +49,8 @@ import { myReportsQuery, useSubmitReport } from "@/lib/queries/report-query"
 import { EXTERNAL_LINKS } from "@/lib/util/constants"
 import { relativeTime } from "@/lib/util/relative-time"
 
-import type { ReportPrefill } from "./index"
+/** Starting values for the form when it's opened from a specific spot. */
+export type ReportPrefill = { kind?: IssueReportKind; title?: string }
 
 const KIND_ITEMS = Object.entries(ISSUE_REPORT_KINDS).map(([value, k]) => ({
   value,
@@ -219,8 +220,6 @@ function ReportForm({
   const [description, setDescription] = useState("")
   const [pageUrl, setPageUrl] = useState(initialPageUrl)
 
-  const error = submit.error instanceof Error ? submit.error.message : null
-
   if (submit.data) {
     const sent = submit.data
     return (
@@ -362,7 +361,7 @@ function ReportForm({
           private.
         </p>
 
-        {error ? <FieldError>{error}</FieldError> : null}
+        {submit.error ? <FieldError>{submit.error.message}</FieldError> : null}
       </FieldGroup>
 
       {recent}

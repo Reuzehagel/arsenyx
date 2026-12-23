@@ -1,6 +1,6 @@
+import type { ModSlotKind } from "@arsenyx/shared/warframe/build-data"
 import type { Mod } from "@arsenyx/shared/warframe/types"
 
-import type { ModSlotKind } from "@/lib/build/slot-id"
 import { fitsKind } from "@/lib/build/slot-kind"
 import { fuzzyRank } from "@/lib/fuzzy"
 
@@ -77,12 +77,12 @@ export function searchMods(
 export function isActionable(
   m: Mod,
   matches: Set<string>,
-  usedModNames: Set<string> | undefined,
-  conflictUniqueNames: Set<string> | undefined,
+  usedModNames: Set<string>,
+  conflictUniqueNames: Set<string>,
 ): boolean {
   return (
     matches.has(m.uniqueName) &&
-    !(usedModNames?.has(m.name) ?? false) &&
-    !(conflictUniqueNames?.has(m.uniqueName) ?? false)
+    !usedModNames.has(m.name) &&
+    !conflictUniqueNames.has(m.uniqueName)
   )
 }

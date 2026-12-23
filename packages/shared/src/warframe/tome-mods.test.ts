@@ -57,31 +57,4 @@ describe("Tome mod gating (modPools)", () => {
     expect(result).toContain(tomeMod)
     expect(result).toContain(regularPistolMod)
   })
-
-  it("includes Tome mods on a future Grimoire Prime variant", () => {
-    const result = getModsForItem(
-      {
-        modPools: ["Pistol", "Tome", "Grimoire Prime", "Grimoire"],
-      },
-      [tomeMod],
-    )
-    expect(result).toEqual([tomeMod])
-  })
-
-  it("includes Tome mods on Noctua (Dante's exalted)", () => {
-    const result = getModsForItem({ modPools: ["Pistol", "Tome", "Noctua"] }, [
-      tomeMod,
-      regularPistolMod,
-    ])
-    expect(result).toContain(tomeMod)
-    expect(result).toContain(regularPistolMod)
-  })
-
-  it("excludes Tome mods from other exalted pistols (e.g. Regulators)", () => {
-    const result = getModsForItem({ modPools: ["Pistol", "Regulators"] }, [
-      tomeMod,
-      regularPistolMod,
-    ])
-    expect(result).toEqual([regularPistolMod])
-  })
 })

@@ -259,8 +259,6 @@ export function BuildHistorySheet({
           </p>
         </SheetHeader>
 
-        {/* min-h-0 lets this flex child shrink below its content so the list
-            scrolls inside the sheet instead of pushing it past the viewport. */}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
           {isPending ? (
             <div className="flex flex-col gap-3 pt-2" aria-hidden>

@@ -17,12 +17,12 @@ import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { parseArgs } from "node:util"
 
-import { encodeBuild } from "@arsenyx/shared/warframe/build-codec"
+import { encodeBuildDoc } from "@arsenyx/shared/warframe/build-codec"
+import type { ModSlot } from "@arsenyx/shared/warframe/build-doc"
 import {
   CATALOG_FILES,
   ITEM_DETAIL_DIR,
 } from "@arsenyx/shared/warframe/catalog-files"
-import { isIncarnonFormAttack } from "@arsenyx/shared/warframe/incarnon-data"
 import { getModsForItem } from "@arsenyx/shared/warframe/mods"
 import {
   formatRivenRange,
@@ -32,14 +32,7 @@ import {
   getRivenStatsFor,
   rivenClassFor,
 } from "@arsenyx/shared/warframe/rivens"
-import type {
-  BrowseCategory,
-  BuildState,
-  Gun,
-  Mod,
-  ModSlot,
-  Warframe,
-} from "@arsenyx/shared/warframe/types"
+import type { BrowseCategory, Mod } from "@arsenyx/shared/warframe/types"
 
 import {
   getBuildLayout,
@@ -49,13 +42,14 @@ import {
 import { modSlotKind } from "@/lib/build/slot-kind"
 import type { DetailItem, ItemsIndex } from "@/lib/catalog"
 import {
-  calculateWarframeStats,
-  calculateWeaponStats,
+  itemCompanionStats,
+  itemFrameStats,
   type StatValue,
+  itemWeaponStats,
 } from "@/lib/stats"
 
-import { CATALOG_DIR, REPO_ROOT } from "../../../scripts/build/paths"
-import { itemHasWeaponData } from "../src/components/build-loadout/use-loadout-stats"
+import { CATALOG_DIR } from "../../../scripts/build/paths"
+import { REPO_ROOT } from "../../../scripts/lib/repo"
 
 const DATA_DIR = resolve(REPO_ROOT, CATALOG_DIR)
 const readJson = (file: string): unknown =>
@@ -141,17 +135,14 @@ export function inspect(opts: InspectOptions): string {
   }
 
   const placedInput = placed.map((mod) => ({ mod, rank: mod.fusionLimit }))
-  if (itemHasWeaponData(item)) {
-    const stats = calculateWeaponStats({
-      weapon: item as unknown as Gun,
-      mods: placedInput,
-      arcanes: [],
-    })
-    out.push("", "stats (base → modified)", stat("multishot", stats.multishot))
-    // As item-sidebar.tsx: the Incarnon Form needs the adapter, which is off here.
-    for (const m of stats.attackModes.filter(
-      (a) => !isIncarnonFormAttack(a.name),
-    )) {
+  const loadout = { mods: placedInput, arcanes: [], shards: [] }
+  const weapon = itemWeaponStats(item, category, { ...loadout, extras: {} })
+  const body =
+    itemFrameStats(item, category, loadout) ??
+    itemCompanionStats(item, category, loadout)
+  if (weapon) {
+    out.push("", "stats (base → modified)", stat("multishot", weapon.multishot))
+    for (const m of weapon.attackModes) {
       out.push(
         `  [${m.name}]`,
         stat("  total damage", m.totalDamage),
@@ -171,18 +162,11 @@ export function inspect(opts: InspectOptions): string {
         `    damage: ${dmg.map((d) => `${d.type} ${num(d.value)}`).join(", ")}`,
       )
     }
-  } else if (item.health !== undefined) {
-    const s = calculateWarframeStats({
-      warframe: item as unknown as Warframe,
-      mods: placedInput,
-      arcanes: [],
-      shards: [],
-      skipRankUpBonus: category === "necramechs",
-    })
+  } else if (body) {
     out.push(
       "",
       "stats (base → modified)",
-      ...Object.entries(s).map(([k, v]) => stat(k, v as StatValue)),
+      ...Object.entries(body).map(([k, v]) => stat(k, v as StatValue)),
     )
   }
 
@@ -216,40 +200,38 @@ function createUrl(
 ): string {
   const url = `${base}/create?item=${encodeURIComponent(slug)}&category=${encodeURIComponent(category)}`
   if (placed.length === 0) return url
-  const slot = (id: string, type: ModSlot["type"]): ModSlot => ({ id, type })
-  const state: BuildState = {
-    itemUniqueName: item.uniqueName,
-    itemName: item.name,
-    itemCategory: category,
-    hasReactor: true,
-    auraSlots: Array.from({ length: layout.auraSlotCount }, (_, i) =>
-      slot(`aura-${i}`, "aura"),
-    ),
-    exilusSlot: slot("exilus-0", "exilus"),
-    stanceSlot: layout.showStance ? slot("stance", "stance") : undefined,
-    normalSlots: Array.from({ length: layout.normalSlotCount }, (_, i) =>
-      slot(`normal-${i}`, "normal"),
-    ),
+  const emptySlots = (length: number): ModSlot[] =>
+    Array.from({ length }, () => ({}))
+  const variant = {
+    id: "",
+    label: "",
+    auraSlots: emptySlots(layout.auraSlotCount),
+    exilusSlot: {} as ModSlot,
+    stanceSlot: layout.showStance ? ({} as ModSlot) : undefined,
+    normalSlots: emptySlots(layout.normalSlotCount),
     arcaneSlots: [],
     shardSlots: [],
-    baseCapacity: 0,
-    currentCapacity: 0,
-    formaCount: 0,
   }
   for (const mod of placed) {
     const kind = modSlotKind(mod)
     const target =
       kind === "aura"
-        ? state.auraSlots.find((s) => !s.mod)
+        ? variant.auraSlots.find((s) => !s.mod)
         : kind === "stance"
-          ? state.stanceSlot
-          : (state.normalSlots.find((s) => !s.mod) ??
-            (kind === "exilus" && !state.exilusSlot?.mod
-              ? state.exilusSlot
+          ? variant.stanceSlot
+          : (variant.normalSlots.find((s) => !s.mod) ??
+            (kind === "exilus" && !variant.exilusSlot.mod
+              ? variant.exilusSlot
               : undefined))
     if (target) target.mod = { ...mod, rank: mod.fusionLimit }
   }
-  return `${url}&share=${encodeURIComponent(encodeBuild(state))}`
+  const link = encodeBuildDoc({
+    itemUniqueName: item.uniqueName,
+    itemCategory: category,
+    hasReactor: true,
+    variants: [variant],
+  })
+  return `${url}&share=${encodeURIComponent(link)}`
 }
 
 if (import.meta.main) {

@@ -1,5 +1,4 @@
 import {
-  getArcanesForCategory,
   getArcanesForSlot,
   getArcanesForWeapon,
   isKitgunArcane,
@@ -56,9 +55,8 @@ export function itemHasExilusSlot(
 /** Resolve which arcane pool an exalted weapon draws from. Routes on the
  * slot-wide mod pool the build pipeline stamps on every weapon (`PRIMARY` /
  * `SECONDARY` / `MELEE` — see `addSlotWidePools` in scripts/build/merge-weapons.ts),
- * so it always agrees with the mod pool the weapon actually mods from. An
- * earlier name/trigger heuristic mis-routed the two exalted primaries that
- * aren't bows: Lizzie (no trigger → melee) and Neutralizer (SEMI → secondary).
+ * so it always agrees with the mod pool the weapon actually mods from. The
+ * name and trigger can't decide it: Lizzie has no trigger, Neutralizer is SEMI.
  * Necramech exalted weapons (Archgun/Archmelee pools) have no arcane slot at
  * all, so they never reach here. */
 function getExaltedArcaneSlot(
@@ -115,7 +113,7 @@ export function getArcaneSlotConfig(
 ): ArcaneSlotConfig {
   switch (category) {
     case "warframes": {
-      const pool = getArcanesForCategory(allArcanes, category)
+      const pool = getArcanesForSlot(allArcanes, "warframe")
       return { options: [pool, pool] }
     }
     case "operators":
@@ -379,8 +377,11 @@ export interface BuildLayout {
   arcaneCount: number
   showExilus: boolean
   showStance: boolean
-  /** The stance slot is a locked, pre-filled exalted stance (read-only). */
+  /** The stance slot is a locked, pre-filled exalted stance: display-only,
+   *  never selectable or placeable. */
   stanceLocked: boolean
+  /** Normal slots per row where there's room; narrower screens wrap sooner. */
+  columns: 4 | 5
 }
 
 export function getBuildLayout(
@@ -394,5 +395,6 @@ export function getBuildLayout(
     showExilus: itemHasExilusSlot(category, item),
     showStance: itemHasStanceSlot(item, category),
     stanceLocked: hasLockedStance(item, category),
+    columns: category === "companions" || category === "operators" ? 5 : 4,
   }
 }

@@ -60,7 +60,7 @@ setup:
 # and the Prisma client. Both are gitignored, so a fresh checkout has neither —
 # and, more often, a `git pull` that adds a route or edits schema.prisma leaves
 # a stale one behind. Stale artifacts surface as type errors in files you never
-# touched, which is a bad way to learn you needed to regenerate something.
+# touched.
 gen: deps gen-routes gen-prisma
 
 # Missing or stale node_modules (fresh worktree, or a pull that added a
@@ -93,15 +93,12 @@ gen-routes:
 gen-routes:
     @$tree = 'src/routeTree.gen.ts'; $stale = -not (Test-Path $tree); if (-not $stale) { $stamp = (Get-Item $tree).LastWriteTimeUtc; $stale = [bool](@(Get-Item src/routes) + @(Get-ChildItem src/routes -Recurse -Force) | Where-Object { $_.LastWriteTimeUtc -gt $stamp } | Select-Object -First 1) }; if ($stale) { bun run build | Out-Null; if ($LASTEXITCODE) { exit $LASTEXITCODE }; (Get-Item $tree).LastWriteTimeUtc = (Get-Date).ToUniversalTime() }
 
-# Typecheck + lint + format-check across apps/web, apps/api, packages/shared.
+# Tests, lint + types, format, and the repo guards CI also runs. CI adds the two
+# that need a built apps/web/dist: check:dev-leak and check:wrangler.
 check: gen && test
     bun run lint
     bun run fmt:check
-    bun run check:native-button
-    bun run check:layering
-    bun run check:conventions
-    bun run check:data-version
-    bun run check:images
+    bun run check:static
     bun run check:changelog
 
 # Auto-fix lint + format.

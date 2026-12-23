@@ -31,6 +31,7 @@ const COMPANION_WEAPON: SlotLayout = {
   auraSlotCount: 0,
   showExilus: false,
   showStance: false,
+  stanceLocked: false,
 }
 
 describe("placedModsInSlotOrder", () => {

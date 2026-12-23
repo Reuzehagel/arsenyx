@@ -9,12 +9,10 @@ import {
 import React, { Component, Suspense, useState, type ReactNode } from "react"
 import ReactDOM from "react-dom/client"
 
-// Deep imports, not the `@/components/build-viewer` barrel: the barrel
-// statically re-exports the full-page chrome (ViewerHeader, GuideDisplay, …),
-// which would pull TanStack Router + react-markdown — and even the site Header —
-// into the embed bundle and defeat the lazy-loading in build-viewer-body.
-import { BuildViewerBody } from "@/components/build-viewer/build-viewer-body"
+// Not the `@/components/build-viewer` barrel: it brings the page's chrome, and
+// with it the router and react-markdown.
 import { EmbedShell } from "@/components/build-viewer/embed-shell"
+import { EmbedViewer } from "@/components/build-viewer/embed-viewer"
 import { buildQuery } from "@/lib/queries/build-query"
 import { parseVariantIndex } from "@/lib/util/search-params"
 import "@/styles/globals.css"
@@ -40,7 +38,7 @@ function parseParams() {
   }
 }
 
-function EmbedViewer({
+function EmbeddedBuild({
   slug,
   activeIndex,
   onSelectVariant,
@@ -63,15 +61,12 @@ function EmbedViewer({
   const category = build.item.category
   const itemSlug = slugify(build.item.name)
 
-  // No inner Suspense: BuildViewerBody's own useSuspenseQuery calls bubble up to
-  // the single boundary in EmbedApp.
   return (
-    <BuildViewerBody
+    <EmbedViewer
       key={slug}
       build={build}
       category={category}
       itemSlug={itemSlug}
-      embed
       activeIndex={activeIndex}
       onSelectVariant={onSelectVariant}
     />
@@ -101,7 +96,7 @@ function EmbedApp({
           <p className="text-muted-foreground p-4 text-sm">Loading build…</p>
         }
       >
-        <EmbedViewer
+        <EmbeddedBuild
           slug={slug}
           activeIndex={activeIndex}
           onSelectVariant={setActiveIndex}

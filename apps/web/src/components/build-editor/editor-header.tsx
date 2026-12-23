@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 import { type ReactElement, type ReactNode, useState } from "react"
 
-import { EndoFormaBadges } from "@/components/endo-forma-badges"
+import { EndoFormaBadges } from "@/components/build-loadout/endo-forma-badges"
 import { platformLabel } from "@/components/kbd-key"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"

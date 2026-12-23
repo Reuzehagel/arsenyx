@@ -66,8 +66,8 @@ jobs:
           BASE: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          pattern='co-authored-by:.*(claude|anthropic)|^claude-session:|generated (with|by) .*claude|claude\.ai/code/session_'
-          if { git log --format=%B "$BASE..HEAD"; printf '%s\n' "$PR_BODY"; } | grep -iE "$pattern"; then
+          test -s .githooks/ai-attribution
+          if { git log --format=%B "$BASE..HEAD"; printf '%s\n' "$PR_BODY"; } | grep -iEf .githooks/ai-attribution; then
             echo "::error::Remove the Claude co-author, Claude-Session or 'Generated with Claude Code' lines above from the PR commits or description."
             exit 1
           fi

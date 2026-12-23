@@ -46,7 +46,15 @@ export function TopBuildsSection({
     )
   }
 
-  const builds = data?.builds ?? []
+  if (!data) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        Couldn&apos;t load builds. Try again later.
+      </p>
+    )
+  }
+
+  const { builds } = data
 
   if (builds.length === 0) {
     return (

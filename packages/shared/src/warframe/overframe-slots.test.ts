@@ -3,9 +3,8 @@ import { describe, expect, it } from "vitest"
 import { decodeOverframeSlotId, encodeOverframeSlotId } from "./overframe-slots"
 import type { BrowseCategory } from "./types"
 
-// encode∘decode must be the identity for every slot_id the decoder accepts —
-// this is what guarantees the api buildstring inverse and the web interpreter
-// agree (the bug this module was extracted to kill).
+// encode∘decode must be the identity for every slot_id the decoder accepts:
+// the api encodes buildstring slots that the web decodes.
 describe("overframe slot mapping round-trips", () => {
   const categories: BrowseCategory[] = [
     "warframes",
@@ -77,10 +76,10 @@ describe("overframe slot mapping round-trips", () => {
       slotType: "normal",
       slotIndex: 11,
     })
-    // Necramechs have no aura/exilus/arcane — encoding one must throw.
-    expect(() => encodeOverframeSlotId("aura", 0, "necramechs")).toThrow()
-    expect(() => encodeOverframeSlotId("exilus", 0, "necramechs")).toThrow()
-    expect(() => encodeOverframeSlotId("arcane", 0, "necramechs")).toThrow()
+    // Necramechs have no aura/exilus/arcane — there is no slot_id for one.
+    expect(encodeOverframeSlotId("aura", 0, "necramechs")).toBeNull()
+    expect(encodeOverframeSlotId("exilus", 0, "necramechs")).toBeNull()
+    expect(encodeOverframeSlotId("arcane", 0, "necramechs")).toBeNull()
   })
 
   it("maps melee slot ids with a Stance slot at 9 (Exilus→10, Arcanes→11+)", () => {
@@ -121,13 +120,12 @@ describe("overframe slot mapping round-trips", () => {
     expect(decodeOverframeSlotId(11, "companions")).toBeNull()
   })
 
-  it("throws when asked to encode a non-existent slot type for a category", () => {
-    // Companions/archwing/railjack only have normal slots. Asking for aura/
-    // exilus/arcane is a programming error — must throw, not return garbage.
-    expect(() => encodeOverframeSlotId("arcane", 0, "companions")).toThrow()
-    expect(() => encodeOverframeSlotId("aura", 0, "archwing")).toThrow()
-    expect(() => encodeOverframeSlotId("exilus", 0, "railjack")).toThrow()
+  it("has no slot_id for a slot type the category lacks", () => {
+    // Companions/archwing/railjack only have normal slots.
+    expect(encodeOverframeSlotId("arcane", 0, "companions")).toBeNull()
+    expect(encodeOverframeSlotId("aura", 0, "archwing")).toBeNull()
+    expect(encodeOverframeSlotId("exilus", 0, "railjack")).toBeNull()
     // Warframes still accept every slot type.
-    expect(() => encodeOverframeSlotId("arcane", 0, "warframes")).not.toThrow()
+    expect(encodeOverframeSlotId("arcane", 0, "warframes")).toBe(11)
   })
 })

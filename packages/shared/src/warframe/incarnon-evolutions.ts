@@ -1,4 +1,4 @@
-// Auto-stable: full incarnon evolution trees. This file is large (~70KB) and
+// Auto-stable: full incarnon evolution trees. This file is large (~120KB) and
 // is imported only by the build pipeline (scripts/build-items-index.ts), which
 // emits it as apps/web/public/data/incarnon-evolutions.json for lazy fetch by
 // the editor sidebar. The web bundle never imports this directly — keep it

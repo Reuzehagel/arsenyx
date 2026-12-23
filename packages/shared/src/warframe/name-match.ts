@@ -52,21 +52,9 @@ function levenshtein(a: string, b: string): number {
   return prev[n]
 }
 
-export function similarity(a: string, b: string): number {
-  const na = normalizeName(a)
-  const nb = normalizeName(b)
-  if (!na || !nb) return 0
-  if (na === nb) return 1
-  const maxLen = Math.max(na.length, nb.length)
-  if (maxLen === 0) return 1
-  return 1 - levenshtein(na, nb) / maxLen
-}
-
-/** Compare two pre-normalized strings. Saves re-normalizing in hot loops. */
+/** 0–1 likeness of two names already through `normalizeName`. */
 export function similarityNormalized(na: string, nb: string): number {
   if (!na || !nb) return 0
   if (na === nb) return 1
-  const maxLen = Math.max(na.length, nb.length)
-  if (maxLen === 0) return 1
-  return 1 - levenshtein(na, nb) / maxLen
+  return 1 - levenshtein(na, nb) / Math.max(na.length, nb.length)
 }

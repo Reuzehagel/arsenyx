@@ -18,8 +18,8 @@ import {
   isComposeDbUrl,
   pinHyperdriveIpv4,
 } from "./lib/dev-db"
+import { REPO_ROOT as REPO } from "./lib/repo"
 
-const REPO = resolve(import.meta.dirname, "..")
 const API_ENV = resolve(REPO, "apps/api/.env")
 
 async function run(cmd: string[]) {

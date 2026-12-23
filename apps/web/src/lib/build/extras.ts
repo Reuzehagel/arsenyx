@@ -1,5 +1,4 @@
 import type {
-  HelminthAbility,
   PerVariantDataField,
   SavedBuildData,
 } from "@arsenyx/shared/warframe/build-data"
@@ -22,6 +21,7 @@ import {
   type LichBonusElement,
   type BrowseCategory,
   type PlacedShard,
+  type HelminthAbility,
 } from "@arsenyx/shared/warframe/types"
 import {
   isZawItem,
@@ -30,7 +30,6 @@ import {
 } from "@arsenyx/shared/warframe/zaw-data"
 
 import type { DetailItem } from "@/lib/catalog"
-import { padShards } from "@/lib/shards"
 
 /**
  * Loadout state outside the mod/arcane slots: reactor, archon shards, zaw and
@@ -78,6 +77,14 @@ const _extrasPartitioned: [keyof ExtrasState] extends [ExtrasPartition]
     ? true
     : never
   : never = true
+
+export const SHARD_SLOT_COUNT = 5
+
+function padShards(
+  saved: (PlacedShard | null)[] | undefined,
+): (PlacedShard | null)[] {
+  return Array.from({ length: SHARD_SLOT_COUNT }, (_, i) => saved?.[i] ?? null)
+}
 
 /** Kitgun chambers surface as primary/secondary items; the grip's class is
  *  fixed by which one the build is anchored to. */

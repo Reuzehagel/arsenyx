@@ -13,10 +13,10 @@
     "build:web": "bun --filter=arsenyx-web run build",
     "build:items": "bun run scripts/build-items-index.ts",
     "sync:images": "bun scripts/pass-env.mjs .env bun run scripts/sync-images.ts",
+    "check:static": "bun run check:conventions && bun run check:layering && bun run check:images && bun run check:data-version",
     "check:images": "bun run scripts/check-image-hosts.ts",
     "check:data-version": "bun run scripts/check-data-version.ts",
     "check:changelog": "bun run scripts/check-changelog.ts",
-    "check:native-button": "bun run scripts/check-native-button.ts",
     "check:layering": "bun run scripts/check-layering.ts",
     "check:conventions": "bun run scripts/check-conventions.ts",
     "check:wrangler": "bun run scripts/check-wrangler.ts",
@@ -32,12 +32,10 @@
     "data:ab": "bun run scripts/data-ab.ts",
     "data:diff": "bun run scripts/catalog-diff.ts",
     "test": "bun --filter=arsenyx-web --filter=arsenyx-api --filter=@arsenyx/shared run test && bun test scripts/",
-    "typecheck": "bun run --filter '*' typecheck && bun run typecheck:scripts",
-    "typecheck:scripts": "bun run --cwd=apps/web tsrs --noEmit -p ../../scripts/tsconfig.json && bun run --cwd=apps/web tsrs --noEmit -p scripts/tsconfig.json && bun run --cwd=apps/web tsrs --noEmit -p ../api/scripts/tsconfig.json",
-    "lint": "oxlint --type-check --deny-warnings --report-unused-disable-directives apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated",
-    "lint:fix": "oxlint --fix apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated",
-    "fmt": "oxfmt --write apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated '!**/generated/**' '!**/*.gen.ts' '!**/components/ui/**' '!data/curated/*.json' '!data/curated/*.md'",
-    "fmt:check": "oxfmt --check apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated '!**/generated/**' '!**/*.gen.ts' '!**/components/ui/**' '!data/curated/*.json' '!data/curated/*.md'"
+    "lint": "oxlint --type-check --deny-warnings --report-unused-disable-directives",
+    "lint:fix": "oxlint --fix",
+    "fmt": "oxfmt --write",
+    "fmt:check": "oxfmt --check"
   },
   "dependencies": {
     "@arsenyx/shared": "workspace:*",

@@ -1,12 +1,11 @@
 import type {
-  BuildVisibility,
+  BuildCreateRequest,
   BuildDetailResponse,
+  BuildUpdateRequest,
+  BuildWriteResponse,
 } from "@arsenyx/shared/api/build-dto"
 import { BUILD_NAME_MAX } from "@arsenyx/shared/api/limits"
-import {
-  encodeBuild,
-  encodeBuildDoc,
-} from "@arsenyx/shared/warframe/build-codec"
+import { encodeBuildDoc } from "@arsenyx/shared/warframe/build-codec"
 import { MAX_VARIANTS } from "@arsenyx/shared/warframe/build-doc"
 import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
 import { useQueryClient } from "@tanstack/react-query"
@@ -15,15 +14,11 @@ import { useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { authClient } from "@/lib/auth-client"
-import { computeFormaCount } from "@/lib/build/forma-count"
+import { buildFormaCount } from "@/lib/build/forma-count"
 import type { DetailItem } from "@/lib/catalog"
-import {
-  buildDocFromVariants,
-  editorStateToBuildState,
-} from "@/lib/codec/build-codec-adapter"
-import { clearEditorDraft } from "@/lib/drafts"
+import { buildDocFromVariants } from "@/lib/codec/build-codec-adapter"
 import { HOTKEYS, useHotkey } from "@/lib/hooks/hotkeys"
-import { buildKeys } from "@/lib/queries/build-query"
+import { buildKeys } from "@/lib/queries/build-keys"
 import { apiErrorInfo, apiFetch } from "@/lib/util/api-client"
 import { copyToClipboard } from "@/lib/util/clipboard"
 import { EXTERNAL_LINKS } from "@/lib/util/constants"
@@ -33,7 +28,7 @@ import {
 } from "@/lib/util/donation-nudge"
 
 import type { EditorCapture } from "./editor-capture"
-import type { usePublishSettings } from "./use-publish-settings"
+import type { PublishSettings } from "./publish-dialog"
 
 /** Share-link copy, Save (button + Ctrl/Cmd+S), and the publish/update
  *  request with its success/failure toasts. */
@@ -43,11 +38,11 @@ export function useBuildSave({
   slug,
   existingBuild,
   isUpdate,
-  storeKey,
+  discardDraft,
   buildName,
   guide,
   publish,
-  formaCount,
+  openPublishDialog,
   layout,
   displayImageName,
   clampedActiveIndex,
@@ -58,11 +53,11 @@ export function useBuildSave({
   slug: string
   existingBuild: BuildDetailResponse | undefined
   isUpdate: boolean
-  storeKey: string
+  discardDraft: () => void
   buildName: string
   guide: { buildSummary: string; buildDescription: string }
-  publish: ReturnType<typeof usePublishSettings>
-  formaCount: number
+  publish: PublishSettings
+  openPublishDialog: () => void
   layout: {
     normalSlotCount: number
     auraSlotCount: number
@@ -78,32 +73,19 @@ export function useBuildSave({
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving">("idle")
 
   const handleShare = () => {
-    // Build-wide fields + the active variant's live slice; the adapter
-    // handles the BuildDoc projection (build-wide/per-variant split).
-    const base = {
-      item: {
-        uniqueName: item.uniqueName,
-        name: item.name,
-        imageName: item.imageName ?? undefined,
+    const doc = buildDocFromVariants(
+      {
+        item,
+        category,
+        buildName: buildName.trim() || item.name,
+        ...capture.captureLive(),
+        normalSlotCount: layout.normalSlotCount,
+        auraSlotCount: layout.auraSlotCount,
+        showStance: layout.showStance,
       },
-      category,
-      buildName: buildName.trim() || item.name,
-      ...capture.captureLive(),
-      normalSlotCount: layout.normalSlotCount,
-      auraSlotCount: layout.auraSlotCount,
-      showStance: layout.showStance,
-    }
-    const allVariants = capture.captureVariants()
-    // A single twin-frame variant on a non-primary form still needs the v2 doc
-    // encoder — v1 can't carry `formIndex`.
-    const needsDoc =
-      allVariants.length > 1 || Boolean(allVariants[0]?.formIndex)
-    const encoded = needsDoc
-      ? encodeBuildDoc(
-          buildDocFromVariants(base, allVariants),
-          clampedActiveIndex,
-        )
-      : encodeBuild(editorStateToBuildState(base))
+      capture.captureVariants(),
+    )
+    const encoded = encodeBuildDoc(doc, clampedActiveIndex)
     const url = `${window.location.origin}/create?item=${encodeURIComponent(slug)}&category=${encodeURIComponent(category)}&share=${encodeURIComponent(encoded)}`
     void copyToClipboard(url, "Build link copied")
   }
@@ -112,11 +94,7 @@ export function useBuildSave({
   // before the save started, and must still see it's in flight.
   const savingRef = useRef(false)
 
-  const performSave = async (
-    nextVisibility: BuildVisibility,
-    nextOrganizationId: string | null,
-    nextHideAuthor: boolean,
-  ) => {
+  const performSave = async (settings: PublishSettings) => {
     if (!session?.user) {
       void goSignIn()
       return
@@ -130,32 +108,13 @@ export function useBuildSave({
       const buildData = capture.captureBuildData()
       const body = {
         name: buildName.trim() || item.name,
-        visibility: nextVisibility,
-        organizationId: nextOrganizationId,
-        hideAuthor: nextHideAuthor,
-        // Strip denormalized mod/arcane/helminth imageName before persisting —
-        // images are re-resolved by uniqueName at render time (viewer via
-        // image-map.json, editor via the catalog), so storing them just bloats
-        // the row and rots across image-scheme changes.
+        ...settings,
         buildData,
-        // Forma count is a projection of buildData + the item's innate
-        // polarities (catalog). Compute it here — the only place with the
-        // catalog — so the list endpoint can show/sort it without shipping
-        // buildData. `catalogVersion` stamps which catalog snapshot it was
-        // computed against (server stamps the calc version). Independent
-        // variants and twin-frame forms differ, so cards show the highest
-        // count of any variant, each against its own form's innates.
-        formaCount: Math.max(
-          formaCount,
-          ...(buildData.variants ?? []).map((v) =>
-            computeFormaCount(
-              item,
-              category,
-              v.formaPolarities ?? {},
-              v.formIndex,
-            ),
-          ),
-        ),
+        // Computed here, the only place with the catalog, so the list endpoint
+        // can show and sort it without shipping buildData. `catalogVersion`
+        // stamps which catalog snapshot it was computed against (the server
+        // stamps the calc version).
+        formaCount: buildFormaCount(item, category, buildData),
         catalogVersion: __DATA_VERSION__,
         guide: {
           summary: guide.buildSummary.trim() || null,
@@ -172,9 +131,9 @@ export function useBuildSave({
               itemCategory: category,
               itemName: item.name,
             }),
-      }
+      } satisfies BuildUpdateRequest | BuildCreateRequest
       const path = isUpdate ? `/builds/${existingBuild!.slug}` : `/builds`
-      const { slug } = await apiFetch<{ id: string; slug: string }>(path, {
+      const { slug } = await apiFetch<BuildWriteResponse>(path, {
         method: isUpdate ? "PATCH" : "POST",
         json: body,
       })
@@ -186,8 +145,7 @@ export function useBuildSave({
       // shows the OLD row until that staleTime lapses, which reads to users as
       // "my edit didn't save".
       await queryClient.invalidateQueries({ queryKey: buildKeys.lists })
-      // Clear the autosaved draft — the saved state is now the source of truth.
-      clearEditorDraft(storeKey)
+      discardDraft()
       toast.success(isUpdate ? "Build saved" : "Build published")
       // Moment-of-value donation ask: only after a *new* build is published
       // (not on edits), and only ever once per browser — whether the user
@@ -228,7 +186,7 @@ export function useBuildSave({
       setSaveStatus("idle")
       const { message, retry, signIn } = saveErrorText(
         err,
-        nextOrganizationId != null,
+        settings.organizationId != null,
       )
       toast.error(message, {
         id: SAVE_ERROR_TOAST,
@@ -242,12 +200,7 @@ export function useBuildSave({
           : retry
             ? {
                 label: "Retry",
-                onClick: () =>
-                  void performSaveRef.current(
-                    nextVisibility,
-                    nextOrganizationId,
-                    nextHideAuthor,
-                  ),
+                onClick: () => void performSaveRef.current(settings),
               }
             : undefined,
       })
@@ -275,14 +228,10 @@ export function useBuildSave({
       return
     }
     if (!isUpdate) {
-      publish.setDialogOpen(true)
+      openPublishDialog()
       return
     }
-    void performSave(
-      publish.visibility,
-      publish.organizationId,
-      publish.hideAuthor,
-    )
+    void performSave(publish)
   }
 
   // Ctrl/Cmd+S saves from anywhere in the editor, including while a text

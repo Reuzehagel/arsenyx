@@ -1,6 +1,7 @@
 import type {
   BuildDetailResponse,
   BuildListItemResponse,
+  BuildListResponse,
   BuildUserSummary,
 } from "@arsenyx/shared/api/build-dto"
 import {
@@ -13,12 +14,18 @@ import { isValidCategory } from "@arsenyx/shared/warframe/categories"
 
 import { prisma, sql } from "../db"
 import { Prisma } from "../generated/prisma/client"
-import { parseBool, parsePage, trimQ } from "./_query"
+import {
+  columnsSql,
+  jsonObjectSql,
+  parseBool,
+  parsePage,
+  trimQ,
+} from "./_query"
 
 /** The user columns behind `BuildUserSummary` on the wire. Every response
  *  that carries a person — build author, org member, revision editor, profile
- *  and admin user rows — selects this, so a field added to the shared type
- *  has one place to be added here. */
+ *  and admin user rows — selects this, and the plain-SQL reads generate their
+ *  columns from it. */
 export const BUILD_USER_SELECT = {
   id: true,
   name: true,
@@ -28,7 +35,7 @@ export const BUILD_USER_SELECT = {
 } as const
 
 /** The org columns behind `BuildOrganizationSummary` on the wire. */
-const BUILD_ORG_SELECT = {
+export const BUILD_ORG_SELECT = {
   id: true,
   name: true,
   slug: true,
@@ -292,23 +299,10 @@ async function searchBuildIds(
   }
   const tsqueryStr = tokens.map((t) => `${t}:*`).join(" & ")
   const query = Prisma.sql`to_tsquery('english', ${tsqueryStr})`
-  // ILIKE fallback only fires when searchVector is NULL (fresh dev DBs whose
-  // trigger hasn't run). In production every row has a vector — verified
-  // 2026-08-04, 1078/1078 — so this OR branch is dead weight there.
-  //
-  // Do NOT read that as "so this is index-backed". The GIN index on searchVector
-  // did not exist in production until scripts/migrations/2026-08-04_build_search_vector.sql;
-  // every search here was a sequential scan evaluating `@@` per row. Fine at this
-  // table size, but the plan is only index-backed on a database that migration has
-  // actually been applied to — confirm with EXPLAIN before assuming otherwise.
-  const ilikeMatch = Prisma.sql`(${Prisma.join(
-    tokens.map(
-      (t) =>
-        Prisma.sql`("name" ILIKE ${`%${t}%`} OR "itemName" ILIKE ${`%${t}%`} OR "description" ILIKE ${`%${t}%`})`,
-    ),
-    " AND ",
-  )})`
-  const matchFilter = Prisma.sql`("searchVector" @@ ${query} OR ("searchVector" IS NULL AND ${ilikeMatch}))`
+  // The column is filled by a trigger that lives outside Prisma
+  // (scripts/migrations/2026-08-04_build_search_vector.sql): a database without
+  // that migration finds nothing here.
+  const matchFilter = Prisma.sql`"searchVector" @@ ${query}`
   const filtersSql = listFiltersSql(filters)
   const tiebreaker = tiebreakerSql(sort)
   // The trending tiebreaker references `tv.s`; only join the window when used.
@@ -322,7 +316,7 @@ async function searchBuildIds(
       WHERE ${matchFilter}
         AND ${baseFilter}
         ${filtersSql}
-      ORDER BY ts_rank(COALESCE("searchVector", ''::tsvector), ${query}) DESC, ${tiebreaker}
+      ORDER BY ts_rank("searchVector", ${query}) DESC, ${tiebreaker}
       LIMIT ${take} OFFSET ${skip}
     `),
     prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
@@ -345,7 +339,7 @@ async function fetchOrdered(
   page: number,
   limit: number,
   revealAuthor: boolean,
-) {
+): Promise<BuildListResponse> {
   if (ids.length === 0) return { builds: [], total, page, limit }
   const rows = await prisma.build.findMany({
     where: { id: { in: ids } },
@@ -379,7 +373,7 @@ export async function runList({
   defaultSort: ListSort
   /** Admin moderation only: show authors of hideAuthor org builds. */
   revealAuthor?: boolean
-}) {
+}): Promise<BuildListResponse> {
   const { page, limit, q } = filters
   const sort: ListSort = filters.sort ?? defaultSort
   const skip = (page - 1) * limit
@@ -415,17 +409,13 @@ export async function runList({
   }
 }
 
-// LIST_SELECT as SQL: same columns and key order, relations as json objects so
-// the rows are ListRow-shaped. Scalar subqueries (not joins) keep the
-// unqualified column names in baseFilter / tiebreakerSql unambiguous.
-export const LIST_COLUMNS_SQL = Prisma.sql`
-  id, slug, name, visibility, "likeCount", "bookmarkCount", "viewCount",
-  "formaCount", "hasGuide", "hasShards", "hideAuthor", "createdAt", "updatedAt",
-  "itemUniqueName", "itemName", "itemImageName", "itemCategory",
-  (SELECT json_build_object('id', u.id, 'name', u.name, 'username', u.username,
-     'displayUsername', u."displayUsername", 'image', u.image)
+// LIST_SELECT as SQL: relations as json objects so the rows are ListRow-shaped.
+// Scalar subqueries (not joins) keep the unqualified column names in baseFilter
+// / tiebreakerSql unambiguous.
+const LIST_COLUMNS_SQL = Prisma.sql`
+  ${columnsSql(LIST_SELECT)},
+  (SELECT ${jsonObjectSql(BUILD_USER_SELECT, "u")}
    FROM users u WHERE u.id = builds."userId") AS "user",
-  (SELECT json_build_object('id', o.id, 'name', o.name, 'slug', o.slug,
-     'image', o.image, 'verified', o.verified)
+  (SELECT ${jsonObjectSql(BUILD_ORG_SELECT, "o")}
    FROM organizations o WHERE o.id = builds."organizationId") AS organization
 `

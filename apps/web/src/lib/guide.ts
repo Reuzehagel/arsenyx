@@ -1,7 +1,10 @@
 import type { BuildDetailResponse } from "@arsenyx/shared/api/build-dto"
 import type { SavedVariant } from "@arsenyx/shared/warframe/build-data"
 
-const hasOwnGuide = (v: SavedVariant) =>
+/** How a guide's markdown looks, on the page and in the editor's preview. */
+export const GUIDE_PROSE_CLASS = "prose prose-sm dark:prose-invert max-w-none"
+
+export const hasOwnGuide = (v: SavedVariant): boolean =>
   Boolean(v.guideSummary?.trim() || v.guideDescription?.trim())
 
 /**
@@ -10,9 +13,8 @@ const hasOwnGuide = (v: SavedVariant) =>
  * shows only its own, possibly nothing, as the editor shows it (the editor
  * hides the build-wide guide then). Otherwise every variant shows the
  * build-wide guide. We don't mix fields. Trimmed so whitespace-only guides
- * read as empty. Lives outside guide-display.tsx so the build viewer can
- * reserve layout space for the guide's lazy chunk without statically importing
- * react-markdown into the embed bundle.
+ * read as empty. Lives outside guide-display.tsx so the build page can reserve
+ * layout space for the guide without loading its lazy chunk (react-markdown).
  */
 export function resolveGuide(
   build: Pick<BuildDetailResponse, "guide">,

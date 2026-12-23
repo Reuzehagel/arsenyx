@@ -4,6 +4,7 @@ import {
   ORG_NAME_MAX,
   ORG_SLUG_MAX,
 } from "@arsenyx/shared/api/limits"
+import { sanitizeOrgSlug } from "@arsenyx/shared/api/orgs"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import * as React from "react"
@@ -18,30 +19,10 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { UserAvatar } from "@/components/user-avatar"
-import { authClient } from "@/lib/auth-client"
 import { myOrgsQuery, useCreateOrg } from "@/lib/queries/org-query"
 
 export function OrganizationsPanel({ onClose }: { onClose: () => void }) {
-  const { data: session } = authClient.useSession()
-  const signedIn = !!session?.user
-
-  const orgsQuery = useQuery({
-    ...myOrgsQuery(),
-    enabled: signedIn,
-  })
-
-  if (!signedIn) {
-    return (
-      <FieldGroup>
-        <Field>
-          <FieldLabel>Organizations</FieldLabel>
-          <FieldDescription>
-            Sign in to create and manage organizations.
-          </FieldDescription>
-        </Field>
-      </FieldGroup>
-    )
-  }
+  const orgsQuery = useQuery(myOrgsQuery())
 
   const ownedCount =
     orgsQuery.data?.memberships.filter((m) => m.role === "ADMIN").length ?? 0
@@ -52,8 +33,7 @@ export function OrganizationsPanel({ onClose }: { onClose: () => void }) {
       <Field>
         <FieldLabel>Your organizations</FieldLabel>
         <FieldDescription>
-          Organizations you belong to. Publishing builds under an organization
-          is coming soon.
+          Organizations you belong to. You can publish builds under any of them.
         </FieldDescription>
         {orgsQuery.isLoading ? (
           <p className="text-muted-foreground text-sm">Loading…</p>
@@ -109,24 +89,12 @@ export function OrganizationsPanel({ onClose }: { onClose: () => void }) {
   )
 }
 
-const CREATE_ERRORS: Record<string, string> = {
-  org_limit: `You already run ${MAX_ORGS_PER_USER} organizations, which is the most one account can own.`,
-  slug_taken: "That slug is already taken.",
-  invalid_slug: "Slugs can only contain lowercase letters, digits, and dashes.",
-  invalid_name: "Enter a name for the organization.",
-}
-
 function CreateOrgForm({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const create = useCreateOrg()
   const [name, setName] = React.useState("")
   const [slug, setSlug] = React.useState("")
   const [description, setDescription] = React.useState("")
-
-  const error =
-    create.error instanceof Error
-      ? (CREATE_ERRORS[create.error.message] ?? create.error.message)
-      : null
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -171,9 +139,7 @@ function CreateOrgForm({ onClose }: { onClose: () => void }) {
         <Input
           id="new-org-slug"
           value={slug}
-          onChange={(e) =>
-            setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))
-          }
+          onChange={(e) => setSlug(sanitizeOrgSlug(e.target.value))}
           placeholder="org-slug"
           maxLength={ORG_SLUG_MAX}
         />
@@ -188,7 +154,9 @@ function CreateOrgForm({ onClose }: { onClose: () => void }) {
           maxLength={ORG_DESCRIPTION_MAX}
         />
       </Field>
-      {error ? <p className="text-destructive text-sm">{error}</p> : null}
+      {create.error ? (
+        <p className="text-destructive text-sm">{create.error.message}</p>
+      ) : null}
       <div>
         <Button
           type="submit"

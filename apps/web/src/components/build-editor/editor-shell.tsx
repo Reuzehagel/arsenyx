@@ -1,4 +1,8 @@
-import type { SlotId, VariantMode } from "@arsenyx/shared/warframe/build-data"
+import {
+  type SlotId,
+  type VariantMode,
+  slotKind,
+} from "@arsenyx/shared/warframe/build-data"
 import { getBlockedByConflict } from "@arsenyx/shared/warframe/mods"
 import { isRivenMod, rivenClassFor } from "@arsenyx/shared/warframe/rivens"
 import type { Mod } from "@arsenyx/shared/warframe/types"
@@ -17,9 +21,7 @@ import {
 } from "@/components/build-loadout/rank-hover"
 import { useBuildDerived } from "@/components/build-loadout/use-build-derived"
 import { authClient } from "@/lib/auth-client"
-import { isBlankBuild } from "@/lib/build/merge-builds"
 import { plexusPickerState } from "@/lib/build/plexus"
-import { slotKind } from "@/lib/build/slot-id"
 import { canBeAlternate } from "@/lib/build/slot-kind"
 import { HOTKEYS, useHotkey } from "@/lib/hooks/hotkeys"
 import { myOrgsQuery } from "@/lib/queries/org-query"
@@ -31,13 +33,12 @@ import { EditorVariantBar } from "./editor-variant-bar"
 import { GuideEditor } from "./guide-editor"
 import { KeyboardHintBanner, KeyboardHintsStrip } from "./keyboard-hints"
 import { MergeBuildsDialog } from "./merge-builds-dialog"
-import { PublishDialog } from "./publish-dialog"
+import { PublishDialog, type PublishSettings } from "./publish-dialog"
 import { SearchPanel } from "./search-panel"
 import { useAutoFormaPlanner } from "./use-auto-forma-planner"
 import { useBuildSave } from "./use-build-save"
 import { useEditorStore, type EditorShellSearch } from "./use-editor-store"
 import { useSlotKeyboardNav } from "./use-keyboard-nav"
-import { usePublishSettings } from "./use-publish-settings"
 import { useRivenDialog } from "./use-riven-dialog"
 import { VariantModeDialog } from "./variant-mode-dialog"
 
@@ -90,14 +91,12 @@ export function EditorShell({
     allMods,
     allArcanes,
     conflictMap,
-    storeKey,
     isUpdate,
     variants,
     setVariants,
     clampedActiveIndex,
     formAxis: {
       activeFormIndex,
-      formAbilities,
       formNames,
       formVariants,
       formActiveLocalIndex,
@@ -116,6 +115,7 @@ export function EditorShell({
     capture,
     hasDraft,
     resetToSaved,
+    discardDraft,
     variantActions,
     variantMode,
     applyVariantMode,
@@ -184,10 +184,7 @@ export function EditorShell({
     { preventDefault: false },
   )
 
-  // One `-`/`+` listener for the whole editor: cards report the hovered one
-  // via RankHoverProvider and this ranks `hovered ?? selected mod`, so a
-  // selected slot and a separately hovered one can't both rank on one press.
-  // Arcanes rank on hover only.
+  // The rank keys' target; arcanes rank on hover only.
   const hoveredRankRef = useRef<RankHoverTarget | null>(null)
   const rankHover = useMemo<RankHoverApi>(
     () => ({
@@ -239,11 +236,12 @@ export function EditorShell({
 
   const { data: session } = authClient.useSession()
 
-  const publish = usePublishSettings({
+  const [publish, setPublish] = useState<PublishSettings>({
     visibility: existingBuild?.visibility ?? "PUBLIC",
     organizationId: existingBuild?.organization?.id ?? null,
     hideAuthor: existingBuild?.hideAuthor ?? false,
   })
+  const [publishOpen, setPublishOpen] = useState(false)
 
   // Fetched up front (it's small) so the publish dialog never opens on a
   // false "No organizations" while the list loads.
@@ -257,9 +255,7 @@ export function EditorShell({
   // members delete their own: the API's canDeleteBuild),
   // so without it the "Publish as" choice is fixed.
   const organizationLocked =
-    isUpdate &&
-    existingBuild?.organization != null &&
-    existingBuild.canDelete !== true
+    isUpdate && existingBuild?.organization != null && !existingBuild.canDelete
 
   const riven = useRivenDialog({
     slots,
@@ -327,11 +323,11 @@ export function EditorShell({
     slug,
     existingBuild,
     isUpdate,
-    storeKey,
+    discardDraft,
     buildName,
     guide,
     publish,
-    formaCount,
+    openPublishDialog: () => setPublishOpen(true),
     layout,
     displayImageName,
     clampedActiveIndex,
@@ -371,7 +367,7 @@ export function EditorShell({
           isUpdate
             ? {
                 visibility: publish.visibility,
-                onEdit: () => publish.setDialogOpen(true),
+                onEdit: () => setPublishOpen(true),
               }
             : undefined
         }
@@ -398,11 +394,8 @@ export function EditorShell({
             }}
             arcaneConfig={arcaneConfig}
             sidebarProps={{
-              item,
-              category,
               extras,
               capacity,
-              formAbilities,
               edit: {
                 update: setExtras,
                 autoForma: {
@@ -502,11 +495,9 @@ export function EditorShell({
       </DragController>
 
       <PublishDialog
-        open={publish.dialogOpen}
-        onOpenChange={publish.setDialogOpen}
-        initialVisibility={publish.visibility}
-        initialOrganizationId={publish.organizationId}
-        initialHideAuthor={publish.hideAuthor}
+        open={publishOpen}
+        onOpenChange={setPublishOpen}
+        settings={publish}
         owner={{
           name: session?.user?.name ?? "You",
           username: session?.user?.username ?? null,
@@ -516,17 +507,10 @@ export function EditorShell({
         organizationsLoading={!!session?.user && orgsPending}
         settingsOnly={isUpdate}
         organizationLocked={organizationLocked}
-        onConfirm={({
-          visibility: next,
-          organizationId: nextOrgId,
-          hideAuthor: nextHideAuthor,
-        }) => {
-          publish.apply({
-            visibility: next,
-            organizationId: nextOrgId,
-            hideAuthor: nextHideAuthor,
-          })
-          if (!isUpdate) void save.performSave(next, nextOrgId, nextHideAuthor)
+        onConfirm={(settings) => {
+          setPublish(settings)
+          setPublishOpen(false)
+          if (!isUpdate) void save.performSave(settings)
         }}
       />
 
@@ -538,7 +522,6 @@ export function EditorShell({
           category={category}
           currentVariants={capture.captureVariants()}
           currentExtras={extras}
-          blank={isBlankBuild(capture.captureVariants())}
           sharesForma={variantMode === "linked"}
           allMods={allMods}
           allArcanes={allArcanes}
@@ -550,7 +533,7 @@ export function EditorShell({
       <VariantModeDialog
         target={pendingVariantMode}
         activeLabel={variants[clampedActiveIndex]?.label ?? "this variant"}
-        twinFrame={(formNames?.length ?? 0) > 1}
+        twinFrame={formNames !== undefined}
         onCancel={() => setPendingVariantMode(null)}
         onConfirm={() => {
           if (pendingVariantMode) applyVariantMode(pendingVariantMode)
@@ -571,7 +554,6 @@ export function EditorShell({
           activeIndex={clampedActiveIndex}
           innates={capacitySharedInputs.innates}
           layout={layout}
-          columns={category === "companions" ? 5 : 4}
           onApply={autoForma.applyPlan}
         />
       )}

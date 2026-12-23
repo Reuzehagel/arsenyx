@@ -11,8 +11,9 @@ import { spawnSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
-import { CATALOG_DIR as DATA, REPO_ROOT } from "./build/paths"
+import { CATALOG_DIR as DATA } from "./build/paths"
 import { summarizeCatalogDiff, type FileChange } from "./lib/catalog-diff"
+import { REPO_ROOT } from "./lib/repo"
 
 const base = process.argv[2] ?? "HEAD"
 

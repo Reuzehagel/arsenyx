@@ -15,9 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { authClient } from "@/lib/auth-client"
-
-import { SignedOutNotice } from "./shared"
+import { authClient, type SessionUser } from "@/lib/auth-client"
 
 const VISIBILITY_OPTIONS: ReadonlyArray<{
   value: BuildVisibility
@@ -41,10 +39,7 @@ const VISIBILITY_OPTIONS: ReadonlyArray<{
   },
 ]
 
-export function PrivacyPanel() {
-  const { data: session } = authClient.useSession()
-  const user = session?.user
-
+export function PrivacyPanel({ user }: { user: SessionUser }) {
   const update = useMutation({
     mutationFn: async (visibility: BuildVisibility) => {
       const res = await authClient.updateUser({
@@ -55,10 +50,6 @@ export function PrivacyPanel() {
       }
     },
   })
-
-  if (!user) {
-    return <SignedOutNotice message="Sign in to manage privacy preferences." />
-  }
 
   const current = user.defaultBuildVisibility ?? "PUBLIC"
   const effective = update.isPending ? update.variables : current

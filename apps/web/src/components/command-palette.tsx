@@ -144,14 +144,7 @@ export function CommandPalette({
             {!debouncedQuery && (
               <CommandGroup heading="Navigation">
                 <CommandItem
-                  onSelect={() =>
-                    go(() =>
-                      navigate({
-                        to: "/browse",
-                        search: { category: "warframes" },
-                      }),
-                    )
-                  }
+                  onSelect={() => go(() => navigate({ to: "/browse" }))}
                 >
                   <Compass />
                   <span>Browse items</span>
@@ -278,11 +271,7 @@ function ItemRow({
   onSelect: () => void
 }) {
   return (
-    <CommandItem
-      value={`item:${item.slug}`}
-      keywords={[item.name, item.displayClass ?? "", item.categoryLabel]}
-      onSelect={onSelect}
-    >
+    <CommandItem value={`item:${item.slug}`} onSelect={onSelect}>
       <img
         src={getImageUrl(item.imageName)}
         alt=""

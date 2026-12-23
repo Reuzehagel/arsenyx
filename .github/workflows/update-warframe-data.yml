@@ -71,11 +71,9 @@ jobs:
         working-directory: apps/web
         run: bun run test parsed-catalog --update
 
-      # No other typecheck/lint/test here — this job only refreshes data and opens a
-      # PR. That PR triggers ci.yml, which runs the full gauntlet (web build →
-      # typecheck → tests → check:images) with the build-first ordering that
-      # generates apps/web/src/routeTree.gen.ts (gitignored). Running
-      # `bun run typecheck` here without that build step fails in apps/web.
+      # No lint or other tests here: ci.yml covers the PR this opens, but only
+      # once someone closes and reopens it. A PR opened with GITHUB_TOKEN
+      # doesn't trigger workflows.
 
       - name: Check for changes
         id: diff

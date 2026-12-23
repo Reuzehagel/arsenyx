@@ -1,14 +1,5 @@
 import type { ShardColor, ShardStat } from "./types"
 
-export const SHARD_COLORS: ShardColor[] = [
-  "crimson",
-  "amber",
-  "azure",
-  "topaz",
-  "violet",
-  "emerald",
-]
-
 export const SHARD_STATS: Record<ShardColor, ShardStat[]> = {
   crimson: [
     {
@@ -161,6 +152,16 @@ export const SHARD_STATS: Record<ShardColor, ShardStat[]> = {
     },
     { name: "Corrosion Max Stacks", baseValue: 2, tauforgedValue: 3, unit: "" },
   ],
+}
+
+/** In share-link order, which is `SHARD_STATS` key order. */
+export const SHARD_COLORS = Object.keys(SHARD_STATS) as ShardColor[]
+
+export function findShardStat(
+  color: ShardColor,
+  statName: string,
+): ShardStat | undefined {
+  return SHARD_STATS[color]?.find((s) => s.name === statName)
 }
 
 /** Index of `statName` within its color's stat list, or -1 when unknown. */

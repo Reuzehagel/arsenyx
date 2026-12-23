@@ -26,11 +26,7 @@ describe("normalizePolarity", () => {
     expect(normalizePolarities(["Madurai", "Aura"])).toEqual(["madurai", "any"])
   })
 
-  it("passes an unrecognized polarity through verbatim (never drops/throws)", () => {
-    expect(normalizePolarity("Mystery")).toBe("mystery")
-  })
-
-  it("accepts every shared polarity and the wiki-only 'exilus' silently", () => {
+  it("warns only on an unrecognized polarity, and still passes it through", () => {
     const warn = spyOn(console, "warn").mockImplementation(() => {})
     try {
       for (const p of [...POLARITIES, "exilus"]) {
@@ -38,7 +34,7 @@ describe("normalizePolarity", () => {
         expect(normalizePolarity(wikiSpelling)).toBe(p)
       }
       expect(warn).not.toHaveBeenCalled()
-      normalizePolarity("Mystery")
+      expect(normalizePolarity("Mystery")).toBe("mystery")
       expect(warn).toHaveBeenCalledTimes(1)
     } finally {
       warn.mockRestore()

@@ -4,21 +4,37 @@
  * it, scripts read it. Rows written by any past client version live in the
  * table, so readers on the API side still treat it as untrusted JSON.
  */
-import { MAX_VARIANTS } from "./build-doc"
+import { MAX_VARIANTS, type VariantExtras } from "./build-doc"
+import type { KitgunComponents } from "./kitgun-data"
 import type { Polarity } from "./polarities"
 import type {
-  AbilityStat,
   Arcane,
-  DeploymentContext,
+  HelminthAbility,
   LichBonusElement,
   Mod,
   PlacedShard,
 } from "./types"
+import type { ZawComponents } from "./zaw-data"
 
 export type SlotId = `aura-${number}` | "exilus" | "stance" | `normal-${number}`
 
 export const normalSlotId = (i: number): SlotId => `normal-${i}`
 export const auraSlotId = (i: number): SlotId => `aura-${i}`
+
+export type ModSlotKind = "normal" | "aura" | "exilus" | "stance"
+
+export function slotKind(id: SlotId): ModSlotKind {
+  if (id.startsWith("aura-")) return "aura"
+  if (id === "exilus") return "exilus"
+  if (id === "stance") return "stance"
+  return "normal"
+}
+
+/** The N of an `aura-N` / `normal-N` slot; -1 for exilus and stance. */
+export function slotIndex(id: SlotId): number {
+  const dash = id.indexOf("-")
+  return dash < 0 ? -1 : Number(id.slice(dash + 1))
+}
 
 /** A suggested one-for-one swap for a Slot's mod, e.g. a common mod for a
  *  Riven the viewer lacks. At most one per Slot, never a Riven, and the Variant
@@ -40,18 +56,6 @@ export interface PlacedArcane {
   rank: number
 }
 
-/** One entry of `helminth-abilities.json`, also stored per slot index in a
- *  build's `helminth` map. */
-export interface HelminthAbility {
-  uniqueName: string
-  name: string
-  imageName?: string
-  description: string
-  /** "Helminth" for Helminth-native abilities, or the source warframe name. */
-  source: string
-  stats?: AbilityStat[]
-}
-
 /** Snapshots of mods/arcanes referenced from guide text via `[Name](mod:…)`
  *  links (build-wide + per-variant), deduped by uniqueName. */
 export type GuideRefs = {
@@ -67,7 +71,7 @@ export type GuideRefs = {
  * active variant so old clients that ignore `variants` still render the
  * default loadout — graceful degradation, not a hard cutover.
  */
-export type SavedVariant = {
+export type SavedVariant = VariantExtras & {
   id: string
   label: string
   slots: Partial<Record<SlotId, PlacedMod>>
@@ -83,11 +87,6 @@ export type SavedVariant = {
    *  the copies in sync (per twin-frame form). */
   formaPolarities?: Partial<Record<SlotId, Polarity>>
   helminth?: Record<number, HelminthAbility>
-  incarnonEnabled?: boolean
-  incarnonPerks?: (string | null)[]
-  deploymentContext?: DeploymentContext
-  operatorAmp?: string
-  focusSchool?: string
   /** Twin-frame (Sirius & Orion) form this variant builds — indexes the
    *  catalog item's `forms` array (0 = primary). Absent for normal frames. */
   formIndex?: number
@@ -103,7 +102,7 @@ export type SavedVariant = {
 export type VariantMode = "linked" | "independent"
 
 /** Shape stored in `Build.buildData` (Prisma JSON). */
-export type SavedBuildData = {
+export type SavedBuildData = VariantExtras & {
   version?: number
   /** Absent on older builds — `resolveVariantMode` infers it. */
   variantMode?: VariantMode
@@ -122,21 +121,16 @@ export type SavedBuildData = {
   formShards?: Record<number, (PlacedShard | null)[]>
   hasReactor?: boolean
   helminth?: Record<number, HelminthAbility>
-  zawComponents?: { grip: string; link: string }
-  kitgunComponents?: { grip: string; loader: string }
+  zawComponents?: ZawComponents
+  kitgunComponents?: KitgunComponents
   lichBonusElement?: LichBonusElement
-  incarnonEnabled?: boolean
-  incarnonPerks?: (string | null)[]
-  deploymentContext?: DeploymentContext
-  operatorAmp?: string
-  focusSchool?: string
   /** Top-level mirror of the active variant's `formIndex` (per-variant data;
    *  see `PerVariantDataField`). */
   formIndex?: number
 
-  // Multi-variant support (added 2026-05-23). When present, length >= 1
-  // and the top-level mod/arcane fields mirror variants[0] for legacy
-  // viewer compatibility.
+  /** Present when the build has more than one variant or a named one; length
+   *  >= 1. The top-level loadout fields then mirror the variant that was active
+   *  at save time, for clients that ignore `variants`. */
   variants?: SavedVariant[]
 
   /** Snapshots of mods/arcanes referenced from guide text — see GuideRefs.
@@ -146,16 +140,10 @@ export type SavedBuildData = {
 }
 
 /**
- * The per-variant *data* fields — the ones that differ between variants and are
- * mirrored on top-level `SavedBuildData` for legacy clients. Derived from
- * `SavedVariant` by excluding identity (`id`/`label`), the structural loadout
- * (`slots`/`arcanes`, always present with a default), and the separately-handled
- * per-variant guide. Deriving by exclusion makes the set self-maintaining: a new
- * `SavedVariant` field automatically becomes a per-variant data field, and
- * `pickPerVariantData` — the single point every converter threads these
- * through — then fails to compile until it's handled, so no converter can
- * silently drop it. (Adding a field that's genuinely *not* per-variant data
- * just means listing it in the exclusion below.)
+ * The per-variant *data* fields: `SavedVariant` minus identity, the structural
+ * loadout and the guide, all handled separately. Derived by exclusion, so a new
+ * `SavedVariant` field lands here and `pickPerVariantData`, the share codec and
+ * the edit log's differ stop compiling until they handle it.
  */
 export type PerVariantDataField = Exclude<
   keyof SavedVariant,
@@ -169,20 +157,9 @@ export type PerVariantDataField = Exclude<
   | "guideDescription"
 >
 
-/**
- * The per-variant data slice, copied from any source that carries these fields
- * (top-level `SavedBuildData`, a `SavedVariant`, or live editor state). The
- * single choke point that every per-variant data emission routes through:
- * getVariants (synthesize from top-level), selectVariant (project a variant
- * back), and the editor's variant capture all call this, so they can't disagree
- * on what "per-variant" means or forget a field.
- *
- * Written as an explicit object (not a spread or a loop) typed to
- * `PerVariantDataField` on both sides — so adding a per-variant field to
- * `SavedVariant` makes this fail to compile until it's listed here, and requires
- * the matching top-level mirror on `SavedBuildData` (the param `Pick`). Fields
- * absent on the source stay `undefined`.
- */
+/** The per-variant data slice of any source that carries these fields. Written
+ *  out rather than looped so the compiler flags a missing field; fields absent
+ *  on the source stay `undefined`. */
 export function pickPerVariantData(
   src: Pick<SavedBuildData, PerVariantDataField>,
 ): Pick<SavedVariant, PerVariantDataField> {

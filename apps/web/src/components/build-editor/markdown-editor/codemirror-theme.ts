@@ -5,8 +5,7 @@ import { tags as t } from "@lezer/highlight"
 /**
  * CodeMirror theme wired to the site's design tokens. Colours are CSS
  * custom properties (see styles/globals.css), so the editor tracks
- * light/dark automatically with no second theme to maintain. Font and
- * ligature handling mirror the old markdown <textarea> it replaces.
+ * light/dark automatically with no second theme to maintain.
  */
 const editorTheme = EditorView.theme({
   "&": {

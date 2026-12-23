@@ -5,10 +5,9 @@ import type { Mod } from "@arsenyx/shared/warframe/types"
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
-import { StatText } from "@/components/stat-text"
 import { baseDrainForMod } from "@/lib/build/calculations"
+import { modMaxRank } from "@/lib/build/ranks"
 import { modSlotKind } from "@/lib/build/slot-kind"
-import { modMaxRank } from "@/lib/build/slot-ranks"
 import { getImageUrl } from "@/lib/image-url"
 import {
   DISPLAY_SIZE,
@@ -32,6 +31,7 @@ import {
   RankCompleteLine,
   RankDots,
 } from "./mod-card-frame"
+import { StatText } from "./stat-text"
 
 /** Top-center badges: the slot glyph and the set crest are independent —
  * several set mods are also exilus-compatible, and in-game both show. */
@@ -180,7 +180,6 @@ interface CompactProps {
    * slots, which don't draw from the capacity pool so the number is
    * meaningless on those cards. */
   hideDrain?: boolean
-  vtPrefix?: string
   lazyArt?: boolean
 }
 
@@ -198,7 +197,6 @@ function CompactModCard({
   drainOverride,
   matchState = "neutral",
   hideDrain = false,
-  vtPrefix,
   lazyArt = false,
 }: CompactProps) {
   const maxRank = modMaxRank(mod)
@@ -211,14 +209,13 @@ function CompactModCard({
   const badge = resolveBadge(mod, rarity)
 
   return (
-    <ModCardFrame rarity={rarity} variant="compact" vtPrefix={vtPrefix}>
+    <ModCardFrame rarity={rarity} variant="compact">
       {!hideDrain && (
         <DrainBadge
           drain={drain}
           polarity={mod.polarity}
           rarity={rarity}
           matchState={matchState}
-          vtPrefix={vtPrefix}
         />
       )}
       <ModSlotBadge
@@ -227,14 +224,7 @@ function CompactModCard({
         rarity={rarity}
       />
 
-      <div
-        className="pointer-events-none absolute top-[4px] right-[3px] -bottom-4 left-[3px] z-10 overflow-hidden rounded-b-[5px]"
-        style={
-          vtPrefix
-            ? ({ viewTransitionName: `${vtPrefix}-art` } as React.CSSProperties)
-            : undefined
-        }
-      >
+      <div className="pointer-events-none absolute top-[4px] right-[3px] -bottom-4 left-[3px] z-10 overflow-hidden rounded-b-[5px]">
         <img
           src={getImageUrl(mod.imageName)}
           alt=""
@@ -258,7 +248,6 @@ function CompactModCard({
           color: getRarityColor(rarity),
           textShadow:
             "-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 6px #000, 0 0 12px #000",
-          ...(vtPrefix ? { viewTransitionName: `${vtPrefix}-name` } : {}),
         }}
       >
         {mod.name}
@@ -272,12 +261,7 @@ function CompactModCard({
         />
       )}
 
-      <RankDots
-        rank={rank}
-        maxRank={maxRank}
-        variant="compact"
-        vtPrefix={vtPrefix}
-      />
+      <RankDots rank={rank} maxRank={maxRank} variant="compact" />
     </ModCardFrame>
   )
 }
@@ -295,15 +279,10 @@ function ExpandedModCard({
   drainOverride,
   matchState = "neutral",
   hideDrain = false,
-  vtPrefix,
 }: ExpandedProps) {
   const stats = getModStats(mod, rank, setCount)
-  // Set bonus (DE ExportModSet, one tier per equipped set member — tier
-  // count == set size for every set). With n set mods equipped show the
-  // active tier; with none (mod picker, browse) preview the max tier.
-  // modSetStats is ordered ascending (tier 1 = one member … tier N = full set).
-  // With n members equipped show tier n (capped at the set size); with none
-  // equipped — the picker/browse preview — show the full-set max tier.
+  // Set bonus (DE ExportModSet): modSetStats has one tier per equipped member,
+  // ascending. With none equipped (mod picker, browse) preview the full set.
   const setSize = mod.modSetStats?.length ?? 0
   const setTier = setCount > 0 ? Math.min(setCount, setSize) : setSize
   const setBonus = setSize > 0 ? mod.modSetStats?.[setTier - 1] : undefined
@@ -319,14 +298,13 @@ function ExpandedModCard({
   const badge = resolveBadge(mod, rarity)
 
   return (
-    <ModCardFrame rarity={rarity} variant="expanded" vtPrefix={vtPrefix}>
+    <ModCardFrame rarity={rarity} variant="expanded">
       {!hideDrain && (
         <DrainBadge
           drain={drain}
           polarity={mod.polarity}
           rarity={rarity}
           matchState={matchState}
-          vtPrefix={vtPrefix}
         />
       )}
       <ModSlotBadge
@@ -335,14 +313,7 @@ function ExpandedModCard({
         rarity={rarity}
       />
 
-      <div
-        className="unfold-top unfold-art absolute top-[4px] right-[3px] bottom-[4px] left-[3px] z-10 overflow-hidden"
-        style={
-          vtPrefix
-            ? ({ viewTransitionName: `${vtPrefix}-art` } as React.CSSProperties)
-            : undefined
-        }
-      >
+      <div className="unfold-top unfold-art absolute top-[4px] right-[3px] bottom-[4px] left-[3px] z-10 overflow-hidden">
         <img
           src={getImageUrl(mod.imageName)}
           alt=""
@@ -364,7 +335,6 @@ function ExpandedModCard({
             style={{
               fontFamily: "Roboto, sans-serif",
               color: getRarityColor(rarity),
-              ...(vtPrefix ? { viewTransitionName: `${vtPrefix}-name` } : {}),
             }}
           >
             {mod.name}
@@ -419,7 +389,6 @@ function ExpandedModCard({
         rank={rank}
         maxRank={maxRank}
         variant="expanded"
-        vtPrefix={vtPrefix}
       />
     </ModCardFrame>
   )
@@ -446,7 +415,6 @@ interface ModCardProps {
    * horizontal strip with only the first ~20 cards on screen. */
   lazyArt?: boolean
   onClick?: () => void
-  isSelected?: boolean
   className?: string
 }
 
@@ -466,7 +434,6 @@ export function ModCard({
   alternate,
   lazyArt,
   onClick,
-  isSelected,
   className,
 }: ModCardProps) {
   const [isHovered, setIsHovered] = useState(false)
@@ -534,12 +501,7 @@ export function ModCard({
   if (alwaysExpanded) {
     return (
       <div
-        className={cn(
-          "relative",
-          onClick && "cursor-pointer",
-          isSelected && "brightness-125",
-          className,
-        )}
+        className={cn("relative", onClick && "cursor-pointer", className)}
         style={{
           width: DISPLAY_SIZE.expanded.width,
           height: DISPLAY_SIZE.expanded.height,
@@ -572,12 +534,7 @@ export function ModCard({
 
   return (
     <div
-      className={cn(
-        "relative",
-        onClick && "cursor-pointer",
-        isSelected && "brightness-125",
-        className,
-      )}
+      className={cn("relative", onClick && "cursor-pointer", className)}
       style={{
         width: DISPLAY_SIZE.compact.width,
         height: DISPLAY_SIZE.compact.height + HOVER_OVERHANG,
@@ -632,7 +589,6 @@ export function ModCard({
           `mod-card-unfold*` keyframes live in globals.css. */}
       {effectiveHover &&
         hoverCenter.current &&
-        typeof document !== "undefined" &&
         createPortal(
           <div
             className="animate-mod-card-expand pointer-events-none fixed z-50"
@@ -654,6 +610,7 @@ export function ModCard({
               setCount={setCount}
               drainOverride={drainOverride}
               matchState={matchState}
+              hideDrain={noDrain}
             />
             {alternate && <AlternateCompanion alternate={alternate} />}
           </div>,

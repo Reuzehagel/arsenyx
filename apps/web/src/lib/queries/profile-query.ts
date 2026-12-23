@@ -8,8 +8,8 @@ import { queryOptions } from "@tanstack/react-query"
 import { apiCall } from "@/lib/util/api-client"
 import { directoryQueryString } from "@/lib/util/directory-search"
 
-import { buildKeys } from "./build-query"
-import { type BuildListParams, listQueryString } from "./builds-list-query"
+import { buildKeys, type BuildListParams } from "./build-keys"
+import { listQueryString } from "./builds-list-query"
 
 /** Usernames are case-insensitive, so keys lowercase them: `/u/Foo` and
  *  `/u/foo` share one cache entry. */

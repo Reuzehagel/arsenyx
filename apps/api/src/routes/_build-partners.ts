@@ -1,12 +1,15 @@
 import type { PartnerBuild } from "@arsenyx/shared/api/build-dto"
 import { MAX_TOTAL_VARIANTS } from "@arsenyx/shared/warframe/build-data"
 
+import { prisma } from "../db"
 import type { Prisma } from "../generated/prisma/client"
+import type { InputJsonValue } from "../generated/prisma/internal/prismaNamespace"
 import { LIST_SELECT, serializeListRow, type ListRow } from "./_build-list"
 import { visiblePartnerScope } from "./_build-visibility"
 
 // A build's partner strip ("Related builds"): which partners a viewer sees,
-// in the owner's order, each carrying the owner's chosen variant.
+// in the owner's order, each carrying the owner's chosen variant. The routes
+// (builds.ts) own access checks and cache invalidation.
 
 /** Whether `v` can name a variant of a stored build. 0 is the default
  *  variant; the bound is the whole document's variant cap, not the per-form
@@ -80,4 +83,77 @@ function orderPartners<T extends { id: string }>(
   return rows
     .slice()
     .sort((a, b) => (rank.get(a.id) ?? fallback) - (rank.get(b.id) ?? fallback))
+}
+
+// ---------------------------------------------------------------------------
+// Writes
+// ---------------------------------------------------------------------------
+
+type VariantOwner = { id: string; partnerVariants: Prisma.JsonValue }
+
+/** Links two builds, both ways: Prisma's implicit self-many-to-many writes
+ *  only one side of the join row. Connect is idempotent, so repeating it is a
+ *  no-op (prisma#14370). */
+export async function linkPartners(a: string, b: string) {
+  await prisma.$transaction([
+    prisma.build.update({
+      where: { id: a },
+      data: { partnerBuilds: { connect: { id: b } } },
+    }),
+    prisma.build.update({
+      where: { id: b },
+      data: { partnerBuilds: { connect: { id: a } } },
+    }),
+  ])
+}
+
+/** Severs a link both ways, and its variant targets with it: a leftover one
+ *  would silently re-apply if the same pair ever re-linked. False when the
+ *  two aren't linked. */
+export async function unlinkPartners(a: VariantOwner, b: VariantOwner) {
+  const linked = await prisma.build.count({
+    where: { id: a.id, partnerBuilds: { some: { id: b.id } } },
+  })
+  if (linked === 0) return false
+  const sever = (own: VariantOwner, partnerId: string) => {
+    const variants = asVariantMap(own.partnerVariants)
+    delete variants[partnerId]
+    return prisma.build.update({
+      where: { id: own.id },
+      data: {
+        partnerBuilds: { disconnect: { id: partnerId } },
+        partnerVariants: variants as InputJsonValue,
+      },
+    })
+  }
+  await prisma.$transaction([sever(a, b.id), sever(b, a.id)])
+  return true
+}
+
+/** Saves the display order of `own`'s strip. Ids that aren't linked are
+ *  dropped; linked ones left out keep appending after these. */
+export async function savePartnerOrder(
+  own: { id: string; partnerBuilds: { id: string }[] },
+  order: string[],
+) {
+  const linked = new Set(own.partnerBuilds.map((p) => p.id))
+  await prisma.build.update({
+    where: { id: own.id },
+    data: { partnerOrder: [...new Set(order.filter((id) => linked.has(id)))] },
+  })
+}
+
+/** Saves which variant of a partner `own`'s strip opens; 0 clears it. */
+export async function savePartnerVariant(
+  own: VariantOwner,
+  partnerId: string,
+  variant: number,
+) {
+  const variants = asVariantMap(own.partnerVariants)
+  if (variant > 0) variants[partnerId] = variant
+  else delete variants[partnerId]
+  await prisma.build.update({
+    where: { id: own.id },
+    data: { partnerVariants: variants as InputJsonValue },
+  })
 }

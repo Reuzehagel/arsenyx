@@ -4,8 +4,6 @@ export interface GuideTemplate {
   id: string
   name: string
   body: string
-  /** Built-ins ship with the app and can't be deleted by the user. */
-  builtin?: boolean
 }
 
 /**
@@ -17,7 +15,6 @@ export const BUILTIN_TEMPLATES: GuideTemplate[] = [
   {
     id: "builtin:full",
     name: "Full guide",
-    builtin: true,
     body: `## Overview
 
 What this build does and why it works.
@@ -40,7 +37,6 @@ What this build does and why it works.
   {
     id: "builtin:quick",
     name: "Quick blurb",
-    builtin: true,
     body: `**TL;DR —** one-line summary of the build.
 
 - **Strength:** what it's great at
@@ -50,7 +46,6 @@ What this build does and why it works.
   {
     id: "builtin:steel-path",
     name: "Steel Path",
-    builtin: true,
     body: `## Why it works on Steel Path
 
 The damage/survivability story against level-cap enemies.
@@ -98,7 +93,6 @@ function persist(templates: GuideTemplate[]): void {
 export function saveUserTemplate(name: string, body: string): GuideTemplate[] {
   const trimmedName = name.trim()
   const template: GuideTemplate = {
-    // Math.random/Date are fine in app code (only banned in workflow scripts).
     id: `user:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
     name: trimmedName || "Untitled template",
     body,

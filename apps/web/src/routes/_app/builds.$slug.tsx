@@ -1,4 +1,4 @@
-import { resolveBuildImage } from "@arsenyx/shared/seo/build-meta"
+import { buildHead, resolveBuildImage } from "@arsenyx/shared/seo/build-meta"
 import { isValidCategory } from "@arsenyx/shared/warframe/categories"
 import { slugify } from "@arsenyx/shared/warframe/slugs"
 import { useSuspenseQuery } from "@tanstack/react-query"
@@ -18,7 +18,7 @@ import {
   partnerBuildsQuery,
   seedPartnersFromBuild,
 } from "@/lib/queries/partner-builds-query"
-import { buildPageSeo, seo } from "@/lib/seo"
+import { seo } from "@/lib/seo"
 import { parseVariantIndex } from "@/lib/util/search-params"
 
 // `?embed=1` never reaches this route: the Worker (and the dev server, see
@@ -77,7 +77,7 @@ export const Route = createFileRoute("/_app/builds/$slug")({
   },
   head: ({ loaderData, params }) =>
     loaderData
-      ? buildPageSeo(loaderData.build, params.slug, loaderData.ogImage)
+      ? seo(buildHead(loaderData.build, params.slug, loaderData.ogImage))
       : seo(),
   component: BuildPage,
   notFoundComponent: BuildNotFound,
@@ -136,7 +136,6 @@ function BuildViewer() {
         build={build}
         category={build.item.category}
         itemSlug={slugify(build.item.name)}
-        embed={false}
         activeIndex={v}
         onSelectVariant={onSelectVariant}
       />

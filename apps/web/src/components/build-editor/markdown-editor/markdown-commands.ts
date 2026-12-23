@@ -335,7 +335,7 @@ export const markdownFormatKeymap: KeyBinding[] = [
 
 /**
  * Pasting a bare URL over a non-empty selection wraps it as a link instead of
- * replacing the text — mirrors the behaviour the old textarea had. Returns
+ * replacing the text. Returns
  * true when handled so CM skips its default paste.
  */
 export function pasteLinkHandler(

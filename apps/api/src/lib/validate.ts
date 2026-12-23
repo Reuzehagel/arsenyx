@@ -15,6 +15,10 @@ export function httpError(status: ContentfulStatusCode, code: string) {
   })
 }
 
+/** A parsed body before validation: `T`'s documented fields may be read, each
+ *  still `unknown` until the route checks it. */
+export type Unchecked<T> = { [K in keyof T]?: unknown }
+
 class BodyTooLargeError extends Error {}
 
 /** Yields `body`'s chunks, cancelling the stream and throwing

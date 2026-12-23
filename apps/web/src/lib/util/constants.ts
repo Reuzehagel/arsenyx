@@ -1,6 +1,5 @@
 import { DEFAULT_DESCRIPTION, SITE_NAME } from "@arsenyx/shared/seo/site"
 
-// Site-wide constants and configuration
 export const SITE_CONFIG = {
   // Wordmark spelling; the page-title/og name is SITE_NAME.
   name: "ARSENYX",
@@ -14,7 +13,6 @@ export const API_URL =
   (import.meta.env?.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ??
   "http://localhost:8787"
 
-// External links
 export const EXTERNAL_LINKS = {
   github: "https://github.com/Reuzehagel/arsenyx",
   reportIssue: "https://github.com/Reuzehagel/arsenyx/issues/new/choose",
@@ -23,7 +21,6 @@ export const EXTERNAL_LINKS = {
   koFi: "https://ko-fi.com/reuzehagel",
 } as const
 
-// Navigation items for header
 export const NAV_ITEMS = [
   { label: "Browse", href: "/browse" },
   { label: "Builds", href: "/builds" },
@@ -31,7 +28,6 @@ export const NAV_ITEMS = [
   { label: "Profiles", href: "/users" },
 ] as const
 
-// Footer link sections
 export const FOOTER_LINKS = {
   build: [
     { label: "Browse Items", href: "/browse" },

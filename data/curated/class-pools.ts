@@ -16,8 +16,8 @@
  * is SINGULAR ("Polearm", "Hammer"). The mapping below handles the
  * plural-singular flip.
  *
- * Values must be a subset of `KNOWN_MOD_POOLS` in merge-weapons.ts (which
- * fails loud on drift).
+ * Every value must be the compatName of some mod; the build checks it
+ * (validateCuratedPools in merge-weapons.ts).
  */
 
 import {
@@ -25,6 +25,18 @@ import {
   BEAST_CLAW_POOL,
 } from "@arsenyx/shared/warframe/mods"
 import { PLEXUS_POOL } from "@arsenyx/shared/warframe/plexus"
+
+/** Wiki Classes whose primaries take DE's "Assault Rifle" mods (Rifle Ammo
+ *  Mutation, Tainted Mag, Tactical Reload, …). The pool is a subset of
+ *  "Rifle": bows, crossbows and sniper rifles are excluded, launchers are
+ *  in. Per wiki.warframe.com/w/Tainted_Mag ("does not work with Bows/Crossbows
+ *  or Sniper Rifles", "will work on launchers like the Tonkor"), verified
+ *  2026-11-17. Spearguns and companion (Robotic) weapons are left out until
+ *  the wiki confirms them. */
+export const ASSAULT_RIFLE_CLASSES: ReadonlySet<string> = new Set([
+  "Rifle",
+  "Launcher",
+])
 
 /** Wiki Class → list of DE mod compatNames the weapon accepts. */
 export const CLASS_DEFAULT_POOLS: Record<string, readonly string[]> = {
@@ -36,7 +48,6 @@ export const CLASS_DEFAULT_POOLS: Record<string, readonly string[]> = {
   Crossbow: ["Rifle"],
   Launcher: ["Rifle"],
   Speargun: ["Rifle"],
-  "Arm-Cannon": [], // explicit override required (Shedu/Bubonico/Sepulcrum)
 
   // ──────── Secondary weapons ────────
   Pistol: ["Pistol"],
@@ -105,9 +116,8 @@ export const CLASS_DEFAULT_POOLS: Record<string, readonly string[]> = {
   Melee: ["Melee"], // companion weapon variant
 
   // ──────── Modular Zaw classes ────────
-  // Zaws share the "Melee" pool plus their stance-compat class. Built up
-  // ad-hoc — these are coarse buckets and zaws aren't yet exposed in the
-  // planner UI.
+  // Zaws share the "Melee" pool plus their stance-compat class. These are
+  // coarse buckets.
   "Zaw Dagger / Staff": ["Melee", "Daggers", "Staves"],
   "Zaw Machete / Hammer": ["Melee", "Machetes", "Hammers"],
   "Zaw Machete / Polearm": ["Melee", "Machetes", "Polearms"],
@@ -119,7 +129,7 @@ export const CLASS_DEFAULT_POOLS: Record<string, readonly string[]> = {
   "Zaw Sword / Staff": ["Melee", "Swords", "Staves"],
 
   // ──────── Modular / misc ────────
-  Amp: ["Amp"],
+  Amp: [], // no mods; amps aren't emitted
   "Exalted Weapon": [], // resolved per-name via the wielding warframe
   "Fishing Spear": [],
   Parazon: ["Parazon"],

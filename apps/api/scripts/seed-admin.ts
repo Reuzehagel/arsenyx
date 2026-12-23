@@ -13,7 +13,7 @@ import { hashPassword } from "better-auth/crypto"
 import { nanoid } from "nanoid"
 import { Client } from "pg"
 
-import { isDevDbUrl } from "../../../scripts/lib/dev-db"
+import { isLocalDbUrl } from "../../../scripts/lib/dev-db"
 
 // Refuse to run outside local development. A misconfigured NODE_ENV in CI/prod
 // would otherwise create a known-credential admin account.
@@ -24,14 +24,14 @@ if (process.env.NODE_ENV !== "development") {
   process.exit(1)
 }
 
-// NODE_ENV alone isn't enough (setup.ts forces it): refuse non-dev DB hosts
+// NODE_ENV alone isn't enough (setup.ts forces it): refuse non-local DB hosts
 // (*.psdb.cloud = prod).
 const dbHost = process.env.DATABASE_URL
   ? new URL(process.env.DATABASE_URL).hostname
   : ""
-if (!isDevDbUrl(process.env.DATABASE_URL)) {
+if (!isLocalDbUrl(process.env.DATABASE_URL)) {
   console.error(
-    `seed-admin refuses to run against DATABASE_URL host "${dbHost}". Only *.neon.tech or localhost are allowed.`,
+    `seed-admin refuses to run against DATABASE_URL host "${dbHost}". Only localhost is allowed.`,
   )
   process.exit(1)
 }
@@ -43,24 +43,11 @@ const USERNAME = process.env.SEED_ADMIN_USERNAME ?? "admin"
 const PASSWORD_FROM_ENV = process.env.SEED_ADMIN_PASSWORD
 const PASSWORD = PASSWORD_FROM_ENV ?? nanoid(20)
 
-// Build a pg Client from DATABASE_URL. Strip libpq-only params node's `pg`
-// can't honour: `sslrootcert=system` would make it readFileSync("system") and
-// crash, and `sslnegotiation` is unknown. TLS is verified against Node's
-// built-in CA bundle, which covers PlanetScale's public certificate.
-function makeClient(): Client {
-  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set")
-  const url = new URL(process.env.DATABASE_URL)
-  const sslmode = url.searchParams.get("sslmode") ?? "require"
-  url.searchParams.delete("sslrootcert")
-  url.searchParams.delete("sslnegotiation")
-  return new Client({
-    connectionString: url.toString(),
-    ssl: sslmode === "disable" ? false : { rejectUnauthorized: true },
-  })
-}
-
 async function main() {
-  const client = makeClient()
+  const client = new Client({
+    connectionString: process.env.DATABASE_URL,
+    ssl: false,
+  })
   await client.connect()
 
   // Tagged-template helper: turns

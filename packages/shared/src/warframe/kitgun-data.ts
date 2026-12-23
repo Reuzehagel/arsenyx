@@ -40,6 +40,7 @@ export interface KitgunLoader {
   uniqueName: string
 }
 
+/** A Kitgun build's chosen parts; its chamber is the build's item. */
 export interface KitgunComponents {
   grip: string
   loader: string

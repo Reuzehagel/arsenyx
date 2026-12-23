@@ -1,3 +1,4 @@
+import type { OverframeTargetsResponse } from "@arsenyx/shared/warframe/overframe-wire"
 import { Hono } from "hono"
 
 import { prisma } from "../db"
@@ -71,7 +72,7 @@ imports.get("/overframe/:id/targets", async (c) => {
       name: r.name,
       linkedVariantId: link?.buildId === r.id ? link.variantId : null,
     })),
-  })
+  } satisfies OverframeTargetsResponse)
 })
 
 // Point Overframe build `:id` at a variant of one of the caller's builds,

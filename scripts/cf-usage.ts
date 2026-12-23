@@ -276,9 +276,10 @@ const DETAIL = path("regex", "^/builds/[^/]+$")
 const ROUTES: [label: string, ...filters: Filter[]][] = [
   ["GET /builds/:slug", DETAIL],
   [
-    "  ?embed=1",
+    "  ?meta=1",
     DETAIL,
-    f("$workers.event.request.url", "includes", "embed=1"),
+    // `embed=1` is the pre-rename spelling, still in the retained logs.
+    f("$workers.event.request.url", "regex", "(meta|embed)=1"),
   ],
   ["  ?view=0", DETAIL, f("$workers.event.request.url", "includes", "view=0")],
   ["GET /builds/:slug/partners", path("includes", "/partners")],

@@ -1,6 +1,5 @@
 import { decodeBuildDoc } from "@arsenyx/shared/warframe/build-codec"
 import { clampVariantIndex } from "@arsenyx/shared/warframe/build-doc"
-import { isValidCategory } from "@arsenyx/shared/warframe/categories"
 import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Suspense, useReducer } from "react"
 
@@ -14,7 +13,7 @@ import { itemQuery } from "@/lib/queries/item-query"
 import { modConflictsQuery } from "@/lib/queries/mod-conflicts-query"
 import { modsQuery } from "@/lib/queries/mods-query"
 import { pageSeo } from "@/lib/seo"
-import { parseVariantIndex } from "@/lib/util/search-params"
+import { parseVariantIndex, searchCategory } from "@/lib/util/search-params"
 
 // Decode a share link far enough to learn which variant it was generated on.
 // Pure + synchronous, so it's safe inside validateSearch. Returns undefined
@@ -32,10 +31,7 @@ export const Route = createFileRoute("/_app/create")({
   head: () => pageSeo("/create"),
   validateSearch: (search: Record<string, unknown>): EditorShellSearch => {
     const item = typeof search.item === "string" ? search.item : ""
-    const category =
-      typeof search.category === "string" && isValidCategory(search.category)
-        ? search.category
-        : "warframes"
+    const category = searchCategory(search.category) ?? "warframes"
     const build = typeof search.build === "string" ? search.build : undefined
     const draft = typeof search.draft === "string" ? search.draft : undefined
     const share = typeof search.share === "string" ? search.share : undefined
@@ -56,7 +52,7 @@ export const Route = createFileRoute("/_app/create")({
   },
   beforeLoad: ({ search }) => {
     if (!search.item) {
-      throw redirect({ to: "/browse", search: { category: "warframes" } })
+      throw redirect({ to: "/browse" })
     }
   },
   loaderDeps: ({ search }) => ({

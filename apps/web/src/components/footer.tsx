@@ -1,11 +1,17 @@
-import { Icons } from "@/components/icons"
+import { ExternalLink, Heart } from "lucide-react"
+
 import { Link } from "@/components/link"
 import { openReportDialog } from "@/components/report-dialog"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
-import type { NavLink } from "@/lib/types"
 import { SITE_CONFIG, FOOTER_LINKS, EXTERNAL_LINKS } from "@/lib/util/constants"
+
+interface NavLink {
+  label: string
+  href: string
+  external?: boolean
+}
 
 function FooterLink({ label, href, external }: NavLink) {
   return (
@@ -19,7 +25,7 @@ function FooterLink({ label, href, external }: NavLink) {
         })}
       >
         {label}
-        {external && <Icons.externalLink className="size-3" />}
+        {external && <ExternalLink className="size-3" />}
       </Link>
     </li>
   )
@@ -116,7 +122,7 @@ export function Footer() {
           </p>
           <div className="text-muted-foreground flex items-center gap-1 text-sm">
             <span>Made with</span>
-            <Icons.heart className="text-destructive fill-destructive size-4" />
+            <Heart className="text-destructive fill-destructive size-4" />
             <span>for the Warframe community</span>
           </div>
         </div>

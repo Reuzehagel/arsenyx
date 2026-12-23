@@ -1,27 +1,30 @@
+import { clamp } from "@arsenyx/shared/util/math"
 import {
   auraSlotId,
   normalSlotId,
-  type HelminthAbility,
   type SavedBuildData,
   type SlotId,
 } from "@arsenyx/shared/warframe/build-data"
 import {
   expandNameVariants,
   normalizeName,
-  similarity,
   similarityNormalized,
 } from "@arsenyx/shared/warframe/name-match"
 import {
   decodeOverframeSlotId,
   encodeOverframeSlotId,
 } from "@arsenyx/shared/warframe/overframe-slots"
-import type { OverframeScrapeResponse } from "@arsenyx/shared/warframe/overframe-wire"
+import {
+  OVERFRAME_NO_POLARITY,
+  type OverframeScrapeResponse,
+} from "@arsenyx/shared/warframe/overframe-wire"
 import type {
   Arcane,
   Mod,
   Polarity,
   BrowseCategory,
   BrowseItem,
+  HelminthAbility,
 } from "@arsenyx/shared/warframe/types"
 
 import {
@@ -30,10 +33,6 @@ import {
 } from "@/lib/build/polarities"
 import type { DetailItem, ItemsIndex } from "@/lib/catalog"
 import { videoEmbedMarkdown } from "@/lib/util/video-embed"
-
-/** Overframe's polarity code for "no polarity" (see the api's
- *  lib/overframe/polarity.ts); every other unmapped code is unknown. */
-const OVERFRAME_NO_POLARITY = 0
 
 type ApplyWarning = {
   type: "mod_not_found" | "arcane_not_found" | "helminth_not_found"
@@ -122,7 +121,7 @@ function matchItemByName(
   let best: BrowseItem | null = null
   let bestScore = 0
   for (const item of items) {
-    const score = similarity(target, item.name)
+    const score = similarityNormalized(target, normalizeName(item.name))
     if (score > bestScore) {
       best = item
       bestScore = score
@@ -159,8 +158,6 @@ function matchModByName(
   return bestScore >= 0.78 ? best : null
 }
 
-// ---------- slot_id interpretation ----------
-
 /**
  * Adapt the shared Overframe slot mapping to our editor `SlotId` strings.
  * Returns null if the slot_id can't be mapped.
@@ -169,16 +166,12 @@ function interpretSlot(
   raw: OverframeScrapeResponse["slots"][number],
   category: BrowseCategory,
 ): { kind: "mod"; id: SlotId } | { kind: "arcane"; index: number } | null {
-  let slotId = raw.slot_id
   // Buildstring-decoded slots carry their type; place them by this category.
-  if (raw.slotType) {
-    try {
-      slotId = encodeOverframeSlotId(raw.slotType, raw.slotIndex ?? 0, category)
-    } catch {
-      return null // the category has no such slot
-    }
-  }
-  const mapping = decodeOverframeSlotId(slotId, category)
+  const slotId = raw.slotType
+    ? encodeOverframeSlotId(raw.slotType, raw.slotIndex ?? 0, category)
+    : raw.slot_id
+  const mapping =
+    slotId === null ? null : decodeOverframeSlotId(slotId, category)
   if (!mapping) return null
   if (mapping.kind === "arcane") return mapping
   const { slotType, slotIndex } = mapping
@@ -311,10 +304,7 @@ export function applyOverframeScrape(args: {
           message: `No mod match for "${rawSlot.overframeName}"`,
         })
       } else {
-        const boundedRank = Math.max(
-          0,
-          Math.min(rawSlot.rank ?? 0, matched.fusionLimit ?? rawSlot.rank ?? 0),
-        )
+        const boundedRank = clamp(rawSlot.rank, 0, matched.fusionLimit)
         slots[slotId] = { mod: matched, rank: boundedRank }
         matchedName = matched.name
         matchedType = matched.type

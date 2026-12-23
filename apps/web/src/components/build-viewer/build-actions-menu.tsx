@@ -1,4 +1,5 @@
 import type { BuildVisibility } from "@arsenyx/shared/api/build-dto"
+import { DELETION_RETENTION_DAYS } from "@arsenyx/shared/api/limits"
 import { useNavigate } from "@tanstack/react-router"
 import {
   Bug,
@@ -203,7 +204,7 @@ export function BuildActionsMenu({
             <DialogTitle>Delete this build?</DialogTitle>
             <DialogDescription>
               {inOrg
-                ? `This removes “${name}” from the organization. Its admins can restore it from the organization's settings for 90 days.`
+                ? `This removes “${name}” from the organization. Its admins can restore it from the organization's settings for ${DELETION_RETENTION_DAYS} days.`
                 : `This permanently removes “${name}”. This action cannot be undone.`}
             </DialogDescription>
           </DialogHeader>

@@ -6,29 +6,30 @@ import type {
 import { clampVariantIndex } from "@arsenyx/shared/warframe/build-doc"
 import { getIncarnonBaseName } from "@arsenyx/shared/warframe/incarnon-data"
 import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
-import { useMemo, useState } from "react"
-
 import {
-  BUILD_WIDE_EXTRAS,
-  type BuildWideExtras,
-  type ExtrasState,
-  extrasFromSaved,
-  reconcileModularParts,
-} from "@/lib/build/extras"
-import { getBuildLayout } from "@/lib/build/layout"
-import { loadoutFromSaved } from "@/lib/build/loadout"
-import type { DetailItem } from "@/lib/catalog"
-import {
+  formOf,
   getVariants,
   isSyntheticVariant,
   linkVariants,
   projectSavedVariant,
   resolveVariantMode,
-} from "@/lib/codec/build-codec-adapter"
-import { withFormPolarities } from "@/lib/form-axis"
-import { useFormAxis } from "@/lib/hooks/use-form-axis"
+} from "@arsenyx/shared/warframe/variants"
+import { useMemo, useState } from "react"
+
+import {
+  BUILD_WIDE_EXTRAS,
+  type BuildWideExtras,
+  extrasFromSaved,
+  reconcileModularParts,
+} from "@/lib/build/extras"
+import { withForm } from "@/lib/build/form-axis"
+import { getBuildLayout } from "@/lib/build/layout"
+import { type LiveLoadout, loadoutFromSaved } from "@/lib/build/loadout"
+import { useFormAxis } from "@/lib/build/use-form-axis"
+import type { DetailItem } from "@/lib/catalog"
 
 import { makeEditorCapture } from "./editor-capture"
+import { fieldSetter } from "./live-field"
 import { useArcaneSlots } from "./use-arcane-slots"
 import { useBuildSlots } from "./use-build-slots"
 import { useDraftAutosave } from "./use-draft-autosave"
@@ -126,13 +127,12 @@ export function useEditorStore({
     allArcanes,
     incarnonAdapterImages,
     conflictMap,
-    draft,
     storeKey,
-    localDraft,
+    restoredDraft,
     adoption,
-    savedDataAll,
-    shareBuildName,
+    initial,
   } = hydration
+  const savedDataAll = initial.buildData
 
   const [variants, setVariants] = useState(() =>
     seedVariants(savedDataAll, item),
@@ -155,19 +155,20 @@ export function useEditorStore({
     [effectiveItem, category],
   )
 
-  const [initial] = useState(() => {
+  const [live, setLive] = useState<LiveLoadout>(() => {
     const savedData = projectSavedVariant(
       savedDataAll,
       variants[clampedActiveIndex],
     )
     return {
-      loadout: loadoutFromSaved(savedData, item, category, layout),
+      ...loadoutFromSaved(savedData, item, category, layout),
       extras: extrasFromSaved(savedData, item, category),
     }
   })
-  const slots = useBuildSlots(layout, initial.loadout, conflictMap)
-  const arcanes = useArcaneSlots(initial.loadout.arcanes)
-  const [extras, setExtras] = useState<ExtrasState>(initial.extras)
+  const slots = useBuildSlots(layout, live, setLive, conflictMap)
+  const arcanes = useArcaneSlots(live, setLive)
+  const { extras } = live
+  const setExtras = useMemo(() => fieldSetter(setLive, "extras"), [])
   const incarnonBaseName = getIncarnonBaseName(item.name)
   const displayImageName =
     (extras.incarnonEnabled && incarnonBaseName
@@ -176,27 +177,15 @@ export function useEditorStore({
     item.imageName ??
     undefined
 
-  const [buildName, setBuildName] = useState(
-    () =>
-      localDraft?.buildName ??
-      existingBuild?.name ??
-      draft?.buildName ??
-      shareBuildName ??
-      item.name,
-  )
+  const [buildName, setBuildName] = useState(initial.buildName)
   const guide = useGuideState({
-    initialSummary:
-      localDraft?.guideSummary ?? existingBuild?.guide?.summary ?? "",
-    initialDescription:
-      localDraft?.guideDescription ??
-      existingBuild?.guide?.description ??
-      draft?.guideDescription ??
-      "",
+    initialSummary: initial.guideSummary,
+    initialDescription: initial.guideDescription,
     variants,
     setVariants,
   })
 
-  const history = useEditorUndo({ slots, arcanes, extras, setExtras })
+  const history = useEditorUndo(live, setLive)
 
   /** Make `next[index]` the active variant. `next` must already hold the
    *  outgoing variant's live edits (see `captureVariants`). The target's own
@@ -210,63 +199,62 @@ export function useEditorStore({
     const savedData = projectSavedVariant(savedDataAll, next[index])
     // Fitted to the target's form: a twin-frame form switch changes the layout.
     const targetLayout = getBuildLayout(
-      withFormPolarities(item, next[index].formIndex ?? 0),
+      withForm(item, formOf(next[index])),
       category,
     )
-    const loadout = loadoutFromSaved(savedData, item, category, targetLayout)
     const buildWide = Object.fromEntries(
       BUILD_WIDE_EXTRAS.map((k) => [k, buildWideFrom[k]]),
     ) as BuildWideExtras
-    const nextExtras = reconcileModularParts(
-      { ...extrasFromSaved(savedData, item, category), ...buildWide },
-      item,
-      category,
-    )
-    guide.followVariants(next)
+    const nextLive: LiveLoadout = {
+      ...loadoutFromSaved(savedData, item, category, targetLayout),
+      extras: reconcileModularParts(
+        { ...extrasFromSaved(savedData, item, category), ...buildWide },
+        item,
+        category,
+      ),
+    }
     setVariants(next)
     setActiveIndex(index)
-    slots.setPlaced(loadout.placed)
-    slots.setFormaPolarities(loadout.formaPolarities)
+    setLive(nextLive)
+    history.reset(nextLive)
     slots.setSelected("normal-0")
-    arcanes.setPlaced(loadout.arcanes)
     arcanes.setSelected(null)
-    setExtras(nextExtras)
-    history.reset({
-      placed: loadout.placed,
-      formaPolarities: loadout.formaPolarities,
-      arcanes: loadout.arcanes,
-      extras: nextExtras,
-    })
     onActivate?.(index)
   }
 
   const isUpdate = !!existingBuild && existingBuild.isOwner
 
-  const capture = makeEditorCapture({
-    variantMode,
-    variants,
-    clampedActiveIndex,
-    slots,
-    arcanes,
-    extras,
-    buildDescription: guide.buildDescription,
-    allMods,
-    allArcanes,
-  })
+  // Memoized for its identity: autosave takes a new capture as an edit.
+  const { buildDescription } = guide
+  const capture = useMemo(
+    () =>
+      makeEditorCapture({
+        variantMode,
+        variants,
+        clampedActiveIndex,
+        live,
+        buildDescription,
+        allMods,
+        allArcanes,
+      }),
+    [
+      variantMode,
+      variants,
+      clampedActiveIndex,
+      live,
+      buildDescription,
+      allMods,
+      allArcanes,
+    ],
+  )
 
-  const { hasDraft, resetToSaved } = useDraftAutosave({
+  const { hasDraft, resetToSaved, discardDraft } = useDraftAutosave({
     storeKey,
-    localDraft,
+    restoredDraft,
     isUpdate,
     capture,
     buildName,
     guide,
-    slots,
-    arcanes,
-    extras,
-    variants,
-    clampedActiveIndex,
-    variantMode,
     onResetToSaved,
     adoption,
     onAdopted,
@@ -299,7 +287,6 @@ export function useEditorStore({
     allMods,
     allArcanes,
     conflictMap,
-    storeKey,
     isUpdate,
     variants,
     setVariants,
@@ -319,6 +306,7 @@ export function useEditorStore({
     capture,
     hasDraft,
     resetToSaved,
+    discardDraft,
     variantActions,
     variantMode,
     applyVariantMode,

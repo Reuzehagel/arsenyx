@@ -15,8 +15,6 @@ import {
  * A trigger that shows a hover **tooltip** on desktop and opens a tap **popover**
  * on touch, sharing one anchor element through Base UI's nested-trigger
  * composition (`TooltipTrigger render={<PopoverTrigger render={trigger} />}`).
- * That nesting is fiddly and was copy-pasted across the embed strips and the
- * helminth picker — this single-sources it.
  *
  * By default the popover shows the same body as the tooltip (the tap-friendly
  * view of the same info), so most callers pass only `tooltip`. Pass `popover`

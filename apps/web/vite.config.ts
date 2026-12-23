@@ -4,6 +4,7 @@ import path from "node:path"
 
 import {
   extractBuildSlug,
+  getBrowseUrl,
   getItemUrl,
   INDEXABLE_PAGE_PATHS,
   isEmbedParam,
@@ -25,6 +26,7 @@ import {
   themeInitScript,
   versionedDataUrl,
 } from "./src/lib/html-head.ts"
+import { ROUTE_DATA_FILES } from "./src/route-preloads.ts"
 
 /** Stamp the static-data version into the bundle so `/data/` fetches can append
  * `?v=` and the CDN can cache them `immutable` (see lib/queries/static-data-query.ts
@@ -44,27 +46,14 @@ function dataVersion(): string {
   return dataVersionFromMeta(meta)
 }
 
-/** Static files each route's loader waits on, preloaded from index.html so
- *  they download alongside the JS bundle (see routePreloadScript). Keep in sync
- *  with the loaders: home (index.tsx), /create (create.tsx), /builds/$slug. */
 function dataPreloads(): Record<string, string[]> {
   const v = dataVersion()
-  const urls = (...files: string[]) =>
-    files.map((f) => versionedDataUrl(catalogUrl(f), v))
-  return {
-    // Build cards (useItemImage) fetch image-map only after the build list
-    // arrives; preloading it removes that waterfall.
-    "/": urls(CATALOG_FILES.itemsIndex, CATALOG_FILES.imageMap),
-    "/builds": urls(CATALOG_FILES.imageMap),
-    "/create": urls(
-      CATALOG_FILES.mods,
-      CATALOG_FILES.arcanes,
-      CATALOG_FILES.helminthAbilities,
-      CATALOG_FILES.incarnonAdapterImages,
-      CATALOG_FILES.modConflicts,
-    ),
-    "/builds/*": urls(CATALOG_FILES.imageMap, CATALOG_FILES.modConflicts),
-  }
+  return Object.fromEntries(
+    Object.entries(ROUTE_DATA_FILES).map(([route, files]) => [
+      route,
+      files.map((f) => versionedDataUrl(catalogUrl(f), v)),
+    ]),
+  )
 }
 
 /** Route source files whose code-split chunks index.html modulepreloads on
@@ -146,12 +135,7 @@ function sitemap(): Plugin {
         (p) => `<url><loc>${SITE_URL}${p}</loc></url>`,
       )
       for (const [category, items] of Object.entries(index)) {
-        urls.push(
-          `<url><loc>${SITE_URL}/browse?category=${category}</loc></url>`.replace(
-            /&/g,
-            "&amp;",
-          ),
-        )
+        urls.push(`<url><loc>${SITE_URL}${getBrowseUrl(category)}</loc></url>`)
         for (const item of items) {
           const mod = lastmod ? `<lastmod>${lastmod}</lastmod>` : ""
           urls.push(
@@ -187,8 +171,7 @@ function buildId(bundle: Rollup.OutputBundle): string {
  * It's a plain static asset
  * (excluded from `run_worker_first` in wrangler.toml, short-TTL in
  * public/_headers), so each poll is a cheap CDN 304 with ZERO Worker
- * invocations — unlike polling `/index.html`, which ran the edge Worker and
- * 307-redirected (two hits per poll).
+ * invocations.
  *
  * It also carries `dataVersion`, which is the documented discovery document for
  * third-party consumers of the static catalog (see /docs/api). Everything under

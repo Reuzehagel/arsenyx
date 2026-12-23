@@ -5,8 +5,8 @@ import { getFreshSession } from "../lib/session"
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"])
 
-/** Reads that can't change state: skipped by the mutation guards and the
- *  mutation rate limiter. */
+/** Reads that can't change state: the mutation guards skip them, and the
+ *  anonymous read limiter covers only them. */
 export const isSafeMethod = (c: Context) => SAFE_METHODS.has(c.req.method)
 
 // Baseline hardening for every API response. Nothing served from this origin

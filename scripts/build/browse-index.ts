@@ -22,12 +22,6 @@ import type { MergedFrame } from "./merge-frames"
 import type { MergedWeapon } from "./merge-weapons"
 import { isPrime } from "./names"
 
-/** Just the running counters this phase increments. */
-interface BrowseStats {
-  frames: { emitted: number }
-  weapons: { emitted: number }
-}
-
 /** One `items/<cat>/<slug>.json` file. */
 export type DetailEntry = { cat: BrowseCategory; slug: string } & (
   | { kind: "weapon"; record: MergedWeapon }
@@ -40,6 +34,8 @@ export interface BrowseIndex {
   byCategory: Partial<Record<BrowseCategory, BrowseItem[]>>
   /** Every detail file, in write order: weapons, frames, companions, Plexus. */
   details: DetailEntry[]
+  /** Records that got a browse card, for the build report. */
+  emitted: { frames: number; weapons: number }
   /** Release-history display names that matched an item, for dead-entry warns. */
   releaseHistoryResolved: Set<string>
 }
@@ -50,7 +46,6 @@ export function buildBrowseIndex(opts: {
   mergedWeapons: MergedWeapon[]
   mergedCompanions: MergedCompanion[]
   imageByUniqueName: Map<string, string>
-  stats: BrowseStats
 }): BrowseIndex {
   const {
     mergedFrames,
@@ -58,8 +53,8 @@ export function buildBrowseIndex(opts: {
     mergedWeapons,
     mergedCompanions,
     imageByUniqueName,
-    stats,
   } = opts
+  const emitted = { frames: 0, weapons: 0 }
 
   const byCategory: Partial<Record<BrowseCategory, BrowseItem[]>> = {}
   function push(cat: BrowseCategory, item: BrowseItem): void {
@@ -78,7 +73,6 @@ export function buildBrowseIndex(opts: {
     if (rec.vaulted) item.vaulted = true
   }
 
-  // Frames
   const frameDetails: DetailEntry[] = []
   for (const f of [...mergedFrames, ...operators]) {
     const cat = categorizeFrame(f)
@@ -98,7 +92,7 @@ export function buildBrowseIndex(opts: {
     applyReleaseHistory(f.name, browseItem)
     push(cat, browseItem)
     frameDetails.push({ kind: "frame", cat, slug, record: f, displayClass })
-    stats.frames.emitted++
+    emitted.frames++
   }
 
   // Weapons — pre-compute the exalted set from frames' exalted[] arrays
@@ -152,10 +146,9 @@ export function buildBrowseIndex(opts: {
       if (exalted && c !== "exalted-weapons") continue
       push(c, { ...browseItem, category: c })
     }
-    stats.weapons.emitted++
+    emitted.weapons++
   }
 
-  // Companions
   const companionDetails: DetailEntry[] = []
   for (const c of mergedCompanions) {
     const slug = slugify(c.name)
@@ -197,6 +190,7 @@ export function buildBrowseIndex(opts: {
         record: PLEXUS_DETAIL,
       },
     ],
+    emitted,
     releaseHistoryResolved,
   }
 }

@@ -24,7 +24,6 @@ export const SEARCH_DEBOUNCE_MS = 200
 export function useUrlSearchInput(
   value: string,
   push: (next: string) => void,
-  delayMs: number = SEARCH_DEBOUNCE_MS,
 ): [string, (next: string) => void] {
   const [local, setLocal] = useState(value)
 
@@ -43,9 +42,9 @@ export function useUrlSearchInput(
     const t = setTimeout(() => {
       pushedRef.current = local
       pushRef.current(local)
-    }, delayMs)
+    }, SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(t)
-  }, [local, value, delayMs])
+  }, [local, value])
 
   return [local, setLocal]
 }

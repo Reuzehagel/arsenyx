@@ -4,11 +4,11 @@
  * The data-sync scripts hit content.warframe.com (DE PublicExport) and
  * wiki.warframe.com (Lua modules) — both behind Cloudflare, where a bare
  * `fetch` can stall a half-open connection *indefinitely* with no feedback.
- * That's the "data:bump looks stuck forever" failure mode. This wrapper aborts
- * each attempt after `timeoutMs` and retries transient failures (timeouts,
- * network errors, HTTP 5xx/429) with exponential backoff, so a refresh either
- * makes progress or fails loudly — it never hangs. Non-retryable client errors
- * (4xx other than 429) fail fast without burning retries.
+ * This wrapper aborts each attempt after `timeoutMs` and retries transient
+ * failures (timeouts, network errors, HTTP 5xx/429) with exponential backoff,
+ * so a refresh either makes progress or fails loudly — it never hangs.
+ * Non-retryable client errors (4xx other than 429) fail fast without burning
+ * retries.
  */
 
 function sleep(ms: number): Promise<void> {

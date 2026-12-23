@@ -1,14 +1,13 @@
 import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 
-import type { SlotId } from "@arsenyx/shared/warframe/build-data"
 import {
   CATALOG_FILES,
   dataVersionFromMeta,
   ITEM_DETAIL_DIR,
 } from "@arsenyx/shared/warframe/catalog-files"
 import { FORMA_CALC_VERSION } from "@arsenyx/shared/warframe/forma"
-import type { Polarity, BrowseCategory } from "@arsenyx/shared/warframe/types"
+import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
 /**
  * Recompute & backfill the denormalized `formaCount` on every build.
  *
@@ -19,31 +18,33 @@ import type { Polarity, BrowseCategory } from "@arsenyx/shared/warframe/types"
  * calc fix (bump FORMA_CALC_VERSION) or a catalog regeneration, run it to bring
  * stored counts back in line — touching only the rows that are stale.
  *
- * It reuses the EXACT `computeFormaCount` the editor uses (apps/web), so a
+ * It reuses the EXACT `buildFormaCount` the editor uses (apps/web), so a
  * card's number can never drift from the detail page's.
  *
  * Lives in apps/web (not scripts/ or apps/api) because it needs both the web
  * calc — which only resolves under the web tsconfig's `@/` alias + DOM lib —
  * and a DB client. The api can't import apps/web (boundary), so this is the one
- * place the two meet. DB access mirrors apps/api/scripts/seed-admin.ts: the
- * Prisma client is workerd-only and won't load here, so we talk to Postgres
- * directly via `pg`, which reaches both the Neon dev copy and PlanetScale prod.
+ * place the two meet. The Prisma client is workerd-only and won't load here, so
+ * we talk to Postgres directly via `pg`, which reaches both the local dev
+ * container and PlanetScale prod.
  *
  *   bun run recompute:forma              # dry run — reports diffs, writes nothing
  *   bun run recompute:forma --apply      # write the recomputed counts
  *   bun run recompute:forma --apply --all  # restamp every row, not just stale ones
  *
  * The `recompute:forma` package script wires `--env-file=../api/.env` so
- * DATABASE_URL resolves to the Neon dev copy. To run against prod, override
+ * DATABASE_URL resolves to this checkout's local dev database. To run against prod, override
  * it on the command line — `DATABASE_URL=<planetscale url> bun run …` — and
  * dry-run first.
  */
 import { Client } from "pg"
 
-import { computeFormaCount } from "@/lib/build/forma-count"
+import { buildFormaCount } from "@/lib/build/forma-count"
 import type { DetailItem } from "@/lib/catalog"
+import { loadBuildData } from "@/lib/codec/build-codec-adapter"
 
-import { CATALOG_DIR, REPO_ROOT } from "../../../scripts/build/paths"
+import { CATALOG_DIR } from "../../../scripts/build/paths"
+import { REPO_ROOT } from "../../../scripts/lib/repo"
 
 const APPLY = process.argv.includes("--apply")
 const ALL = process.argv.includes("--all")
@@ -100,37 +101,6 @@ function loadItem(uniqueName: string): DetailItem | null {
   return item
 }
 
-// --- buildData -------------------------------------------------------------
-
-function extractFormaPolarities(
-  buildData: unknown,
-): Partial<Record<SlotId, Polarity>> {
-  if (!buildData || typeof buildData !== "object") return {}
-  const fp = (buildData as Record<string, unknown>).formaPolarities
-  if (!fp || typeof fp !== "object") return {}
-  const out: Record<string, Polarity> = { ...(fp as Record<string, Polarity>) }
-  // Legacy single-loadout builds keyed the aura slot "aura" before the
-  // multi-aura migration renamed it "aura-0" (build-codec-adapter
-  // migrateLegacyAuraKey). Normalize so the count matches the editor.
-  if ("aura" in out && !("aura-0" in out)) {
-    out["aura-0"] = out.aura!
-    delete out.aura
-  }
-  return out as Partial<Record<SlotId, Polarity>>
-}
-
-/** The twin-frame form whose innates the count is against — the editor's:
- *  the top-level mirror of the variant active at save time. Docs saved before
- *  the editor wrote that mirror fall back to the first variant's. */
-function extractFormIndex(buildData: unknown): number {
-  const data = buildData as {
-    formIndex?: unknown
-    variants?: { formIndex?: unknown }[]
-  } | null
-  const fi = data?.formIndex ?? data?.variants?.[0]?.formIndex
-  return typeof fi === "number" && Number.isInteger(fi) && fi >= 0 ? fi : 0
-}
-
 // --- run -------------------------------------------------------------------
 
 type Row = {
@@ -142,9 +112,9 @@ type Row = {
   formaCalcVersion: number
 }
 
-// Strip libpq-only params node's `pg` can't honour (see seed-admin.ts):
-// `sslrootcert=system` would readFileSync("system"). TLS is verified against
-// Node's built-in CA bundle, which covers both Neon and PlanetScale.
+// Strip libpq-only params node's `pg` can't honour: `sslrootcert=system` would
+// readFileSync("system"). TLS is verified against Node's built-in CA bundle,
+// which covers PlanetScale.
 const dbUrl = new URL(DATABASE_URL)
 const sslmode = dbUrl.searchParams.get("sslmode") ?? "require"
 dbUrl.searchParams.delete("sslrootcert")
@@ -189,18 +159,10 @@ for (const r of rows) {
   }
   let next: number
   try {
-    // Highest count across the top-level set and every variant's own set,
-    // each against its own twin-frame form (matches the editor save).
-    const variants = (r.buildData as { variants?: unknown } | null)?.variants
-    next = Math.max(
-      ...[r.buildData, ...(Array.isArray(variants) ? variants : [])].map((d) =>
-        computeFormaCount(
-          item,
-          r.itemCategory as BrowseCategory,
-          extractFormaPolarities(d),
-          extractFormIndex(d),
-        ),
-      ),
+    next = buildFormaCount(
+      item,
+      r.itemCategory as BrowseCategory,
+      loadBuildData(r.buildData, {}),
     )
   } catch {
     computeError++

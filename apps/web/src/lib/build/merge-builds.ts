@@ -4,11 +4,11 @@ import type {
   SavedVariant,
 } from "@arsenyx/shared/warframe/build-data"
 import { MAX_VARIANTS } from "@arsenyx/shared/warframe/build-doc"
-
 import {
+  formOf,
   getVariants,
   isSyntheticVariant,
-} from "@/lib/codec/build-codec-adapter"
+} from "@arsenyx/shared/warframe/variants"
 
 import type { BuildWideExtras } from "./extras"
 import { MAX_VARIANT_LABEL } from "./variants"
@@ -50,8 +50,7 @@ export function isBlankBuild(variants: SavedVariant[]): boolean {
 /** How many more variants each form of a build can take. */
 export function variantRoom(variants: SavedVariant[]) {
   return (formIndex: number): number =>
-    MAX_VARIANTS -
-    variants.filter((v) => (v.formIndex ?? 0) === formIndex).length
+    MAX_VARIANTS - variants.filter((v) => formOf(v) === formIndex).length
 }
 
 /** The settings one build holds for all its variants, where `other` differs

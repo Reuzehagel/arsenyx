@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 
 import { STORAGE_KEYS, storageGet, storageSet } from "@/lib/util/storage"
 
@@ -31,18 +31,17 @@ function sanitize(input: unknown): AbilityStatKey[] {
   return out
 }
 
-export function useAbilityStatOrder() {
-  const [order, setOrder] = useState<AbilityStatKey[]>(() => [...DEFAULT])
+function readOrder(): AbilityStatKey[] {
+  try {
+    return sanitize(JSON.parse(storageGet(STORAGE_KEY) ?? "null"))
+  } catch {
+    // Corrupt JSON.
+    return [...DEFAULT]
+  }
+}
 
-  useEffect(() => {
-    const raw = storageGet(STORAGE_KEY)
-    if (!raw) return
-    try {
-      setOrder(sanitize(JSON.parse(raw)))
-    } catch {
-      // Corrupt JSON — keep default.
-    }
-  }, [])
+export function useAbilityStatOrder() {
+  const [order, setOrder] = useState(readOrder)
 
   const commit = (next: AbilityStatKey[]) => {
     setOrder(next)

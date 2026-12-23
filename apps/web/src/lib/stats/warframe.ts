@@ -1,12 +1,11 @@
 import { rankUpFor } from "@arsenyx/shared/warframe/rankup"
-import { shardValue } from "@arsenyx/shared/warframe/shards"
+import { findShardStat, shardValue } from "@arsenyx/shared/warframe/shards"
 import type { PlacedShard, Warframe } from "@arsenyx/shared/warframe/types"
 
-import { findShardStat } from "@/lib/shards"
+import { SHARD_COLOR_NAMES } from "@/lib/shards"
 
-import { EXCLUDED_WARFRAME_AURAS } from "./aura-ignore"
 import { applyStatCap } from "./caps"
-import { accumulate, round } from "./helpers"
+import { accumulate, applyStat, round } from "./helpers"
 import {
   collectSourcedStats,
   type PlacedArcaneInput,
@@ -65,20 +64,17 @@ export function calculateCompanionStats(
     showMaxStacks: input.showMaxStacks,
   })
   return {
-    health: calcSingle("health", companion.health ?? 0, stats, [], 0),
-    shield: calcSingle("shield", companion.shield ?? 0, stats, [], 0),
-    armor: calcSingle("armor", companion.armor ?? 0, stats, [], 0),
-    energy: calcSingle("energy", companion.power ?? 0, stats, [], 0),
+    health: applyStat(companion.health ?? 0, accumulate("health", stats), 0),
+    shield: applyStat(companion.shield ?? 0, accumulate("shield", stats), 0),
+    armor: applyStat(companion.armor ?? 0, accumulate("armor", stats), 0),
+    energy: applyStat(companion.power ?? 0, accumulate("energy", stats), 0),
   }
 }
 
 export function calculateWarframeStats(
   input: WarframeCalcInput,
 ): WarframeStats {
-  const { warframe, arcanes, shards } = input
-  const mods = input.mods.filter(
-    (m) => !EXCLUDED_WARFRAME_AURAS.has(m.mod.name),
-  )
+  const { warframe, mods, arcanes, shards } = input
 
   const bonus = input.skipRankUpBonus
     ? { health: 0, shield: 0, armor: 0, energy: 0 }
@@ -98,27 +94,21 @@ export function calculateWarframeStats(
     showMaxStacks: input.showMaxStacks,
   })
 
+  const withShards = (type: StatType, base: number, digits = 0) =>
+    applyStat(base, accumulateWithShards(type, stats, shards), digits)
+
   return {
-    health: calcSingle("health", baseHp, stats, shards, 0),
-    shield: calcSingle("shield", baseSh, stats, shards, 0),
-    armor: calcSingle("armor", baseAr, stats, shards, 0),
-    energy: calcSingle("energy", baseEn, stats, shards, 0),
-    sprintSpeed: calcSingle(
-      "sprint_speed",
-      warframe.sprintSpeed ?? 1,
-      stats,
-      shards,
-      2,
-    ),
+    health: withShards("health", baseHp),
+    shield: withShards("shield", baseSh),
+    armor: withShards("armor", baseAr),
+    energy: withShards("energy", baseEn),
+    sprintSpeed: withShards("sprint_speed", warframe.sprintSpeed ?? 1, 2),
     abilityStrength: calcAbility("ability_strength", stats, shards),
     abilityDuration: calcAbility("ability_duration", stats, shards),
     abilityEfficiency: calcAbility("ability_efficiency", stats, shards),
     abilityRange: calcAbility("ability_range", stats, shards),
   }
 }
-
-const shardLabel = (color: string): string =>
-  `${color[0].toUpperCase()}${color.slice(1)} Shard`
 
 /** {@link accumulate} plus the placed shards that feed `statType`. */
 function accumulateWithShards(
@@ -137,29 +127,13 @@ function accumulateWithShards(
     const operation = stat.unit === "%" ? "percent_add" : "flat_add"
     if (operation === "percent_add") acc.percent += amount
     else acc.flat += amount
-    acc.contributions.push({ name: shardLabel(shard.color), amount, operation })
+    acc.contributions.push({
+      name: `${SHARD_COLOR_NAMES[shard.color]} Shard`,
+      amount,
+      operation,
+    })
   }
   return acc
-}
-
-function calcSingle(
-  statType: StatType,
-  base: number,
-  stats: SourcedStat[],
-  shards: (PlacedShard | null)[],
-  digits: number,
-): StatValue {
-  const { percent, flat, contributions } = accumulateWithShards(
-    statType,
-    stats,
-    shards,
-  )
-  const modified = base * (1 + percent / 100) + flat
-  return {
-    base: round(base, digits),
-    modified: round(modified, digits),
-    contributions,
-  }
 }
 
 /** Ability stats are percentages of a 100% base; flat adds don't apply. */

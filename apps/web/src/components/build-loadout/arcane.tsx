@@ -10,7 +10,6 @@ import {
   useState,
 } from "react"
 
-import { StatText } from "@/components/stat-text"
 import {
   InputGroup,
   InputGroupAddon,
@@ -28,7 +27,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { arcaneMaxRank, arcaneStatsAt as statsAt } from "@/lib/build/slot-ranks"
+import { arcaneMaxRank, arcaneStatsAt as statsAt } from "@/lib/build/ranks"
 import { ARCANE_PLACEHOLDER_URL, getImageUrl } from "@/lib/image-url"
 import { cn } from "@/lib/util/utils"
 import { marketUrl, wikiUrl } from "@/lib/util/warframe-links"
@@ -36,42 +35,34 @@ import { marketUrl, wikiUrl } from "@/lib/util/warframe-links"
 import { buildSlotMarker, focusIfSlotFocused } from "./dom-attrs"
 import { BuildItemDetail } from "./item-detail"
 import { useRankHover } from "./rank-hover"
+import { StatText } from "./stat-text"
 
 interface ArcaneCardProps {
   arcane: Arcane
   rank: number
   /** Arcane slot index — identifies this card to the shared rank-hotkey owner. */
-  slotIndex?: number
-  /** Called with -1/+1 when the user presses -/+ while hovering. Caller clamps. */
-  onRankChange?: (delta: -1 | 1) => void
-  onClick?: () => void
-  isSelected?: boolean
-  disableHover?: boolean
-  className?: string
+  slotIndex: number
+  /** The rank keys act on this card while it's hovered (the editor). */
+  rankable: boolean
+  disableHover: boolean
 }
 
 export function ArcaneCard({
   arcane,
   rank: currentRank,
   slotIndex,
-  onRankChange,
-  onClick,
-  isSelected,
-  disableHover = false,
-  className,
+  rankable,
+  disableHover,
 }: ArcaneCardProps) {
   const rankHover = useRankHover()
-  // Rank hotkeys are owned by a single listener in editor-shell; this card just
-  // advertises itself as the hovered target. Arcanes rank on hover only (never
-  // on selection), matching the prior behavior. No-op without a provider.
-  const canRank = !disableHover && !!onRankChange && slotIndex != null
+  const canRank = !disableHover && rankable
 
   // When the picker opens, `disableHover` flips true and both mouse handlers
   // below go undefined — so a stale hover registration could otherwise linger
   // and let `-`/`+` rank this arcane behind the open picker. Clear it
   // explicitly. `clear` is a no-op unless this card is still the active target.
   useEffect(() => {
-    if (disableHover && rankHover && slotIndex != null) {
+    if (disableHover && rankHover) {
       rankHover.clear({ kind: "arcane", index: slotIndex })
     }
   }, [disableHover, rankHover, slotIndex])
@@ -86,24 +77,17 @@ export function ArcaneCard({
     // flex-compressed inside the shorter mobile slot, squeezing the name line
     // until line-clamp's overflow clipped its descenders ("Fury" → "Fur").
     <div
-      className={cn(
-        "bg-card/80 relative flex h-full w-full flex-col items-center overflow-hidden rounded-md select-none",
-        onClick && "cursor-pointer",
-        isSelected &&
-          "ring-primary ring-offset-background ring-2 ring-offset-1",
-        className,
-      )}
+      className="bg-card/80 relative flex h-full w-full flex-col items-center overflow-hidden rounded-md select-none"
       onMouseEnter={
         canRank && rankHover
-          ? () => rankHover.set({ kind: "arcane", index: slotIndex! })
+          ? () => rankHover.set({ kind: "arcane", index: slotIndex })
           : undefined
       }
       onMouseLeave={
         canRank && rankHover
-          ? () => rankHover.clear({ kind: "arcane", index: slotIndex! })
+          ? () => rankHover.clear({ kind: "arcane", index: slotIndex })
           : undefined
       }
-      onClick={onClick}
     >
       <div className="relative mt-1.5 aspect-[80/65] min-h-0 flex-1 overflow-hidden rounded">
         <img
@@ -140,7 +124,7 @@ export function ArcaneCard({
             <div className="text-xs leading-relaxed opacity-80">
               <StatText text={formattedStats} />
             </div>
-            {onRankChange && (
+            {rankable && (
               <div className="border-t border-current/20 pt-1 text-[9px] opacity-50">
                 Press +/- to change rank
               </div>
@@ -156,7 +140,7 @@ interface ArcaneSlotProps {
   options: Arcane[]
   placed?: PlacedArcane | null
   /** This slot's index — forwarded to ArcaneCard for the rank-hotkey owner. */
-  slotIndex?: number
+  slotIndex: number
   /** Placeholder text shown when the slot is empty. Defaults to "Arcane". */
   label?: string
   /** Names of arcanes already placed in sibling slots — dimmed in the picker. */
@@ -165,7 +149,6 @@ interface ArcaneSlotProps {
   onSelect?: () => void
   onPick: (arcane: Arcane) => void
   onRemove?: () => void
-  onRankChange?: (delta: -1 | 1) => void
   readOnly?: boolean
 }
 
@@ -179,7 +162,6 @@ export function ArcaneSlot({
   onSelect,
   onPick,
   onRemove,
-  onRankChange,
   readOnly = false,
 }: ArcaneSlotProps) {
   const [open, setOpen] = useState(false)
@@ -248,7 +230,7 @@ export function ArcaneSlot({
             arcane={placed.arcane}
             rank={placed.rank}
             slotIndex={slotIndex}
-            onRankChange={readOnly ? undefined : onRankChange}
+            rankable={!readOnly}
             disableHover={open}
           />
         ) : (

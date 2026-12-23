@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router"
-import { Heart } from "lucide-react"
+import { Github, Heart } from "lucide-react"
 
-import { Icons } from "@/components/icons"
 import { Link } from "@/components/link"
 import { Button } from "@/components/ui/button"
 import { pageSeo } from "@/lib/seo"
@@ -75,7 +74,7 @@ function AboutPage() {
               }
               nativeButton={false}
             >
-              <Icons.github data-icon="inline-start" />
+              <Github data-icon="inline-start" />
               View on GitHub
             </Button>
           </div>

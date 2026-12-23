@@ -4,6 +4,7 @@ import type {
   BrowseCategory,
   Mod,
 } from "@arsenyx/shared/warframe/types"
+import { formOf } from "@arsenyx/shared/warframe/variants"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 
@@ -24,6 +25,7 @@ import {
   buildSlugsIn,
   buildWideDifferences,
   importableVariants,
+  isBlankBuild,
   variantRoom,
 } from "@/lib/build/merge-builds"
 import { variantDisplayLabel } from "@/lib/build/variants"
@@ -46,7 +48,6 @@ export function MergeBuildsDialog({
   category,
   currentVariants,
   currentExtras,
-  blank,
   sharesForma,
   allMods,
   allArcanes,
@@ -57,9 +58,6 @@ export function MergeBuildsDialog({
   category: BrowseCategory
   currentVariants: SavedVariant[]
   currentExtras: BuildWideExtras
-  /** The build is empty: the added variants replace it, and the first added
-   *  build sets the build-wide settings. */
-  blank: boolean
   /** Variants share this build's forma and shards ("linked"). */
   sharesForma: boolean
   allMods: Mod[]
@@ -78,6 +76,8 @@ export function MergeBuildsDialog({
   const pickedIn = (list: Source[], keys: ReadonlySet<string>) =>
     list.flatMap((s) => s.variants.filter((_, i) => keys.has(key(s, i))))
   const chosen = pickedIn(sources, picked)
+  // An empty build is replaced: the first added build sets its settings.
+  const blank = isBlankBuild(currentVariants)
   const kept = blank ? [] : currentVariants
   const room = variantRoom([...kept, ...chosen])
 
@@ -126,7 +126,7 @@ export function MergeBuildsDialog({
       next.push(source)
       source.variants.forEach((v, i) => {
         const free = variantRoom([...kept, ...pickedIn(next, keys)])
-        if (free(v.formIndex ?? 0) > 0) keys.add(key(source, i))
+        if (free(formOf(v)) > 0) keys.add(key(source, i))
       })
     }
     setSources(next)
@@ -202,7 +202,7 @@ export function MergeBuildsDialog({
                   {s.variants.map((v, i) => {
                     const k = key(s, i)
                     const on = picked.has(k)
-                    const full = !on && room(v.formIndex ?? 0) <= 0
+                    const full = !on && room(formOf(v)) <= 0
                     return (
                       <Label key={k} className="font-normal">
                         <Checkbox
@@ -213,7 +213,7 @@ export function MergeBuildsDialog({
                         {variantDisplayLabel(v, i)}
                         {item.forms && item.forms.length > 1 && (
                           <span className="text-muted-foreground">
-                            {item.forms[v.formIndex ?? 0]?.name}
+                            {item.forms[formOf(v)]?.name}
                           </span>
                         )}
                         {full && (

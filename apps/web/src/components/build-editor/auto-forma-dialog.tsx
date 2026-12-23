@@ -1,8 +1,9 @@
 import {
-  auraSlotId,
   normalSlotId,
   type PlacedMod,
   type SlotId,
+  slotIndex,
+  slotKind,
 } from "@arsenyx/shared/warframe/build-data"
 import type { Polarity } from "@arsenyx/shared/warframe/types"
 import { ArrowRight } from "lucide-react"
@@ -30,7 +31,8 @@ import {
   innatePolarityForSlot,
   type InnatePolarities,
 } from "@/lib/build/polarities"
-import { slotIndex, slotKind } from "@/lib/build/slot-id"
+import { getVisibleSlots } from "@/lib/build/slot-order"
+import { variantDisplayLabel } from "@/lib/build/variants"
 import { cn } from "@/lib/util/utils"
 
 import type { PlanOption } from "./use-auto-forma-planner"
@@ -99,8 +101,6 @@ interface AutoFormaDialogProps {
   activeIndex: number
   innates: InnatePolarities
   layout: BuildLayout
-  /** Normal slots per row, as in the editor's own grid. */
-  columns: 4 | 5
   onApply: (chosen: Pick<PlanOption, "plan" | "scope">) => void
 }
 
@@ -112,7 +112,6 @@ export function AutoFormaDialog({
   activeIndex,
   innates,
   layout,
-  columns,
   onApply,
 }: AutoFormaDialogProps) {
   const [selected, setSelected] = useState(0)
@@ -147,14 +146,9 @@ export function AutoFormaDialog({
       />
     )
   }
-  const topIds: SlotId[] = [
-    ...(layout.auraSlotCount > 0 ? [auraSlotId(0)] : []),
-    ...(placed.stance ? (["stance"] as const) : []),
-    ...(layout.showExilus ? (["exilus"] as const) : []),
-    ...Array.from({ length: Math.max(0, layout.auraSlotCount - 1) }, (_, i) =>
-      auraSlotId(i + 1),
-    ),
-  ]
+  const topIds = getVisibleSlots(layout).filter(
+    (id) => slotKind(id) !== "normal" && (id !== "stance" || placed.stance),
+  )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -214,7 +208,7 @@ export function AutoFormaDialog({
                   active={i === shown}
                   onClick={() => setPreviewed(i)}
                 >
-                  {variants[i].label || `Variant ${i + 1}`}
+                  {variantDisplayLabel(variants[i], i)}
                 </VariantTab>
               ))}
             </div>
@@ -227,7 +221,7 @@ export function AutoFormaDialog({
           <div
             className={cn(
               "grid grid-cols-2 gap-2",
-              columns === 5 ? "sm:grid-cols-5" : "sm:grid-cols-4",
+              layout.columns === 5 ? "sm:grid-cols-5" : "sm:grid-cols-4",
             )}
           >
             {innates.normal.map((_, i) => tile(normalSlotId(i)))}

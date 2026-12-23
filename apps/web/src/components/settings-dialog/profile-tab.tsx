@@ -13,20 +13,7 @@ import { Input } from "@/components/ui/input"
 import { UserAvatar } from "@/components/user-avatar"
 import { authClient, type SessionUser } from "@/lib/auth-client"
 
-import { SignedOutNotice } from "./shared"
-
-export function ProfilePanel() {
-  const { data: session } = authClient.useSession()
-  const user = session?.user
-
-  if (!user) {
-    return <SignedOutNotice message="Sign in to edit your profile." />
-  }
-
-  return <ProfileForm key={user.id} user={user} />
-}
-
-function ProfileForm({ user }: { user: SessionUser }) {
+export function ProfilePanel({ user }: { user: SessionUser }) {
   const initial = user.displayUsername ?? user.username ?? ""
   const [displayUsername, setDisplayUsername] = React.useState(initial)
 

@@ -37,7 +37,7 @@ export const Route = createFileRoute("/_app/profile/$username")({
       description:
         loaderData?.bio ?? `Warframe builds shared by ${name} on Arsenyx.`,
       canonicalPath: `/profile/${params.username}`,
-      image: loaderData?.image ?? undefined,
+      image: loaderData?.image,
     })
   },
   component: ProfilePage,
@@ -115,13 +115,10 @@ function ProfileHeader({ profile }: { profile: Profile }) {
 }
 
 function ProfileOrgs({ orgs }: { orgs: Profile["orgs"] }) {
-  // ?? [] guards the deploy-skew window where the web Worker ships before
-  // the API Worker and cached responses lack the orgs field.
-  const items = orgs ?? []
-  if (items.length === 0) return null
+  if (orgs.length === 0) return null
   return (
     <div className="flex flex-wrap gap-1.5">
-      {items.map((org) => (
+      {orgs.map((org) => (
         <Link
           key={org.id}
           href={`/org/${org.slug}`}

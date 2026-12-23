@@ -280,6 +280,112 @@ describe("diffBuildData", () => {
     ])
   })
 
+  it.each([
+    ["Amp", { operatorAmp: "sirocco" }, "Mote Amp → Sirocco"],
+    ["Focus school", { focusSchool: "zenurik" }, "none → Zenurik"],
+    ["Deployment", { deploymentContext: "archwing" }, "atmospheric → archwing"],
+    ["Form", { formIndex: 1 }, "changed"],
+    ["Incarnon", { incarnonPerks: [null, "Perk"] }, "perks changed"],
+  ])("reports a %s change", (label, change, detail) => {
+    expect(diffBuildData(doc({}), doc(change))).toEqual([
+      { op: "modify", scope: "Steel Path", label, detail },
+    ])
+  })
+
+  it("reports a rerolled riven and a new Alternate", () => {
+    const riven = (stat: string, extra = {}) => ({
+      n0: {
+        mod: {
+          name: "Riven Mod",
+          rivenStats: { positives: [{ stat, value: 1 }], negatives: [] },
+        },
+        rank: 8,
+        ...extra,
+      },
+    })
+    const before = doc({ slots: riven("Damage") })
+    const after = doc({ slots: riven("Zoom", { alternate: mod("Serration") }) })
+    expect(diffBuildData(before, after)).toEqual([
+      {
+        op: "modify",
+        scope: "Steel Path",
+        label: "Riven Mod",
+        detail: "riven changed, alternate Serration",
+      },
+    ])
+  })
+
+  it("ignores the key order the database gives a riven's stats", () => {
+    const riven = (positive: object) =>
+      doc({
+        slots: {
+          n0: {
+            mod: { name: "R", rivenStats: { positives: [positive] } },
+            rank: 8,
+          },
+        },
+      })
+    expect(
+      diffBuildData(
+        riven({ stat: "Zoom", value: 1 }),
+        riven({ value: 1, stat: "Zoom" }),
+      ),
+    ).toEqual([{ op: "info", label: "No loadout changes" }])
+  })
+
+  // What the editor fills in when it loads an old build and saves it back.
+  it("logs nothing when an old build is re-saved untouched", () => {
+    const shard = { color: "azure", stat: "Health", tauforged: false }
+    const shards = [shard, null, null, null, null]
+    const forma = { "aura-0": "madurai" }
+    const variant = (id: string) => ({ id, label: id, slots: {}, arcanes: [] })
+    const before = {
+      shards: [shard],
+      formaPolarities: { aura: "madurai" },
+      variants: [variant("a"), variant("b")],
+    }
+    const saved = {
+      shards,
+      formaPolarities: forma,
+      helminth: {},
+      incarnonPerks: [],
+      deploymentContext: "atmospheric",
+    }
+    const after = {
+      ...saved,
+      hasReactor: true,
+      variantMode: "linked",
+      variants: before.variants.map((v) => ({ ...v, ...saved })),
+    }
+    expect(diffBuildData(before, after)).toEqual([
+      { op: "info", label: "No loadout changes" },
+    ])
+    expect(
+      diffBuildData({ slots: {} }, { slots: {}, shards: Array(5).fill(null) }),
+    ).toEqual([{ op: "info", label: "No loadout changes" }])
+  })
+
+  it("never throws on malformed containers", () => {
+    const junk = [null, 3, "x", [], [null], ["x"], { a: null }, { a: [3] }]
+    for (const key of [
+      "slots",
+      "arcanes",
+      "shards",
+      "formaPolarities",
+      "helminth",
+      "incarnonPerks",
+      "formShards",
+      "variants",
+      "formIndex",
+      "variantMode",
+    ])
+      for (const value of junk)
+        for (const bad of [{ [key]: value }, doc({ [key]: value })]) {
+          expect(diffBuildData(bad, doc({})).length).toBeGreaterThan(0)
+          expect(diffBuildData(doc({}), bad).length).toBeGreaterThan(0)
+        }
+  })
+
   const twoVariants = (
     mode: string | undefined,
     second: Record<string, unknown>,

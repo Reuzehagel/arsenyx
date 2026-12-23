@@ -1,7 +1,11 @@
 import { SITE_URL } from "@arsenyx/shared/seo/site"
 import type { SavedBuildData } from "@arsenyx/shared/warframe/build-data"
-import type { OverframeScrapeResponse } from "@arsenyx/shared/warframe/overframe-wire"
+import type {
+  OverframeScrapeResponse,
+  OverframeTarget,
+} from "@arsenyx/shared/warframe/overframe-wire"
 import type { BrowseCategory, BrowseItem } from "@arsenyx/shared/warframe/types"
+import { getVariants } from "@arsenyx/shared/warframe/variants"
 import {
   useMutation,
   useQuery,
@@ -19,7 +23,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Textarea } from "@/components/ui/textarea"
 import { requireUser } from "@/lib/auth-guards"
 import { computeFormaCount } from "@/lib/build/forma-count"
-import { getVariants, loadBuildData } from "@/lib/codec/build-codec-adapter"
+import { loadBuildData } from "@/lib/codec/build-codec-adapter"
 import { saveImportDraft } from "@/lib/drafts"
 import { applyOverframeScrape, matchOverframeItem } from "@/lib/overframe"
 import {
@@ -32,13 +36,16 @@ import {
 } from "@/lib/overframe/paste"
 import { mergeImportIntoBuild, variantOwnsGuide } from "@/lib/overframe/resync"
 import { arcanesQuery } from "@/lib/queries/arcanes-query"
-import { buildKeys, editedBuildQuery } from "@/lib/queries/build-query"
+import { editedBuildQuery } from "@/lib/queries/build-query"
 import { helminthQuery } from "@/lib/queries/helminth-query"
 import { itemQuery } from "@/lib/queries/item-query"
 import { itemsIndexQuery } from "@/lib/queries/items-index-query"
 import { modsQuery } from "@/lib/queries/mods-query"
+import {
+  overframeTargetsQuery,
+  useLinkOverframeBuild,
+} from "@/lib/queries/overframe-query"
 import { pageSeo } from "@/lib/seo"
-import { apiCall } from "@/lib/util/api-client"
 import { copyToClipboard } from "@/lib/util/clipboard"
 import { cn } from "@/lib/util/utils"
 
@@ -280,6 +287,7 @@ function ImportResult({
 
   const queryClient = useQueryClient()
   const overframeId = result.source.buildId
+  const link = useLinkOverframeBuild(overframeId)
 
   // Re-sync, step 1: the target build's saved data, to pick a variant from.
   const loadSaved = async (slug: string) => {
@@ -298,18 +306,14 @@ function ImportResult({
   // Step 2: link this Overframe build to the variant, merge the import into
   // it, and open the editor on it to review before saving.
   const onUpdateBuild = async (
-    target: ResyncTarget,
+    target: OverframeTarget,
     saved: SavedBuildData,
     index: number,
     replaceGuide: boolean,
   ) => {
     const variantId = getVariants(saved)[index].id
     if (target.linkedVariantId !== variantId) {
-      await apiCall(`/imports/overframe/${overframeId}/link`, {
-        method: "PUT",
-        json: { slug: target.slug, variantId },
-        codes: { default: "Couldn't link the build" },
-      })
+      await link.mutateAsync({ slug: target.slug, variantId })
     }
     const guide = replaceGuide ? applied.guideDescription : undefined
     const onVariant = variantOwnsGuide(saved, index)
@@ -453,12 +457,6 @@ function ImportResult({
   )
 }
 
-type ResyncTarget = {
-  slug: string
-  name: string
-  linkedVariantId: string | null
-}
-
 /** The caller's builds of this item that the import can update, linked first.
  *  A build with several variants asks which one to update. */
 function ResyncTargets({
@@ -473,20 +471,14 @@ function ResyncTargets({
   hasGuide: boolean
   loadSaved: (slug: string) => Promise<SavedBuildData>
   onUpdate: (
-    target: ResyncTarget,
+    target: OverframeTarget,
     saved: SavedBuildData,
     index: number,
     replaceGuide: boolean,
   ) => Promise<void>
 }) {
   const [replaceGuide, setReplaceGuide] = useState(false)
-  const { data } = useQuery({
-    queryKey: buildKeys.overframeTargets(overframeId, itemUniqueName),
-    queryFn: () =>
-      apiCall<{ builds: ResyncTarget[] }>(
-        `/imports/overframe/${overframeId}/targets?item=${encodeURIComponent(itemUniqueName)}`,
-      ),
-  })
+  const { data } = useQuery(overframeTargetsQuery(overframeId, itemUniqueName))
   const [picking, setPicking] = useState<{
     slug: string
     saved: SavedBuildData
@@ -496,7 +488,7 @@ function ResyncTargets({
       target,
       index,
     }: {
-      target: ResyncTarget
+      target: OverframeTarget
       index?: number
     }) => {
       if (index !== undefined && picking?.slug === target.slug)

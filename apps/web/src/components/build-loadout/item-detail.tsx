@@ -1,7 +1,8 @@
 import { ExternalLink } from "lucide-react"
 
-import { StatText } from "@/components/stat-text"
 import { cn } from "@/lib/util/utils"
+
+import { StatText } from "./stat-text"
 
 interface BuildItemDetailProps {
   name: string

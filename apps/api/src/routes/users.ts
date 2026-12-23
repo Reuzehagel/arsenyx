@@ -2,6 +2,7 @@ import { LIST_DEFAULT_SORTS } from "@arsenyx/shared/api/build-list"
 import type {
   Profile,
   ProfileDirectoryItem,
+  ProfileDirectoryResponse,
   ProfileOrg,
   ProfileStats,
 } from "@arsenyx/shared/api/users"
@@ -9,20 +10,22 @@ import { Hono } from "hono"
 
 import { prisma, sql } from "../db"
 import { Prisma } from "../generated/prisma/client"
-import { edgeCache } from "../lib/edge-cache"
+import { edgeCache, LIST_TTL } from "../lib/edge-cache"
 import { enforceAnonSearchLimit } from "../middleware/rate-limit"
-import { BUILD_USER_SELECT, parseListQuery, runList } from "./_build-list"
+import {
+  BUILD_ORG_SELECT,
+  BUILD_USER_SELECT,
+  parseListQuery,
+  runList,
+} from "./_build-list"
 import { AUTHORED_PUBLIC_BUILD, userPublicScope } from "./_build-visibility"
-import { directoryPage, directoryQuery, matchAny } from "./_query"
-import { LIST_TTL } from "./builds"
+import { columnsSql, directoryPage, directoryQuery, matchAny } from "./_query"
 
 export const users = new Hono()
 
 const DIRECTORY_PAGE = 20
 
-/** The user columns behind a public profile card. The SQL column list below
- *  is generated from these keys (compile-time literals), so the plain-SQL
- *  profile read and the Prisma directory read can't drift. */
+/** The user columns behind a public profile card. */
 const PROFILE_SELECT = {
   ...BUILD_USER_SELECT,
   bio: true,
@@ -34,12 +37,6 @@ const PROFILE_SELECT = {
 } as const
 
 type ProfileRow = Prisma.UserGetPayload<{ select: typeof PROFILE_SELECT }>
-
-const PROFILE_COLUMNS_SQL = Prisma.raw(
-  Object.keys(PROFILE_SELECT)
-    .map((k) => `"${k}"`)
-    .join(", "),
-)
 
 function toProfileCard(u: ProfileRow) {
   return {
@@ -126,7 +123,14 @@ users.get("/", edgeCache({ maxAge: LIST_TTL }), async (c) => {
     ...toProfileCard(u),
     buildCount: u._count.builds,
   }))
-  return c.json(directoryPage("users", items, total, dir))
+  return c.json(
+    directoryPage(
+      "users",
+      items,
+      total,
+      dir,
+    ) satisfies ProfileDirectoryResponse,
+  )
 })
 
 users.get("/:username", async (c) => {
@@ -137,7 +141,7 @@ users.get("/:username", async (c) => {
 
   // Plain SQL rather than Prisma: no PrismaClient is built for a profile read.
   const [user] = await sql<ProfileRow & { isBanned: boolean }>(Prisma.sql`
-    SELECT ${PROFILE_COLUMNS_SQL}, "isBanned" FROM users WHERE username = ${username}
+    SELECT ${columnsSql(PROFILE_SELECT)}, "isBanned" FROM users WHERE username = ${username}
   `)
   if (!user || user.isBanned) return c.json({ error: "not_found" }, 404)
 
@@ -150,7 +154,7 @@ users.get("/:username", async (c) => {
     FROM builds WHERE ${userPublicScope(user.id).baseFilter}
   `)
   const orgs = await sql<ProfileOrg>(Prisma.sql`
-    SELECT o.id, o.name, o.slug, o.image, o.verified, m.role
+    SELECT ${columnsSql(BUILD_ORG_SELECT, "o")}, m.role
     FROM organization_members m
     JOIN organizations o ON o.id = m."organizationId"
     WHERE m."userId" = ${user.id}

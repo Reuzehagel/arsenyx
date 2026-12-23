@@ -7,8 +7,7 @@ can't get from DE PublicExport or wiki Lua directly:
   update version), not a calendar date. Resolving update → date is
   wiki-only data scattered across per-update pages. We could scrape
   those, but the resulting map is small and changes monotonically —
-  easier to snapshot. Bootstrapped from the legacy `items-index.json`
-  at the branch base.
+  easier to snapshot.
 - **vaulted** — Prime gear rotates in/out of relic drop tables. DE's
   PublicExport doesn't expose vault state and the wiki Lua modules don't
   carry it either. Two sources contribute:
@@ -35,8 +34,6 @@ matches how the wiki Vault page is structured.
 - New item added in a DE update: append `"Foo Prime": {"releaseDate":
   "YYYY-MM-DD"}` (date from the patch notes).
 - Prime vaults or unvaults: flip `vaulted: true` / drop the field.
-  Re-run the wiki extraction via the snapshot script if you're doing a
-  bulk refresh.
 
 Names that don't match any v2 item are reported during build but not
 fatal — they're just dead entries (e.g. a Prime that got renamed in

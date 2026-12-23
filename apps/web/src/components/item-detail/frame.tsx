@@ -25,11 +25,7 @@ export function ItemDetailBreadcrumb({
     <Breadcrumb>
       <BreadcrumbList>
         <BreadcrumbItem>
-          <BreadcrumbLink
-            render={
-              <RouterLink to="/browse" search={{ category: "warframes" }} />
-            }
-          >
+          <BreadcrumbLink render={<RouterLink to="/browse" />}>
             Browse
           </BreadcrumbLink>
         </BreadcrumbItem>

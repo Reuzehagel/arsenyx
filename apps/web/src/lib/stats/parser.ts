@@ -2,16 +2,11 @@ import { clamp } from "@arsenyx/shared/util/math"
 import { isFlatRivenStat } from "@arsenyx/shared/warframe/rivens"
 import type { Arcane, Mod, RivenStats } from "@arsenyx/shared/warframe/types"
 
-import {
-  type ConditionLabel,
-  type ParsedStat,
-  type StatType,
-  DAMAGE_TYPE_COLORS,
-} from "./types"
+import { type ParsedStat, type StatType, DAMAGE_TYPE_COLORS } from "./types"
 
 type ConditionInfo =
   | { isConditional?: undefined }
-  | { isConditional: true; maxStacks?: number; condition?: ConditionLabel }
+  | { isConditional: true; maxStacks?: number }
 
 const COLOR_TAG_PATTERN = /([+-]?\d+(?:\.\d+)?)\s*%\s*<([A-Z_]+)>([A-Za-z]+)/g
 // A parenthetical note ends the stat name: "+220% Critical Chance (x2 for
@@ -127,19 +122,6 @@ const CONDITIONAL_PATTERNS = [
 const STACK_PATTERN = /stacks? up to (\d+(?:\.\d+)?)(%)?/i
 const FIRST_PERCENT_PATTERN = /(\d+(?:\.\d+)?)\s*%/
 
-const CONDITION_LABELS: Record<string, ConditionLabel> = {
-  "on kill": "On Kill",
-  "on hit": "On Hit",
-  "when damaged": "When Damaged",
-  "after reload": "After Reload",
-  "after headshot": "After Headshot",
-}
-
-const CONDITION_LABEL_PATTERN = new RegExp(
-  `^(${Object.keys(CONDITION_LABELS).join("|")})`,
-  "i",
-)
-
 function detectCondition(statString: string): ConditionInfo {
   if (!CONDITIONAL_PATTERNS.some((p) => p.test(statString))) return {}
   const stackMatch = statString.match(STACK_PATTERN)
@@ -152,11 +134,7 @@ function detectCondition(statString: string): ConditionInfo {
     )
     maxStacks = perStack > 0 ? Math.round(maxStacks / perStack) : undefined
   }
-  const labelMatch = statString.match(CONDITION_LABEL_PATTERN)
-  const condition = labelMatch
-    ? CONDITION_LABELS[labelMatch[1].toLowerCase()]
-    : undefined
-  return { isConditional: true, maxStacks, condition }
+  return { isConditional: true, maxStacks }
 }
 
 export interface PlacedModInput {
@@ -169,59 +147,39 @@ export interface PlacedArcaneInput {
   rank: number
 }
 
-const modCache = new WeakMap<Mod, Map<number, ParsedStat[]>>()
+const levelCache = new WeakMap<Mod | Arcane, Map<number, ParsedStat[]>>()
 
-/** Parse all stat effects from a placed mod at its current rank. */
-export function parseModStats(input: PlacedModInput): ParsedStat[] {
-  const { mod, rank } = input
-
-  // Rivens: synthesize stat strings from rivenStats instead of levelStats.
-  if (mod.rivenStats) {
-    return parseRivenStats(mod.rivenStats)
-  }
-
-  let perRank = modCache.get(mod)
+/** Stats of the item's own text at `rank`, clamped to its level data. */
+function parseLevelStats(item: Mod | Arcane, rank: number): ParsedStat[] {
+  let perRank = levelCache.get(item)
   if (!perRank) {
     perRank = new Map()
-    modCache.set(mod, perRank)
+    levelCache.set(item, perRank)
   }
-  const cached = perRank.get(rank)
-  if (cached) return cached
-
-  const results: ParsedStat[] = []
-  const levels = mod.levelStats
-  if (levels && levels.length > 0) {
-    const rankIndex = clamp(rank, 0, levels.length - 1)
-    const levelData = levels[rankIndex]
-    if (levelData?.stats) results.push(...parseStatList(levelData.stats))
+  let stats = perRank.get(rank)
+  if (!stats) {
+    const levels = item.levelStats ?? []
+    stats = parseStatList(
+      levels[clamp(rank, 0, levels.length - 1)]?.stats ?? [],
+    )
+    perRank.set(rank, stats)
   }
-  perRank.set(rank, results)
-  return results
+  return stats
 }
 
-const arcaneCache = new WeakMap<Arcane, Map<number, ParsedStat[]>>()
+/** Parse all stat effects from a placed mod at its current rank. */
+export function parseModStats({ mod, rank }: PlacedModInput): ParsedStat[] {
+  return mod.rivenStats
+    ? parseRivenStats(mod.rivenStats)
+    : parseLevelStats(mod, rank)
+}
 
 /** Parse stat effects from a placed arcane (same levelStats shape as mods). */
-export function parseArcaneStats(input: PlacedArcaneInput): ParsedStat[] {
-  const { arcane, rank } = input
-
-  let perRank = arcaneCache.get(arcane)
-  if (!perRank) {
-    perRank = new Map()
-    arcaneCache.set(arcane, perRank)
-  }
-  const cached = perRank.get(rank)
-  if (cached) return cached
-
-  const out: ParsedStat[] = []
-  const levels = arcane.levelStats
-  if (levels && levels.length > 0) {
-    const rankIndex = clamp(rank, 0, levels.length - 1)
-    const levelData = levels[rankIndex]
-    if (levelData?.stats) out.push(...parseStatList(levelData.stats))
-  }
-  perRank.set(rank, out)
-  return out
+export function parseArcaneStats({
+  arcane,
+  rank,
+}: PlacedArcaneInput): ParsedStat[] {
+  return parseLevelStats(arcane, rank)
 }
 
 /** Range, Punch Through, Combo Duration and Initial Combo roll as flat
@@ -303,6 +261,8 @@ export function parseStatString(statString: string): ParsedStat[] {
     const clauseLower = clause.toLowerCase()
     if (clauseLower.includes("squadmates")) continue
     if (clauseLower.includes("squad's companions")) continue
+    // Corrosive Projection, Shield Disruption: the enemy's stat, not ours.
+    if (/^enem(?:y|ies)\b.*\blose\b/.test(clauseLower)) continue
     // Scales with something we don't model (Primary Compression: "… for
     // every 1m radius lost").
     if (clauseLower.includes("for every")) continue
@@ -335,7 +295,6 @@ function parseClauseInto(
         type: damageType as StatType,
         value,
         operation: "percent_add",
-        damageType,
         ...cond,
       })
     }
@@ -382,9 +341,7 @@ export interface SourcedStat extends ParsedStat {
 
 interface CollectOptions {
   setMultiplierFor?: (modName: string) => number
-  /** When true, conditional stats apply at full stacks (maxStacks × value).
-   * When false (default), conditional stats are omitted from the running
-   * total — they are shown separately in the contributions list instead. */
+  /** See {@link resolveConditional}. */
   showMaxStacks?: boolean
 }
 
@@ -392,6 +349,17 @@ interface Source {
   stats: ParsedStat[]
   sourceName: string
   mult: number
+}
+
+/** Situational stats count only with "Max stacks" on, and then at full stacks.
+ *  Null when the stat doesn't count. */
+export function resolveConditional<T extends ParsedStat>(
+  stat: T,
+  showMaxStacks: boolean,
+): T | null {
+  if (!stat.isConditional) return stat
+  if (!showMaxStacks) return null
+  return { ...stat, value: stat.value * (stat.maxStacks || 1) }
 }
 
 /** Flatten mods + arcanes into a single list tagged with source names. */
@@ -419,13 +387,10 @@ export function collectSourcedStats(
 
   const out: SourcedStat[] = []
   for (const { stats, sourceName, mult } of sources) {
-    for (const s of stats) {
-      if (s.isConditional && !showMax) continue
-      const stacks = s.isConditional && s.maxStacks ? s.maxStacks : 1
-      const value =
-        s.operation === "percent_add"
-          ? s.value * mult * stacks
-          : s.value * stacks
+    for (const parsed of stats) {
+      const s = resolveConditional(parsed, showMax)
+      if (!s) continue
+      const value = s.operation === "percent_add" ? s.value * mult : s.value
       out.push({ ...s, value, sourceName })
     }
   }

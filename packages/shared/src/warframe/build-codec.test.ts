@@ -1,22 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import { decodeBuildDoc, encodeBuildDoc } from "./build-codec"
-import type { BuildDoc, BuildVariant } from "./build-doc"
-import type { ModSlot } from "./types"
-
-function emptyAuraSlot(i: number): ModSlot {
-  return { id: `aura-${i}`, type: "aura" }
-}
-function emptyNormalSlot(i: number): ModSlot {
-  return { id: `normal-${i}`, type: "normal" }
-}
+import type { BuildDoc, BuildVariant, ModSlot } from "./build-doc"
 
 function makeVariant(overrides: Partial<BuildVariant> = {}): BuildVariant {
   return {
     id: "v0",
     label: "Main",
-    auraSlots: [emptyAuraSlot(0)],
-    normalSlots: Array.from({ length: 8 }, (_, i) => emptyNormalSlot(i)),
+    auraSlots: [{}],
+    normalSlots: Array.from({ length: 8 }, () => ({})),
     arcaneSlots: [],
     shardSlots: [],
     ...overrides,
@@ -26,7 +18,6 @@ function makeVariant(overrides: Partial<BuildVariant> = {}): BuildVariant {
 function makeDoc(variants: BuildVariant[]): BuildDoc {
   return {
     itemUniqueName: "/Lotus/Powersuits/Excalibur/Excalibur",
-    itemName: "Excalibur",
     itemCategory: "warframes",
     hasReactor: true,
     variants,
@@ -220,7 +211,7 @@ describe("encodeBuildDoc / decodeBuildDoc round-trip", () => {
 
   it("round-trips kitgunComponents on single- and multi-variant docs", () => {
     const kitgunComponents = { grip: "Haymaker", loader: "Splat" }
-    // Single variant → v1 path (encodeBuild → shared meta `kc`).
+    // Single variant → v1.
     const single = decodeBuildDoc(
       encodeBuildDoc({ ...makeDoc([makeVariant()]), kitgunComponents }),
     )!
@@ -241,6 +232,14 @@ describe("encodeBuildDoc / decodeBuildDoc round-trip", () => {
   it("omits kitgunComponents when absent", () => {
     const decoded = decodeBuildDoc(encodeBuildDoc(makeDoc([makeVariant()])))!
     expect(decoded.kitgunComponents).toBeUndefined()
+  })
+
+  it("drops an invalid Amp from a link", () => {
+    const amp = (operatorAmp: string) =>
+      decodeBuildDoc(encodeBuildDoc(makeDoc([makeVariant({ operatorAmp })])))!
+        .variants[0].operatorAmp
+    expect(amp("5-4-7")).toBe("5-4-7")
+    expect(amp("9-9-9")).toBeUndefined()
   })
 
   it("returns null for garbage input", () => {
@@ -264,8 +263,8 @@ describe("decodeBuildDoc rejects / sanitizes crafted links", () => {
     const doc = makeDoc([
       makeVariant({
         arcaneSlots: [
-          { uniqueName: "/a", name: "", rank: 99 },
-          { uniqueName: "/b", name: "", rank: -3 },
+          { uniqueName: "/a", rank: 99 },
+          { uniqueName: "/b", rank: -3 },
         ],
       }),
     ])
@@ -277,16 +276,11 @@ describe("decodeBuildDoc rejects / sanitizes crafted links", () => {
 describe("riven marker", () => {
   it("round-trips checkedAgainstRanges and leaves old rivens unmarked", () => {
     const riven = (checked: boolean): ModSlot => ({
-      id: "normal-0",
-      type: "normal",
       mod: {
         uniqueName: "/riven",
-        name: "Riven Mod",
         polarity: "madurai",
         baseDrain: 18,
-        fusionLimit: 8,
         rank: 8,
-        rarity: "Riven",
         rivenStats: {
           positives: [{ stat: "Multishot", value: 100 }],
           negatives: [],

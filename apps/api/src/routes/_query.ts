@@ -1,14 +1,11 @@
-// Shared query-string parsers for paginated list routes.
+// Shared query pieces: query-string parsers for paginated list routes, and SQL
+// column lists generated from Prisma selects.
 
+import { MAX_PAGE } from "@arsenyx/shared/api/build-list"
+import type { DirectoryEnvelope } from "@arsenyx/shared/api/common"
 import { SEARCH_Q_MAX } from "@arsenyx/shared/api/limits"
 
-// Hard ceiling on `?page`. Pagination is OFFSET-based (`skip = (page-1) * limit`
-// in _build-list.ts), so an unbounded page number lets an anonymous caller ask
-// Postgres to walk and discard millions of rows per request — the cheapest way
-// to burn PlanetScale compute through a public endpoint. At the 24-row
-// LIST_LIMIT this still exposes 12k rows deep, far past any real result set
-// (and past what crawlers walk), so it costs nothing legitimate.
-const MAX_PAGE = 500
+import { Prisma } from "../generated/prisma/client"
 
 export function parsePage(v: string | undefined): number {
   const n = parseInt(v ?? "1", 10)
@@ -63,11 +60,8 @@ export function directoryPage<K extends string, T>(
   total: number,
   { page, limit }: { page: number; limit: number },
 ) {
-  return { [key]: items, total, page, limit } as Record<K, T[]> & {
-    total: number
-    page: number
-    limit: number
-  }
+  return { [key]: items, total, page, limit } as Record<K, T[]> &
+    DirectoryEnvelope
 }
 
 /** Case-insensitive substring match of `q` on any of `fields`; no filter when
@@ -82,4 +76,28 @@ export function matchAny<F extends string>(q: string | undefined, fields: F[]) {
         },
     ),
   }
+}
+
+const scalarKeys = (select: Record<string, unknown>) =>
+  Object.keys(select).filter((k) => select[k] === true)
+
+/** The scalar columns of a Prisma select as a SQL column list, so a plain-SQL
+ *  read returns the same row as the Prisma one. Selects are compile-time
+ *  constants, never input, so Prisma.raw is safe. */
+export function columnsSql(select: Record<string, unknown>, alias?: string) {
+  const prefix = alias ? `${alias}.` : ""
+  return Prisma.raw(
+    scalarKeys(select)
+      .map((k) => `${prefix}"${k}"`)
+      .join(", "),
+  )
+}
+
+/** {@link columnsSql} as one json object, for a joined relation. */
+export function jsonObjectSql(select: Record<string, unknown>, alias: string) {
+  return Prisma.raw(
+    `json_build_object(${scalarKeys(select)
+      .map((k) => `'${k}', ${alias}."${k}"`)
+      .join(", ")})`,
+  )
 }

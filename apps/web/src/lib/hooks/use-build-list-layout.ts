@@ -2,13 +2,13 @@ import { useSyncExternalStore } from "react"
 
 import { STORAGE_KEYS, storageGet, storageSet } from "@/lib/util/storage"
 
-export type BuildLayout = "cards" | "rows"
+export type BuildListLayout = "cards" | "rows"
 
 const STORAGE_KEY = STORAGE_KEYS.buildLayout
 const EVENT = "arsenyx:build-layout-change"
-const DEFAULT: BuildLayout = "cards"
+const DEFAULT: BuildListLayout = "cards"
 
-function read(): BuildLayout {
+function read(): BuildListLayout {
   const raw = storageGet(STORAGE_KEY)
   return raw === "rows" || raw === "cards" ? raw : DEFAULT
 }
@@ -25,9 +25,12 @@ function subscribe(cb: () => void) {
   }
 }
 
-export function useBuildLayout(): [BuildLayout, (next: BuildLayout) => void] {
+export function useBuildListLayout(): [
+  BuildListLayout,
+  (next: BuildListLayout) => void,
+] {
   const layout = useSyncExternalStore(subscribe, read, () => DEFAULT)
-  const set = (next: BuildLayout) => {
+  const set = (next: BuildListLayout) => {
     // Same-tab listeners fire even when the write fails.
     storageSet(STORAGE_KEY, next)
     window.dispatchEvent(new Event(EVENT))

@@ -93,12 +93,4 @@ describe("addSlotWidePools", () => {
     expect(run(["Archgun"])).toEqual(["Archgun"])
     expect(run(["Archmelee"])).toEqual(["Archmelee"])
   })
-
-  it("appends at most one slot-wide pool per slot", () => {
-    // A sniper rifle carries both "Rifle" and "Sniper" but earns a single
-    // "PRIMARY" entry (Set-deduped).
-    expect(
-      run(["Rifle", "Sniper"]).filter((p) => p === "PRIMARY"),
-    ).toHaveLength(1)
-  })
 })

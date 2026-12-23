@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
+import { Github } from "lucide-react"
 import { useEffect, useState } from "react"
 
-import { Icons } from "@/components/icons"
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -63,7 +63,7 @@ function SignInPage() {
           disabled={isPending || !!session}
           className="w-full"
         >
-          <Icons.github data-icon="inline-start" />
+          <Github data-icon="inline-start" />
           Continue with GitHub
         </Button>
 
