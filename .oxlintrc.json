@@ -33,7 +33,6 @@
     "typescript/no-unnecessary-boolean-literal-compare": "off"
   },
   "ignorePatterns": [
-    "build/",
     "node_modules/",
     "src/generated/",
     "src/components/ui/",

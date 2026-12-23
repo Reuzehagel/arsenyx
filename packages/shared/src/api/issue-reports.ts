@@ -41,7 +41,7 @@ export interface IssueReportContext {
   viewport?: string
   /** The catalog version (`__DATA_VERSION__`). */
   dataVersion?: string
-  /** The deployed app bundle, from the entry script's hashed filename. */
+  /** The deployed web build: `build` in its /version.json. */
   appBuild?: string
 }
 

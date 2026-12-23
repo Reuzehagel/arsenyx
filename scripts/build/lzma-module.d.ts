@@ -1,4 +1,5 @@
-// `lzma` ships no types; this covers the one call lzma.ts makes.
+// `lzma` ships no types; this covers the one call lzma.ts makes. Not named
+// lzma.d.ts: tsconfig globs skip a .d.ts that sits next to a same-named .ts.
 declare module "lzma" {
   type DecompressResult = Uint8Array | string
   const lzma: {

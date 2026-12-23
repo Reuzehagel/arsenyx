@@ -44,7 +44,7 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { authClient } from "@/lib/auth-client"
-import { entryHref } from "@/lib/hooks/use-app-update"
+import { loadedBuildId } from "@/lib/hooks/use-app-update"
 import { myReportsQuery, useSubmitReport } from "@/lib/queries/report-query"
 import { EXTERNAL_LINKS } from "@/lib/util/constants"
 import { relativeTime } from "@/lib/util/relative-time"
@@ -59,14 +59,11 @@ const KIND_ITEMS = Object.entries(ISSUE_REPORT_KINDS).map(([value, k]) => ({
 /** Browser details attached to every report, so it can be reproduced. Read
  *  at send time: the window may have been resized since the dialog opened. */
 function reportContext(): IssueReportContext {
-  // Dev serves unhashed entries (`/@vite/client`, `/src/main.tsx`), which name
-  // no build; in production it's e.g. "/assets/index-Dk3a9.js" → "index-Dk3a9".
-  const entry = import.meta.env.PROD ? entryHref(document) : null
   return {
     userAgent: navigator.userAgent,
     viewport: `${window.innerWidth}x${window.innerHeight}`,
     dataVersion: __DATA_VERSION__,
-    appBuild: entry?.split("/").pop()?.replace(/\.js$/, ""),
+    appBuild: loadedBuildId() ?? undefined,
   }
 }
 

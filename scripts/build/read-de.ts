@@ -29,8 +29,8 @@ import type {
 } from "./de-types"
 import { RAW_DE_DIR as DE_DIR } from "./paths"
 
-function readFile<T>(name: string): T {
-  return JSON.parse(readFileSync(resolve(DE_DIR, name), "utf8")) as T
+function readFile(name: string): unknown {
+  return JSON.parse(readFileSync(resolve(DE_DIR, name), "utf8"))
 }
 
 // ---------------------------------------------------------------------------
@@ -50,7 +50,7 @@ export const KNOWN_PRODUCT_CATEGORIES = new Set([
 ])
 
 export function readDeWeapons(): DeWeapon[] {
-  const raw = readFile<{ ExportWeapons: DeWeapon[] }>("ExportWeapons_en.json")
+  const raw = readFile("ExportWeapons_en.json") as { ExportWeapons: DeWeapon[] }
   return raw.ExportWeapons ?? []
 }
 
@@ -60,7 +60,7 @@ export function readDeWeapons(): DeWeapon[] {
 // ---------------------------------------------------------------------------
 
 export function readDeUpgrades(): DeUpgradesBlob {
-  return readFile<DeUpgradesBlob>("ExportUpgrades_en.json")
+  return readFile("ExportUpgrades_en.json") as DeUpgradesBlob
 }
 
 /** DE ships `description` as `string[]` (one entry per paragraph); arcanes
@@ -122,19 +122,23 @@ export function mapRarity(
 // Warframes / Sentinels / Resources / Misc — typed loosely.
 // ---------------------------------------------------------------------------
 
-export function readDeFrames(): {
+interface DeFramesBlob {
   ExportWarframes: DeFrame[]
   ExportAbilities: DeHelminthAbility[]
-} {
-  return readFile("ExportWarframes_en.json")
+}
+
+export function readDeFrames(): DeFramesBlob {
+  return readFile("ExportWarframes_en.json") as DeFramesBlob
 }
 
 export function readDeSentinels(): { ExportSentinels: DeSentinel[] } {
-  return readFile("ExportSentinels_en.json")
+  return readFile("ExportSentinels_en.json") as {
+    ExportSentinels: DeSentinel[]
+  }
 }
 
 export function readDeManifest(): DeManifestEntry[] {
-  const raw = readFile<{ Manifest: DeManifestEntry[] }>("ExportManifest.json")
+  const raw = readFile("ExportManifest.json") as { Manifest: DeManifestEntry[] }
   return raw.Manifest ?? []
 }
 
@@ -142,5 +146,7 @@ export function readDeArcanes(): { ExportRelicArcane: DeUpgrade[] } {
   // Arcanes ship in ExportRelicArcane_en.json under the misleading filename
   // — the array carries both void relics and arcanes. Filter by uniqueName
   // path prefix (/CosmeticEnhancers/) in merge-arcanes.ts.
-  return readFile("ExportRelicArcane_en.json")
+  return readFile("ExportRelicArcane_en.json") as {
+    ExportRelicArcane: DeUpgrade[]
+  }
 }

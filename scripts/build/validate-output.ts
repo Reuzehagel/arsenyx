@@ -40,6 +40,14 @@ function isNonEmptyString(v: unknown): v is string {
   return typeof v === "string" && v.length > 0
 }
 
+/** First of `fields` that holds a usable string, for naming a bad record. */
+function recordLabel(
+  record: Record<string, unknown>,
+  ...fields: string[]
+): string {
+  return fields.map((f) => record[f]).find(isNonEmptyString) ?? "?"
+}
+
 /** Fields the browse pages dereference unguarded on every BrowseItem. */
 export function validateBrowseItems(
   byCategory: Record<string, Array<Record<string, unknown>>>,
@@ -48,7 +56,7 @@ export function validateBrowseItems(
   for (const [cat, items] of Object.entries(byCategory)) {
     const seenSlugs = new Set<string>()
     for (const it of items) {
-      const where = `items-index.json ${cat}/${String(it["slug"] ?? it["name"] ?? "?")}`
+      const where = `items-index.json ${cat}/${recordLabel(it, "slug", "name")}`
       for (const field of ["uniqueName", "name", "slug"]) {
         if (!isNonEmptyString(it[field])) {
           issues.push({ where, msg: `missing/empty ${field}` })
@@ -72,7 +80,7 @@ export function validateMods(
 ): void {
   const seen = new Set<string>()
   for (const m of mods) {
-    const where = `mods-all.json ${String(m["name"] ?? m["uniqueName"] ?? "?")}`
+    const where = `mods-all.json ${recordLabel(m, "name", "uniqueName")}`
     for (const field of ["uniqueName", "name", "polarity", "rarity"]) {
       if (!isNonEmptyString(m[field])) {
         issues.push({ where, msg: `missing/empty ${field}` })
@@ -146,7 +154,7 @@ export function validatePrimeCompat(
       const prime = primeByKey.get(`${base.cat} ${base.name} Prime`)
       if (prime && !compatItems.includes(prime)) {
         issues.push({
-          where: `mods-all.json ${String(m["name"] ?? m["uniqueName"])}`,
+          where: `mods-all.json ${recordLabel(m, "name", "uniqueName")}`,
           msg: `compatItems has ${base.name} but not ${base.name} Prime`,
         })
       }
@@ -159,7 +167,7 @@ export function validateArcanes(
   issues: ValidationIssue[],
 ): void {
   for (const a of arcanes) {
-    const where = `arcanes-all.json ${String(a["name"] ?? a["uniqueName"] ?? "?")}`
+    const where = `arcanes-all.json ${recordLabel(a, "name", "uniqueName")}`
     // slotType drives fail-closed slot routing in shared/warframe/arcanes:
     // getArcanesForSlot matches only arcanes with a truthy slotType, so one
     // missing it lands in NO slot picker and vanishes from browse — silently,

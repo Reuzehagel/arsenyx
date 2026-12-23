@@ -7,10 +7,9 @@ import { toast } from "sonner"
  *
  * We have no service worker, so detection polls `/version.json` — a tiny static
  * asset emitted at build time (see the `versionFile()` plugin in vite.config.ts)
- * holding the SPA's content-hashed entry filename. Vite injects a single
- * content-hashed entry script (`/assets/main-<hash>.js`); any code change ships
- * a new hash, so the deployed `version.json` carries a different `entry` than the
- * one this tab loaded with. Mismatch ⇒ a new version is live.
+ * holding a hash over every built JS and CSS filename. index.html carries the
+ * same hash in `<meta name="build-id">`; any code change ships a new one, so a
+ * mismatch with the one this tab loaded with means a new version is live.
  *
  * `/version.json` is excluded from the edge Worker and served straight from the
  * assets binding (wrangler.toml + public/_headers), so each poll is a cheap CDN
@@ -28,32 +27,35 @@ const POLL_MS = 5 * 60 * 1000
 const MIN_REFETCH_MS = 30 * 1000
 const TOAST_ID = "app-update"
 
-export function entryHref(doc: Document): string | null {
-  const el = doc.querySelector<HTMLScriptElement>('script[type="module"][src]')
-  return el?.getAttribute("src") ?? null
+/** The id of the build this tab loaded; null in dev. */
+export function loadedBuildId(): string | null {
+  const el = document.querySelector<HTMLMetaElement>('meta[name="build-id"]')
+  return el?.content ?? null
 }
 
-async function fetchDeployedEntry(signal: AbortSignal): Promise<string | null> {
+async function fetchDeployedBuildId(
+  signal: AbortSignal,
+): Promise<string | null> {
   // `no-cache` (revalidate every time), not `no-store`: it sends If-None-Match
   // so an unchanged file comes back as a cheap 304, while a new deploy still
   // gets a fresh 200. `no-store` would suppress the conditional request and
   // force a full 200 every poll.
   const res = await fetch("/version.json", { cache: "no-cache", signal })
   if (!res.ok) return null
-  const { entry } = (await res.json()) as { entry?: string | null }
-  return entry ?? null
+  const { build } = (await res.json()) as { build?: string }
+  return build ?? null
 }
 
 export function useAppUpdate() {
-  const loadedEntry = useRef<string | null>(null)
+  const loadedBuild = useRef<string | null>(null)
   const notified = useRef(false)
   const lastCheck = useRef(0)
 
   useEffect(() => {
-    // Dev serves an unhashed `/src/main.tsx` entry, so there's nothing to diff.
+    // Dev has no build id, so there's nothing to diff.
     if (import.meta.env.DEV) return
-    loadedEntry.current = entryHref(document)
-    if (!loadedEntry.current) return
+    loadedBuild.current = loadedBuildId()
+    if (!loadedBuild.current) return
 
     const controller = new AbortController()
 
@@ -64,8 +66,8 @@ export function useAppUpdate() {
       if (Date.now() - lastCheck.current < MIN_REFETCH_MS) return
       lastCheck.current = Date.now()
       try {
-        const latest = await fetchDeployedEntry(controller.signal)
-        if (latest && latest !== loadedEntry.current) {
+        const latest = await fetchDeployedBuildId(controller.signal)
+        if (latest && latest !== loadedBuild.current) {
           notified.current = true
           toast("A new version of Arsenyx is available", {
             id: TOAST_ID,

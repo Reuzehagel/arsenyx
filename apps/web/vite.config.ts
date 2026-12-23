@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import path from "node:path"
 
@@ -168,10 +169,22 @@ function sitemap(): Plugin {
   }
 }
 
-/** Emit /version.json holding the SPA's content-hashed entry filename. The
- * app-update hook (lib/hooks/use-app-update.ts) polls this tiny file to detect
- * new deploys — a code change ships a new entry hash, so the file's `entry`
- * differs from the one the running tab loaded with. It's a plain static asset
+/** Identifies a build by its content-hashed JS and CSS filenames. The entry's
+ * own name isn't enough: with `build.chunkImportMap` it stays the same when only
+ * a chunk it imports changes. */
+function buildId(bundle: Rollup.OutputBundle): string {
+  const names = Object.keys(bundle).filter((f) => /\.(js|css)$/.test(f))
+  return createHash("sha256")
+    .update(names.sort().join("\n"))
+    .digest("hex")
+    .slice(0, 16)
+}
+
+/** Emit /version.json holding this build's id. The app-update hook
+ * (lib/hooks/use-app-update.ts) polls this tiny file to detect new deploys: its
+ * `build` then differs from the `build-id` meta tag the running tab loaded
+ * with. `entry` is what tabs opened before `build` existed compare.
+ * It's a plain static asset
  * (excluded from `run_worker_first` in wrangler.toml, short-TTL in
  * public/_headers), so each poll is a cheap CDN 304 with ZERO Worker
  * invocations — unlike polling `/index.html`, which ran the edge Worker and
@@ -209,6 +222,7 @@ function versionFile(): Plugin {
         type: "asset",
         fileName: "version.json",
         source: `${JSON.stringify({
+          build: buildId(bundle),
           entry: `/${main.fileName}`,
           dataVersion: dataVersion(),
         })}\n`,
@@ -262,6 +276,18 @@ export default defineConfig({
           },
           ...(path.basename(ctx.filename) === "index.html"
             ? [
+                ...(ctx.bundle
+                  ? [
+                      {
+                        tag: "meta",
+                        attrs: {
+                          name: "build-id",
+                          content: buildId(ctx.bundle),
+                        },
+                        injectTo: "head" as const,
+                      },
+                    ]
+                  : []),
                 {
                   tag: "script",
                   children: routePreloadScript(
@@ -288,9 +314,14 @@ export default defineConfig({
   server: { port: Number(process.env.PORT) || 5173 },
   build: {
     // Main app-shell chunk is ~650KB; per-route code is already split out
-    // via autoCodeSplitting. Vendor manualChunks were tried and reverted —
-    // they only shuffle code into eager modulepreloads, growing first paint.
+    // via autoCodeSplitting. Only react-dom gets its own vendor chunk (see
+    // codeSplitting below): grouping @tanstack too pulls the router into the
+    // embed entry (+22KB brotli).
     chunkSizeWarningLimit: 700,
+    // Experimental. Chunks import each other by stable id, so an edit renames
+    // only its own chunk instead of every chunk that imports it. Costs ~2KB
+    // brotli of import map per HTML response.
+    chunkImportMap: true,
     rolldownOptions: {
       // Two entries: the full SPA (index.html) and a lightweight read-only
       // viewer (embed.html → src/embed-main.tsx) the Worker serves for
@@ -300,6 +331,19 @@ export default defineConfig({
       input: {
         main: path.resolve(import.meta.dirname, "index.html"),
         embed: path.resolve(import.meta.dirname, "embed.html"),
+      },
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              // Otherwise it shares a chunk with app code, and every deploy
+              // that edits that code makes returning visitors download
+              // react-dom again (~54KB brotli).
+              name: "react-dom",
+              test: /node_modules[\\/](react-dom|scheduler)[\\/]/,
+            },
+          ],
+        },
       },
     },
   },

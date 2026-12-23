@@ -33,8 +33,8 @@
     "data:diff": "bun run scripts/catalog-diff.ts",
     "test": "bun --filter=arsenyx-web --filter=arsenyx-api --filter=@arsenyx/shared run test && bun test scripts/",
     "typecheck": "bun run --filter '*' typecheck && bun run typecheck:scripts",
-    "typecheck:scripts": "bun run --cwd=apps/web tsgo --noEmit -p ../../scripts/tsconfig.json && bun run --cwd=apps/web tsgo --noEmit -p scripts/tsconfig.json && bun run --cwd=apps/web tsgo --noEmit -p ../api/scripts/tsconfig.json",
-    "lint": "oxlint --deny-warnings --report-unused-disable-directives apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated",
+    "typecheck:scripts": "bun run --cwd=apps/web tsrs --noEmit -p ../../scripts/tsconfig.json && bun run --cwd=apps/web tsrs --noEmit -p scripts/tsconfig.json && bun run --cwd=apps/web tsrs --noEmit -p ../api/scripts/tsconfig.json",
+    "lint": "oxlint --type-check --deny-warnings --report-unused-disable-directives apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated",
     "lint:fix": "oxlint --fix apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated",
     "fmt": "oxfmt --write apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated '!**/generated/**' '!**/*.gen.ts' '!**/components/ui/**' '!data/curated/*.json' '!data/curated/*.md'",
     "fmt:check": "oxfmt --check apps/web/src apps/web/worker apps/web/scripts apps/api/src apps/api/scripts packages/shared/src scripts data/curated '!**/generated/**' '!**/*.gen.ts' '!**/components/ui/**' '!data/curated/*.json' '!data/curated/*.md'"
@@ -46,7 +46,6 @@
   "devDependencies": {
     "@types/bun": "^1.4.4",
     "@types/luaparse": "^0.2.13",
-    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "aws4fetch": "^1.0.20",
     "concurrently": "^9.2.5",
     "luaparse": "^0.3.1",
@@ -54,7 +53,7 @@
     "oxfmt": "^0.76.0",
     "oxlint": "^1.94.0",
     "sharp": "^0.35.5",
-    "tsrs": "7.1.0-beta.tsrs3",
+    "tsrs": "7.1.0",
     "warframe-public-export-plus": "^0.6.12"
   },
   "patchedDependencies": {
