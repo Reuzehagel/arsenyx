@@ -7,7 +7,7 @@ import type { Polarity } from "@arsenyx/shared/warframe/types"
 
 import { baseDrainForMod } from "@/lib/build/calculations"
 
-import { slotKind } from "../slot-id"
+import { slotIndex, slotKind } from "../slot-id"
 import type { MultiVariantInput } from "./plan"
 
 // ─── Stage 1 candidates: per-slot polarity choices ─────────────────────────
@@ -175,6 +175,33 @@ export function listFormaCandidates(
     }
   }
   return out
+}
+
+/** Forma choices that help with every mod left where it is: for each occupied
+ *  slot, the polarities of the mods in it plus Omni Forma. */
+export function listInPlaceCandidates(
+  input: MultiVariantInput,
+): FormaSlotChoice[] {
+  const bySlot = new Map<SlotId, Set<Polarity>>()
+  for (const placed of input.variantSlots) {
+    for (const [rawId, mod] of Object.entries(placed)) {
+      const id = rawId as SlotId
+      if (!mod || (id === "stance" && input.lockedStance)) continue
+      if (
+        slotKind(id) === "normal" &&
+        input.normalSlotConsumesDrain?.[slotIndex(id)] === false
+      )
+        continue
+      if (!bySlot.has(id)) bySlot.set(id, new Set())
+      const p = mod.mod.polarity
+      if (p !== "any" && p !== "universal") bySlot.get(id)!.add(p)
+    }
+  }
+  return [...bySlot].flatMap(([id, polarities]) =>
+    [...polarities, "any" as const]
+      .filter((polarity) => input.formaPolarities[id] !== polarity)
+      .map((polarity) => ({ id, polarity })),
+  )
 }
 
 /** True iff any variant has a mod in the exilus slot. (Innate polarity

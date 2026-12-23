@@ -17,7 +17,12 @@ vi.mock("@/lib/build/calculations", async (importOriginal) => {
   return { ...actual, calculateCapacity: vi.fn(actual.calculateCapacity) }
 })
 
-import { computeMultiVariantPlan, computeMultiVariantStage1Plan } from "."
+import { placedModsInSlotOrder } from "@/lib/build/slot-order"
+import { calculateWeaponStats } from "@/lib/stats"
+
+import { computeAutoFormaOptions, computeMultiVariantStage1Plan } from "."
+import ocucor from "../../../../public/data/items/secondary/ocucor.json"
+import modsAll from "../../../../public/data/mods-all.json"
 import { listFormaCandidates } from "./candidates"
 
 function mod(polarity: Polarity, baseDrain: number, name = "Test"): Mod {
@@ -213,13 +218,13 @@ describe("listFormaCandidates — locked-stance guard", () => {
   })
 })
 
-describe("computeMultiVariantPlan (full cascade)", () => {
+describe("computeAutoFormaOptions", () => {
   it("returns stage 1 when forma-only suffices", () => {
     const placedMap: Partial<Record<SlotId, PlacedMod>> = {}
     for (let i = 0; i < 5; i++) {
       placedMap[normalSlotId(i)] = placed("madurai", 10)
     }
-    const plan = computeMultiVariantPlan({
+    const [plan] = computeAutoFormaOptions({
       ...emptyInputs(),
       hasReactor: false,
       variantSlots: [placedMap],
@@ -263,8 +268,8 @@ describe("computeMultiVariantPlan (full cascade)", () => {
     // Stage 1 truly fails — no per-slot polarity choice fits both
     // variants when both must hit the half-drain bonus to fit.
     expect(computeMultiVariantStage1Plan(inputs)).toBeNull()
-    const plan = computeMultiVariantPlan(inputs)
-    expect(plan).not.toBeNull()
+    const [plan] = computeAutoFormaOptions(inputs)
+    expect(plan).toBeDefined()
     expect(plan!.stage).toBe(2)
     expect(plan!.rearrangements.length).toBeGreaterThan(0)
     // Apply and verify every variant is in budget.
@@ -310,7 +315,7 @@ describe("computeMultiVariantPlan (full cascade)", () => {
       }),
       variantSlots: [v1, v2],
     }
-    const plan = computeMultiVariantPlan(inputs)
+    const [plan] = computeAutoFormaOptions(inputs)
     if (plan) {
       // Either stage 2 or 3 — both are acceptable; the assertion is that
       // any plan returned is actually feasible.
@@ -328,11 +333,27 @@ describe("computeMultiVariantPlan (full cascade)", () => {
     }
   })
 
+  it("offers Omni Forma for mods no regular polarity matches", () => {
+    // 40 drain against a cap of 30; only an "any" slot halves these.
+    const [plan] = computeAutoFormaOptions({
+      ...emptyInputs(),
+      hasReactor: false,
+      variantSlots: [
+        {
+          "normal-0": placed("universal", 20),
+          "normal-1": placed("universal", 20),
+        },
+      ],
+    })
+    expect(plan?.stage).toBe(3)
+    expect(plan?.omniCount).toBe(1)
+  })
+
   it("gives up on an infeasible build within its iteration budget", () => {
     // 8 × 11-drain mods per variant with opposing polarities and no
     // reactor — drain is 88, half-drain (best possible) is 44, cap is 30,
-    // so even Omni Forma can't fix it. The planner must bail on its
-    // iteration caps rather than exhaustively enumerating.
+    // so even Omni Forma can't fix it. The planner must bail early
+    // rather than exhaustively enumerating.
     const v1: Partial<Record<SlotId, PlacedMod>> = {}
     const v2: Partial<Record<SlotId, PlacedMod>> = {}
     for (let i = 0; i < 8; i++) {
@@ -341,14 +362,13 @@ describe("computeMultiVariantPlan (full cascade)", () => {
     }
     const evaluations = vi.mocked(calculateCapacity)
     evaluations.mockClear()
-    const plan = computeMultiVariantPlan({
+    const [plan] = computeAutoFormaOptions({
       ...emptyInputs(),
       hasReactor: false,
       variantSlots: [v1, v2],
     })
-    expect(plan).toBeNull()
-    // Deterministic: ~45k with the rearrangement budget, ~56k without it.
-    expect(evaluations.mock.calls.length).toBeLessThan(50_000)
+    expect(plan).toBeUndefined()
+    expect(evaluations.mock.calls.length).toBeLessThan(10_000)
   })
 })
 
@@ -376,5 +396,98 @@ describe("Alternates are invisible to auto-forma", () => {
     ).toEqual(
       computeMultiVariantStage1Plan({ ...input, variantSlots: [bare] })?.steps,
     )
+  })
+})
+
+describe("an Ocucor whose variants share forma", () => {
+  const catalog = modsAll as unknown as Mod[]
+  const real = (name: string): PlacedMod => {
+    const found = catalog.find((m) => m.name === name)!
+    return { mod: found, rank: found.fusionLimit }
+  }
+  const variant = (...names: string[]) => {
+    const out: Partial<Record<SlotId, PlacedMod>> = {
+      exilus: real("Ruinous Extension"),
+    }
+    names.forEach((name, i) => (out[normalSlotId(i)] = real(name)))
+    return out
+  }
+  const general = variant(
+    "Galvanized Shot",
+    "Galvanized Diffusion",
+    "Sentient Surge",
+    "Primed Target Cracker",
+    "Lethal Torrent",
+    "Pistol Pestilence",
+    "Ice Storm",
+    "Primed Heated Charge",
+  )
+  const saryn = variant(
+    "Galvanized Shot",
+    "Galvanized Diffusion",
+    "Sentient Surge",
+    "Primed Target Cracker",
+    "Lethal Torrent",
+    "Pathogen Rounds",
+    "Ice Storm",
+    "Magnetic Might",
+  )
+  const banshee = variant(
+    "Galvanized Shot",
+    "Pistol Acuity",
+    "Sentient Surge",
+    "Primed Target Cracker",
+    "Anemic Agility",
+    "Primed Heated Charge",
+    "Ice Storm",
+    "Pistol Elementalist",
+  )
+  const input = {
+    innates: innates({ exilus: "madurai" }),
+    hasReactor: true,
+    formaPolarities: {
+      exilus: "naramon",
+      "normal-0": "vazarin",
+      "normal-1": "madurai",
+      "normal-2": "madurai",
+      "normal-3": "madurai",
+      "normal-4": "madurai",
+      "normal-5": "naramon",
+      "normal-6": "madurai",
+    } as Partial<Record<SlotId, Polarity>>,
+    variantSlots: [general, saryn, banshee],
+  }
+  const elements = (placed: Partial<Record<SlotId, PlacedMod>>) =>
+    calculateWeaponStats({
+      weapon: ocucor as never,
+      mods: placedModsInSlotOrder(placed),
+      arcanes: [],
+    })
+      .attackModes[0].damageBreakdown.elemental.map(
+        (e) => `${e.type} ${e.value}`,
+      )
+      .sort()
+
+  it("offers moving mods or Omni Forma, and neither changes the damage types", () => {
+    const options = computeAutoFormaOptions(input)
+    expect(options.map((o) => o.stage)).toEqual([2, 3])
+    const [move, omni] = options
+    expect(move.omniCount).toBe(0)
+    expect(omni.omniCount).toBeGreaterThan(0)
+    expect(omni.rearrangements).toEqual([])
+    for (const plan of options) {
+      input.variantSlots.forEach((before, i) => {
+        const after =
+          plan.rearrangements.find((r) => r.variantIndex === i)?.placed ??
+          before
+        expect(elements(after)).toEqual(elements(before))
+        const cap = calculateCapacity({
+          ...input,
+          formaPolarities: plan.formaPolarities,
+          placed: after,
+        })
+        expect(cap.used).toBeLessThanOrEqual(cap.max)
+      })
+    }
   })
 })

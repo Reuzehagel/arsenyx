@@ -47,7 +47,12 @@ import {
   ModCard,
   type CardAlternate,
 } from "./mod-card"
-import { PolarityIcon, PolarityPicker } from "./polarity"
+import {
+  PolarityIcon,
+  polarityName,
+  PolarityPicker,
+  PolarityTile,
+} from "./polarity"
 import { useRankHover } from "./rank-hover"
 
 // Constructed once at module load (browser-only SPA). `.matches` reads live, so
@@ -82,6 +87,8 @@ interface ModSlotProps {
   onRankChange?: (delta: number) => void
   /** Pencil-button handler, only rendered for riven mods. */
   onEditRiven?: () => void
+  /** Show the slot's polarity instead of its mod; the caller passes no `mod`. */
+  polarityView?: boolean
   /** Disables click/hover/remove/picker/rank-hotkey. */
   readOnly?: boolean
   /** Forward to ModCard — suppress the drain badge entirely. Used by
@@ -117,6 +124,7 @@ export function ModSlot({
   onPickPolarity,
   onRankChange,
   onEditRiven,
+  polarityView = false,
   readOnly = false,
   hideDrain = false,
   alternate,
@@ -167,12 +175,13 @@ export function ModSlot({
   // and ModCard is never remounted (it owns the hover-preview portal, and
   // remounting it under an open preview orphans that portal). Fires only when
   // the mod identity changes to a non-empty mod: placement and swap, never
-  // initial load or rank-only changes. Layout effect so the first painted
+  // initial load, rank-only changes or leaving the polarity view. Layout effect so the first painted
   // frame is already at 96%.
   const settleRef = useRef<HTMLDivElement>(null)
   const flashRef = useRef<HTMLDivElement>(null)
   const prevModName = useRef<string | null>(mod?.name ?? null)
   useLayoutEffect(() => {
+    if (polarityView) return
     const name = mod?.name ?? null
     if (name === prevModName.current) return
     prevModName.current = name
@@ -185,7 +194,7 @@ export function ModSlot({
       duration: 200,
       easing: "ease-out",
     })
-  }, [mod?.name])
+  }, [mod?.name, polarityView])
 
   const onDragPointerDown = (e: PointerEvent) => {
     if (!canDrag || !startDrag || !mod || !slotId) return
@@ -295,6 +304,14 @@ export function ModSlot({
     }
   }, [detailOpen])
 
+  const slotContent = polarityView
+    ? effective
+      ? `${polarityName(effective)} polarity`
+      : "no polarity"
+    : mod
+      ? `${mod.name}, rank ${rank}`
+      : "empty"
+
   return (
     <div className="relative" {...dropAttr}>
       <Popover open={popoverOpen} onOpenChange={setPickerOpen}>
@@ -307,7 +324,7 @@ export function ModSlot({
             <div
               ref={triggerRef}
               tabIndex={selected && !readOnly ? 0 : -1}
-              aria-label={`${KIND_LABEL[kind] || "Mod"} slot: ${mod ? `${mod.name}, rank ${rank}` : "empty"}`}
+              aria-label={`${KIND_LABEL[kind] || "Mod"} slot: ${slotContent}`}
               aria-pressed={readOnly ? undefined : !!selected}
             />
           }
@@ -379,6 +396,9 @@ export function ModSlot({
                 ? "border-solid border-white/70"
                 : "border-muted-foreground/10 hover:border-muted-foreground/25 border-dashed"),
             !mod && readOnly && "border-muted-foreground/10 border-dashed",
+            polarityView &&
+              (readOnly || !selected) &&
+              "border-muted-foreground/25 border-solid",
             mod &&
               !isDragging &&
               selected &&
@@ -476,6 +496,8 @@ export function ModSlot({
                   </div>
                 )}
             </>
+          ) : polarityView ? (
+            <PolarityTile polarity={effective} kindLabel={KIND_LABEL[kind]} />
           ) : (
             <>
               {effective && (

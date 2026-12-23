@@ -2,7 +2,7 @@ import type { BuildDetailResponse } from "@arsenyx/shared/api/build-dto"
 import { clampVariantIndex } from "@arsenyx/shared/warframe/build-doc"
 import type { Arcane, BrowseCategory } from "@arsenyx/shared/warframe/types"
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { type ComponentProps, lazy, Suspense, useMemo } from "react"
+import { type ComponentProps, lazy, Suspense, useMemo, useState } from "react"
 
 // Deep imports (not barrels) so the router-less embed entry stays lean.
 import { BuildSurface } from "@/components/build-loadout/build-surface"
@@ -191,6 +191,7 @@ function BuildViewerBodyInner({
     capacity,
     formAbilities,
   }
+  const [polarityView, setPolarityView] = useState(false)
   const multiVariant = variants.length > 1 || isTwin
 
   return (
@@ -237,6 +238,8 @@ function BuildViewerBodyInner({
           sidebarProps={sidebarProps}
           conflicts={conflictMap}
           createdAt={build.createdAt}
+          polarityView={polarityView}
+          onPolarityViewChange={setPolarityView}
           topBarLayout={multiVariant ? "centered" : "popover-only"}
           topBar={
             multiVariant ? (

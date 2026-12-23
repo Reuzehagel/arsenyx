@@ -4,7 +4,7 @@ import { isRivenMod, rivenClassFor } from "@arsenyx/shared/warframe/rivens"
 import type { Mod } from "@arsenyx/shared/warframe/types"
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
-import { useMemo, useRef, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { BuildSurface } from "@/components/build-loadout/build-surface"
@@ -118,6 +118,7 @@ export function EditorShell({
     applyVariantMode,
   } = store
 
+  const [polarityView, setPolarityView] = useState(false)
   // Mode switch awaiting confirmation; null = no dialog.
   const [pendingVariantMode, setPendingVariantMode] =
     useState<VariantMode | null>(null)
@@ -200,6 +201,11 @@ export function EditorShell({
     }),
     [],
   )
+  const changePolarityView = useCallback((on: boolean) => {
+    // Slots stop reporting mouse-leave once their mod is hidden.
+    if (on) hoveredRankRef.current = null
+    setPolarityView(on)
+  }, [])
   // `-`/`+` (shifted or not) step the hovered (or selected) rank.
   useHotkey(HOTKEYS.rank, (e) => {
     const delta = e.key === "-" || e.key === "_" ? -1 : 1
@@ -219,8 +225,9 @@ export function EditorShell({
       if (placed) arcanes.setRank(hovered.index, placed.rank + delta)
       return
     }
-    // Nothing hovered → act on the selected mod slot (keyboard-nav path).
-    if (slots.selected) {
+    // Nothing hovered → act on the selected mod slot (keyboard-nav path),
+    // unless the polarity view is hiding its mod.
+    if (slots.selected && !polarityView) {
       const placed = slots.placed[slots.selected]
       if (placed) slots.setRank(slots.selected, placed.rank + delta)
     }
@@ -258,6 +265,7 @@ export function EditorShell({
 
   // Returns whether the pick landed, so the search keeps the query on a miss.
   const handleModSelect = (mod: Mod): boolean => {
+    setPolarityView(false)
     if (alternateFor) {
       if (!canBeAlternate(mod, alternateFor)) {
         toast.error(
@@ -400,6 +408,8 @@ export function EditorShell({
                 },
               },
             }}
+            polarityView={polarityView}
+            onPolarityViewChange={changePolarityView}
             topBarLayout="row"
             topBar={
               <EditorVariantBar
@@ -525,14 +535,14 @@ export function EditorShell({
         }}
       />
 
-      {autoForma.pendingHeavyPlan && (
+      {autoForma.pendingPlans.length > 0 && (
         <AutoFormaDialog
           open={autoForma.dialogOpen}
           onOpenChange={autoForma.onDialogOpenChange}
-          plan={autoForma.pendingHeavyPlan}
+          plans={autoForma.pendingPlans}
           variantLabels={variants.map((v) => v.label)}
           originalVariantSlots={autoForma.allVariantSlots}
-          onApply={autoForma.applyPendingPlan}
+          onApply={autoForma.applyPlan}
         />
       )}
     </RankHoverProvider>

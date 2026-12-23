@@ -11,6 +11,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-23",
+    changes: [
+      {
+        type: "feat",
+        description:
+          "A Polarities button above the mod grid shows every slot's polarity without the mods, on builds and in the editor.",
+      },
+      {
+        type: "fix",
+        description:
+          "Auto-fix no longer changes a build's elemental combinations when it moves mods to fit capacity.",
+      },
+      {
+        type: "feat",
+        description:
+          "When regular forma alone can't fit every variant, Auto-fix lets you choose between moving mods and using Omni Forma with every mod left in place.",
+      },
+    ],
+  },
+  {
     date: "2026-12-20",
     changes: [
       {

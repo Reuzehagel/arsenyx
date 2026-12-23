@@ -3,7 +3,7 @@ import type { Polarity } from "@arsenyx/shared/warframe/types"
 import { X } from "lucide-react"
 
 import { getPolarityIconUrl } from "@/lib/mod-card-config"
-import { cn } from "@/lib/util/utils"
+import { capitalize, cn } from "@/lib/util/utils"
 
 /**
  * Polarity glyph, rendered via CSS mask of the SVG asset so we can recolor it.
@@ -39,6 +39,39 @@ export function PolarityIcon({
       }}
     />
   )
+}
+
+/** A slot in the polarity view: its polarity by glyph and name, or a dash. */
+export function PolarityTile({
+  polarity,
+  kindLabel,
+}: {
+  polarity?: Polarity
+  kindLabel?: string
+}) {
+  return (
+    <>
+      {kindLabel && (
+        <span className="text-muted-foreground absolute top-1.5 font-mono text-[10px] tracking-wide uppercase">
+          {kindLabel}
+        </span>
+      )}
+      {polarity ? (
+        <>
+          <PolarityIcon polarity={polarity} className="size-8" />
+          <span className="text-muted-foreground mt-1.5 text-xs">
+            {polarityName(polarity)}
+          </span>
+        </>
+      ) : (
+        <span className="text-muted-foreground/50">–</span>
+      )}
+    </>
+  )
+}
+
+export function polarityName(polarity: Polarity): string {
+  return polarity === "any" ? "Universal" : capitalize(polarity)
 }
 
 // Picker order mirrors the legacy picker: 7 canonical + "any" (Omni Forma).
