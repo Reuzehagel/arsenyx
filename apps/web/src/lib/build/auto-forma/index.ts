@@ -22,7 +22,8 @@ import type {
   SharedCapacityInput,
 } from "./plan"
 
-export type { FullAutoFormaPlan } from "./plan"
+export { computeFewestFormaPlan } from "./fewest"
+export type { FewestFormaPlan, FullAutoFormaPlan } from "./plan"
 
 function sharedFrom(input: MultiVariantInput): SharedCapacityInput {
   return {

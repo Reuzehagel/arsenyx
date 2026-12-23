@@ -10,7 +10,9 @@ import { toast } from "sonner"
 import type { BuildDerived } from "@/components/build-loadout/use-build-derived"
 import {
   computeAutoFormaOptions,
+  computeFewestFormaPlan,
   computeReactiveAutoFormaPlan,
+  type FewestFormaPlan,
   type FullAutoFormaPlan,
 } from "@/lib/build/auto-forma"
 import type { BuildLayout } from "@/lib/build/layout"
@@ -25,14 +27,16 @@ interface AutoFormaPlanner {
   reactiveAutoFormaPlan: FullAutoFormaPlan | null
   /** Every variant's active slot placement, for the planner + preview dialog. */
   allVariantSlots: Partial<Record<SlotId, PlacedMod>>[]
-  /** Heavy plans (stages 2/3) for the user to pick from in the dialog. */
-  pendingPlans: FullAutoFormaPlan[]
+  /** Heavy plans for the user to preview (and pick from) in the dialog. */
+  pendingPlans: (FullAutoFormaPlan | FewestFormaPlan)[]
   dialogOpen: boolean
   onDialogOpenChange: (open: boolean) => void
   /** Briefly true after a fruitless auto-forma click (button feedback). */
   noFixFound: boolean
   /** Auto-forma button: silent apply if possible, else cascade / open preview. */
   handleAutoForma: () => void
+  /** Reduce-forma button: preview a from-scratch plan with fewer forma. */
+  handleReduceForma: () => void
   /** Apply a plan (the preview dialog's confirm). */
   applyPlan: (plan: FullAutoFormaPlan) => void
 }
@@ -52,7 +56,7 @@ export function useAutoFormaPlanner(opts: {
   layout: BuildLayout
   slots: Pick<
     BuildSlotsState,
-    "placed" | "formaPolarities" | "setForma" | "setPlaced"
+    "placed" | "formaPolarities" | "setFormaPolarities" | "setPlaced"
   >
   capacity: Pick<BuildDerived["capacity"], "used" | "max">
   capacitySharedInputs: BuildDerived["capacitySharedInputs"]
@@ -108,14 +112,14 @@ export function useAutoFormaPlanner(opts: {
   ])
 
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [pendingPlans, setPendingPlans] = useState<FullAutoFormaPlan[]>([])
+  const [pendingPlans, setPendingPlans] = useState<
+    AutoFormaPlanner["pendingPlans"]
+  >([])
 
   const applyAutoFormaPlan = (plan: FullAutoFormaPlan): void => {
     // Apply forma changes first so the active-variant capacity computation
     // sees the new polarities by the time rearrangements land.
-    for (const step of plan.steps) {
-      slots.setForma(step.id, step.polarity)
-    }
+    slots.setFormaPolarities(plan.formaPolarities)
     // Apply per-variant rearrangements: active variant goes through the
     // slots hook; the rest update the in-memory `variants[]` array directly.
     for (const arr of plan.rearrangements) {
@@ -174,6 +178,20 @@ export function useAutoFormaPlanner(opts: {
     setDialogOpen(true)
   }
 
+  const handleReduceForma = (): void => {
+    const plan = computeFewestFormaPlan({
+      ...capacitySharedInputs,
+      formaPolarities: slots.formaPolarities,
+      variantSlots: allVariantSlots,
+    })
+    if (!plan) {
+      setNoFixFound(true)
+      return
+    }
+    setPendingPlans([plan])
+    setDialogOpen(true)
+  }
+
   const onDialogOpenChange = (open: boolean): void => {
     setDialogOpen(open)
     if (!open) setPendingPlans([])
@@ -187,6 +205,7 @@ export function useAutoFormaPlanner(opts: {
     onDialogOpenChange,
     noFixFound,
     handleAutoForma,
+    handleReduceForma,
     applyPlan: applyAutoFormaPlan,
   }
 }

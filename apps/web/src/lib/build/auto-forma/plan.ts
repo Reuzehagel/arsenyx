@@ -20,7 +20,7 @@ interface VariantArrangement {
 }
 
 /** Which escalation tier produced this plan. */
-export type AutoFormaStage = 1 | 2 | 3
+export type AutoFormaStage = 1 | 2 | 3 | "fewest"
 
 export interface FullAutoFormaPlan {
   stage: AutoFormaStage
@@ -36,6 +36,19 @@ export interface FullAutoFormaPlan {
    * non-zero for stage 3. UI surfaces this since Omni Forma is a scarcer
    * in-game resource than regular forma. */
   omniCount: number
+}
+
+/** A from-scratch polarity layout. Unlike the other plans' `steps`, its steps
+ *  list every polarized slot, the item's own polarities included. */
+export interface FewestFormaPlan extends FullAutoFormaPlan {
+  stage: "fewest"
+  formaBefore: number
+  formaAfter: number
+  /** How many of `formaAfter` only raise the max rank, polarizing nothing the
+   *  plan needs. */
+  formaForRank: number
+  /** The max rank the item reaches with `formaAfter`; 30 for most items. */
+  maxRank: number
 }
 
 /**
