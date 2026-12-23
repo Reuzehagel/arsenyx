@@ -26,6 +26,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "feat",
         description:
+          "Reduce forma also works across variants that each have their own forma: it looks for one set of forma that fits them all, and each keeps its own Archon Shards. It also offers plans with the same number of forma but fewer Omni Forma, and when more regular forma could replace Omni Forma, you can pick Least Omni Forma. The plan is now shown on the mod grid, with changed polarities outlined and moved mods marked.",
+      },
+      {
+        type: "feat",
+        description:
           "A Polarities button above the mod grid shows every slot's polarity without the mods, on builds and in the editor.",
       },
       {

@@ -7,6 +7,7 @@ export function CapacityBar({
   max,
   autoFormaCount,
   autoFormaNoFix,
+  reducing,
   onAutoForma,
   onReduceForma,
 }: {
@@ -18,6 +19,8 @@ export function CapacityBar({
   /** Set briefly to true after a fruitless click — flips the button into a
    * "No fix found" state so the user sees something happen. */
   autoFormaNoFix?: boolean
+  /** The reduce-forma search is about to block the page. */
+  reducing?: boolean
   onAutoForma?: () => void
   /** Offered once the build fits: look for a plan with fewer forma. */
   onReduceForma?: () => void
@@ -83,9 +86,13 @@ export function CapacityBar({
         onReduceForma && (
           <PlannerButton
             onClick={onReduceForma}
-            title="Re-plan every slot's polarity to fit all variants with fewer forma"
+            title="Re-plan every slot's polarity to take fewer forma"
           >
-            {autoFormaNoFix ? "No cheaper plan found" : "Reduce forma…"}
+            {reducing
+              ? "Planning…"
+              : autoFormaNoFix
+                ? "No cheaper plan found"
+                : "Reduce forma…"}
           </PlannerButton>
         )
       )}

@@ -4,14 +4,15 @@ import type {
   SlotId,
   VariantMode,
 } from "@arsenyx/shared/warframe/build-data"
-import { useEffect, useMemo, useState } from "react"
+import type { Polarity } from "@arsenyx/shared/warframe/types"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import { toast } from "sonner"
 
 import type { BuildDerived } from "@/components/build-loadout/use-build-derived"
 import {
   computeAutoFormaOptions,
-  computeFewestFormaPlan,
   computeReactiveAutoFormaPlan,
+  computeReduceFormaPlans,
   type FewestFormaPlan,
   type FullAutoFormaPlan,
 } from "@/lib/build/auto-forma"
@@ -22,23 +23,41 @@ import { capitalize } from "@/lib/util/utils"
 
 import type { BuildSlotsState } from "./use-build-slots"
 
+/** One plan the dialog offers. */
+export interface PlanOption {
+  /** Tab label, shown when there is more than one option. */
+  label: string
+  plan: FullAutoFormaPlan | FewestFormaPlan
+  /** The same with less Omni Forma, but more forma in total. */
+  leastOmni?: FewestFormaPlan
+  /** Whether its forma goes on every variant of the form or only on the one
+   *  being edited. */
+  scope: "all" | "active"
+}
+
 interface AutoFormaPlanner {
   /** Cheap stage-1 plan, recomputed every render; null when under capacity. */
   reactiveAutoFormaPlan: FullAutoFormaPlan | null
-  /** Every variant's active slot placement, for the planner + preview dialog. */
-  allVariantSlots: Partial<Record<SlotId, PlacedMod>>[]
+  /** The mods of every variant of the active form, by variant index; empty for
+   *  the other form's. */
+  formVariantSlots: Partial<Record<SlotId, PlacedMod>>[]
+  /** The forma each variant has now, by variant index. */
+  variantForma: Partial<Record<SlotId, Polarity>>[]
   /** Heavy plans for the user to preview (and pick from) in the dialog. */
-  pendingPlans: (FullAutoFormaPlan | FewestFormaPlan)[]
+  pendingPlans: PlanOption[]
   dialogOpen: boolean
   onDialogOpenChange: (open: boolean) => void
   /** Briefly true after a fruitless auto-forma click (button feedback). */
   noFixFound: boolean
+  /** True while the reduce-forma search is due or running. */
+  reducing: boolean
   /** Auto-forma button: silent apply if possible, else cascade / open preview. */
   handleAutoForma: () => void
-  /** Reduce-forma button: preview a from-scratch plan with fewer forma. */
+  /** Reduce-forma button: preview a from-scratch plan with fewer forma. When
+   *  variants have their own forma, also one layout that fits them all. */
   handleReduceForma: () => void
   /** Apply a plan (the preview dialog's confirm). */
-  applyPlan: (plan: FullAutoFormaPlan) => void
+  applyPlan: (option: Pick<PlanOption, "plan" | "scope">) => void
 }
 
 /**
@@ -73,7 +92,10 @@ export function useAutoFormaPlanner(opts: {
     setVariants,
   } = opts
 
-  const allVariantSlots = useMemo(
+  const inActiveForm = (v: SavedVariant) =>
+    (v.formIndex ?? 0) === (variants[clampedActiveIndex]?.formIndex ?? 0)
+
+  const formVariantSlots = useMemo(
     () =>
       variants.map((v, i) =>
         // The active variant's `placed` was orphan-stripped when it was seeded
@@ -84,31 +106,45 @@ export function useAutoFormaPlanner(opts: {
         // variant's `used`, producing phantom forma recommendations.
         i === clampedActiveIndex
           ? slots.placed
-          : // Variants with their own forma (independent mode, or another
-            // twin-frame form) are planned alone. An empty variant is always
-            // feasible and never moved.
-            variantMode === "independent" ||
-              (v.formIndex ?? 0) !==
-                (variants[clampedActiveIndex]?.formIndex ?? 0)
+          : // Another twin-frame form has its own forma. An empty variant is
+            // always feasible and never moved.
+            (v.formIndex ?? 0) !==
+              (variants[clampedActiveIndex]?.formIndex ?? 0)
             ? {}
             : dropOrphanSlots(v.slots ?? {}, layout),
       ),
-    [variants, clampedActiveIndex, slots.placed, layout, variantMode],
+    [variants, clampedActiveIndex, slots.placed, layout],
   )
+  /** `formVariantSlots`, minus the variants whose forma is their own. */
+  const linkedVariantSlots = useMemo(
+    () =>
+      variantMode === "independent"
+        ? formVariantSlots.map((placed, i) =>
+            i === clampedActiveIndex ? placed : {},
+          )
+        : formVariantSlots,
+    [formVariantSlots, variantMode, clampedActiveIndex],
+  )
+  const variantForma = variants.map((v, i) =>
+    variantMode === "linked" || i === clampedActiveIndex
+      ? slots.formaPolarities
+      : (v.formaPolarities ?? {}),
+  )
+  const scope = variantMode === "independent" ? "active" : "all"
 
   const reactiveAutoFormaPlan = useMemo<FullAutoFormaPlan | null>(() => {
     if (capacity.used <= capacity.max) return null
     return computeReactiveAutoFormaPlan({
       ...capacitySharedInputs,
       formaPolarities: slots.formaPolarities,
-      variantSlots: allVariantSlots,
+      variantSlots: linkedVariantSlots,
     })
   }, [
     capacity.used,
     capacity.max,
     capacitySharedInputs,
     slots.formaPolarities,
-    allVariantSlots,
+    linkedVariantSlots,
   ])
 
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -116,10 +152,19 @@ export function useAutoFormaPlanner(opts: {
     AutoFormaPlanner["pendingPlans"]
   >([])
 
-  const applyAutoFormaPlan = (plan: FullAutoFormaPlan): void => {
+  const applyAutoFormaPlan: AutoFormaPlanner["applyPlan"] = ({
+    plan,
+    scope,
+  }) => {
     // Apply forma changes first so the active-variant capacity computation
     // sees the new polarities by the time rearrangements land.
     slots.setFormaPolarities(plan.formaPolarities)
+    if (scope === "all")
+      setVariants((prev) =>
+        prev.map((v) =>
+          inActiveForm(v) ? { ...v, formaPolarities: plan.formaPolarities } : v,
+        ),
+      )
     // Apply per-variant rearrangements: active variant goes through the
     // slots hook; the rest update the in-memory `variants[]` array directly.
     for (const arr of plan.rearrangements) {
@@ -150,7 +195,7 @@ export function useAutoFormaPlanner(opts: {
     // Fast path: reactive plan exists → silent apply. Matches the single-
     // variant UX where the button always applies forma-only improvements.
     if (reactiveAutoFormaPlan && reactiveAutoFormaPlan.steps.length > 0) {
-      applyAutoFormaPlan(reactiveAutoFormaPlan)
+      applyAutoFormaPlan({ plan: reactiveAutoFormaPlan, scope })
       announceForma(reactiveAutoFormaPlan)
       return
     }
@@ -159,7 +204,7 @@ export function useAutoFormaPlanner(opts: {
     const plans = computeAutoFormaOptions({
       ...capacitySharedInputs,
       formaPolarities: slots.formaPolarities,
-      variantSlots: allVariantSlots,
+      variantSlots: linkedVariantSlots,
     })
     const plan = plans[0]
     if (!plan) {
@@ -169,28 +214,63 @@ export function useAutoFormaPlanner(opts: {
     if (plan.stage === 1) {
       // Cascade found a stage-1 plan that the cheap reactive path missed
       // (different search semantics — DFS vs greedy). No preview needed.
-      applyAutoFormaPlan(plan)
+      applyAutoFormaPlan({ plan, scope })
       announceForma(plan)
       return
     }
     // Stages 2/3 move user mods or burn Omni Forma — show the preview.
-    setPendingPlans(plans)
+    setPendingPlans(
+      plans.map((p) => ({
+        label: p.stage === 2 ? "Move mods" : "Use Omni Forma",
+        plan: p,
+        scope,
+      })),
+    )
     setDialogOpen(true)
   }
 
-  const handleReduceForma = (): void => {
-    const plan = computeFewestFormaPlan({
+  const reduceForma = (): void => {
+    const input = {
       ...capacitySharedInputs,
       formaPolarities: slots.formaPolarities,
-      variantSlots: allVariantSlots,
-    })
-    if (!plan) {
+    }
+    const options: PlanOption[] = []
+    const filled = formVariantSlots.flatMap((placed, i) =>
+      Object.values(placed).some(Boolean) ? [i] : [],
+    )
+    if (variantMode === "independent" && filled.length > 1) {
+      const shared = computeReduceFormaPlans(
+        { ...input, variantSlots: formVariantSlots },
+        filled.map((i) => variantForma[i]),
+      )
+      if (shared)
+        options.push({ label: "All variants", ...shared, scope: "all" })
+    }
+    const own = computeReduceFormaPlans(
+      { ...input, variantSlots: linkedVariantSlots },
+      [slots.formaPolarities],
+    )
+    if (own) options.push({ label: "Only this variant", ...own, scope })
+    if (options.length === 0) {
       setNoFixFound(true)
       return
     }
-    setPendingPlans([plan])
+    setPendingPlans(options)
     setDialogOpen(true)
   }
+
+  // The search blocks the page for a second or more, so let the button say so
+  // first. In an effect so an unmount cancels it.
+  const [reducing, setReducing] = useState(false)
+  const runReduceForma = useEffectEvent(() => {
+    reduceForma()
+    setReducing(false)
+  })
+  useEffect(() => {
+    if (!reducing) return
+    const id = window.setTimeout(() => runReduceForma(), 50)
+    return () => window.clearTimeout(id)
+  }, [reducing])
 
   const onDialogOpenChange = (open: boolean): void => {
     setDialogOpen(open)
@@ -199,13 +279,15 @@ export function useAutoFormaPlanner(opts: {
 
   return {
     reactiveAutoFormaPlan,
-    allVariantSlots,
+    formVariantSlots,
+    variantForma,
     pendingPlans,
     dialogOpen,
     onDialogOpenChange,
     noFixFound,
+    reducing,
     handleAutoForma,
-    handleReduceForma,
+    handleReduceForma: () => setReducing(true),
     applyPlan: applyAutoFormaPlan,
   }
 }

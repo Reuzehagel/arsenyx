@@ -102,6 +102,7 @@ interface ItemSidebarEdit {
     count: number
     /** Briefly true after a click that couldn't produce a plan. */
     noFix: boolean
+    reducing: boolean
     onClick: () => void
     /** Look for a plan with fewer forma; absent when there is none to save. */
     onReduce?: () => void
@@ -565,6 +566,7 @@ export function ItemSidebar({
               max={capacity.max}
               autoFormaCount={edit?.autoForma.count}
               autoFormaNoFix={edit?.autoForma.noFix}
+              reducing={edit?.autoForma.reducing}
               onAutoForma={edit?.autoForma.onClick}
               onReduceForma={edit?.autoForma.onReduce}
             />
