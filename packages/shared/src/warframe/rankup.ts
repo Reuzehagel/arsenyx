@@ -36,6 +36,7 @@ const RANKUP_BY_NAME: Record<string, RankUp> = {
   "Inaros Prime": { health: 200, shield: 0, armor: 0, energy: 50 },
   Koumei: { health: 100, shield: 100, armor: 0, energy: 100 },
   Kullervo: { health: 200, shield: 0, armor: 100, energy: 50 },
+  "Kullervo Prime": { health: 200, shield: 0, armor: 100, energy: 50 },
   Lavos: { health: 200, shield: 100, armor: 100, energy: 0 },
   "Lavos Prime": { health: 200, shield: 100, armor: 100, energy: 0 },
   // In-game shows 300 max energy at rank 30; the wiki's 290 is wrong (#387)

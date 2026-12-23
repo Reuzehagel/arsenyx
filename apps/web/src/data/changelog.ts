@@ -14,6 +14,21 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: "2026-12-23",
     changes: [
       {
+        type: "fix",
+        description:
+          "Deleting every variant except Main no longer loses the guide written for Main.",
+      },
+      {
+        type: "fix",
+        description:
+          "Kullervo Prime's stats at rank 30 are correct: 100 more health and armor than before, and no shields.",
+      },
+      {
+        type: "fix",
+        description:
+          "Arch-guns now have release dates, so sorting by date puts them in the right place.",
+      },
+      {
         type: "feat",
         description:
           "Add variants from other builds of the same item: paste their links in the editor and pick the variants you want. It points out settings that differ, like the bonus element.",
