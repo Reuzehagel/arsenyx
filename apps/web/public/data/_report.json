@@ -38,10 +38,7 @@
   "framesUnmatched": [
     "Orion & Sirius"
   ],
-  "frameRankUpDrift": [
-    "Kullervo Prime health: wiki implies +200 at rank 30, rank-up table applies +100",
-    "Kullervo Prime armor: wiki implies +100 at rank 30, rank-up table applies +0"
-  ],
+  "frameRankUpDrift": [],
   "companionsUnmatched": [],
   "companionsUnknownType": [],
   "modsUnmatched": [
@@ -244,25 +241,5 @@
     "Zipneedle",
     "Zubb Bracket"
   ],
-  "releaseHistoryUnmatched": [
-    "Arbucep (Atmosphere)",
-    "Cortege (Atmosphere)",
-    "Corvas (Atmosphere)",
-    "Corvas Prime (Atmosphere)",
-    "Cyngas (Atmosphere)",
-    "Dual Decurion (Atmosphere)",
-    "Fluctus (Atmosphere)",
-    "Grattler (Atmosphere)",
-    "Imperator (Atmosphere)",
-    "Imperator Vandal (Atmosphere)",
-    "Kuva Ayanga (Atmosphere)",
-    "Kuva Grattler (Atmosphere)",
-    "Larkspur (Atmosphere)",
-    "Larkspur Prime (Atmosphere)",
-    "Mausolon (Atmosphere)",
-    "Morgha (Atmosphere)",
-    "Phaedra (Atmosphere)",
-    "Prisma Dual Decurions (Atmosphere)",
-    "Velocitus (Atmosphere)"
-  ]
+  "releaseHistoryUnmatched": []
 }

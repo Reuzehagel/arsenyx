@@ -16,6 +16,7 @@ import { extrasToSaved } from "@/lib/build/extras"
 import type { LiveLoadout } from "@/lib/build/loadout"
 import { foldedVariants } from "@/lib/build/variants"
 import { stripPersistedImages } from "@/lib/codec/build-codec-adapter"
+import { hasOwnGuide } from "@/lib/guide"
 import { collectGuideRefs } from "@/lib/guide-refs"
 
 export type EditorCapture = ReturnType<typeof makeEditorCapture>
@@ -98,11 +99,11 @@ export function makeEditorCapture({
       ...captureLive(),
       formIndex: variants[clampedActiveIndex]?.formIndex,
       guideRefs,
-      // Emit `variants` whenever there's more than one OR the single
-      // remaining variant has a user-assigned label/id — otherwise the
-      // synthetic placeholder from getVariants() would silently overwrite
-      // the user's label after delete-down-to-one.
-      ...((nextVariants.length > 1 || !isSyntheticVariant(nextVariants[0])) && {
+      // A single variant is left out only when getVariants() can rebuild it
+      // from the top-level fields: those hold no label, id or variant guide.
+      ...((nextVariants.length > 1 ||
+        !isSyntheticVariant(nextVariants[0]) ||
+        hasOwnGuide(nextVariants[0])) && {
         variants: nextVariants,
       }),
     })

@@ -5,7 +5,7 @@ import type {
 } from "@arsenyx/shared/warframe/build-data"
 import type { Mod } from "@arsenyx/shared/warframe/types"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, render, waitFor } from "@testing-library/react"
+import { act, cleanup, render, waitFor } from "@testing-library/react"
 import { Window } from "happy-dom"
 import { Suspense, useEffect, useReducer } from "react"
 import { toast } from "sonner"
@@ -115,7 +115,9 @@ beforeEach(() => {
   vi.mocked(toast).mockClear()
 })
 
+// An editor left mounted can still render after the test environment is gone.
 afterEach(() => {
+  cleanup()
   vi.unstubAllGlobals()
 })
 

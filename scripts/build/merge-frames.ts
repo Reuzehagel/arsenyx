@@ -20,7 +20,6 @@ import {
 } from "@arsenyx/shared/warframe/rankup"
 import type { AbilityStat } from "@arsenyx/shared/warframe/types"
 
-import type { FramePolarityOverride } from "../../data/curated/frame-polarities"
 import { TWIN_FRAMES } from "../../data/curated/frames"
 import type { DeFrame } from "./de-types"
 import { cleanDeName, isPrime, primeFamily } from "./names"
@@ -84,6 +83,8 @@ export interface MergedFrame {
 
 interface WikiFrame {
   Name?: string
+  /** DE uniqueName. Missing or "" on some rows. */
+  InternalName?: string
   Polarities?: readonly unknown[]
   /** Single string for most frames; array for multi-aura frames like Jade. */
   AuraPolarity?: string | readonly unknown[]
@@ -138,25 +139,33 @@ interface FrameWikiTable {
   Operators?: Record<string, WikiFrame>
 }
 
-/** Look up the wiki record across all four sub-tables. */
+/** Look up the wiki record across all four sub-tables: by DE uniqueName, then
+ *  by display name for rows without a matching InternalName. The two Sirius &
+ *  Orion forms need the uniqueName: by name they find only the combined row,
+ *  which lists both forms' slots. */
 function findWikiFrame(
+  uniqueName: string,
   name: string,
   wiki: FrameWikiTable,
 ): WikiFrame | undefined {
-  return (
-    wiki.Warframes?.[name] ??
-    wiki.Archwings?.[name] ??
-    wiki.Necramechs?.[name] ??
-    wiki.Operators?.[name]
-  )
+  const tables = [
+    wiki.Warframes,
+    wiki.Archwings,
+    wiki.Necramechs,
+    wiki.Operators,
+  ]
+  for (const table of tables) {
+    const row = Object.values(table ?? {}).find(
+      (w) => w.InternalName === uniqueName,
+    )
+    if (row) return row
+  }
+  return tables.find((table) => table?.[name])?.[name]
 }
 
 export interface MergeFramesOpts {
   wiki: FrameWikiTable
   unmatched: Set<string>
-  /** Frame name → wiki-verified polarity fallback for frames the wiki data
-   *  module hasn't catalogued yet (e.g. the Sirius & Orion twin-frame). */
-  polarityOverrides?: Record<string, FramePolarityOverride>
 }
 
 /** Build the mod-pool list for a frame.
@@ -189,30 +198,9 @@ function modPoolsForFrame(
 
 export function mergeFrame(de: DeFrame, opts: MergeFramesOpts): MergedFrame {
   const cleanName = cleanDeName(de.name)
-  const wiki = findWikiFrame(cleanName, opts.wiki)
+  const wiki = findWikiFrame(de.uniqueName, cleanName, opts.wiki)
   if (!wiki) opts.unmatched.add(cleanName)
 
-  // Wiki is authoritative; the curated override only fills gaps for frames the
-  // wiki data module hasn't catalogued yet (e.g. the Sirius & Orion twin-frame,
-  // whose two forms have different aura polarities).
-  const override = opts.polarityOverrides?.[cleanName]
-  // A twin-frame's two forms share ONE combined wiki entry whose
-  // Polarities/AuraPolarity list both halves' slots (aura markers inline) and
-  // can't be split back per-form — left to the wiki the primary form renders
-  // two aura slots and a doubled polarity bar. A `force` override suppresses
-  // the wiki's polarity data for that frame; every other frame keeps the wiki
-  // authoritative (it still drives match/unmatched detection above).
-  const polarityWiki = override?.force ? undefined : wiki
-  const wikiPolarities = normalizePolarities(polarityWiki?.Polarities ?? [])
-  const polarities = wikiPolarities.length
-    ? wikiPolarities
-    : (override?.polarities ?? [])
-  const auraPolarity =
-    normalizeAuraPolarity(polarityWiki?.AuraPolarity) ??
-    normalizeAuraPolarity(override?.auraPolarity)
-  const exilusPolarity =
-    normalizePolarity(polarityWiki?.ExilusPolarity) ??
-    normalizePolarity(override?.exilusPolarity)
   const category = categoryOf(de.productCategory)
 
   return {
@@ -236,9 +224,9 @@ export function mergeFrame(de: DeFrame, opts: MergeFramesOpts): MergedFrame {
       name: a.abilityName,
       description: a.description,
     })),
-    polarities,
-    auraPolarity,
-    exilusPolarity,
+    polarities: normalizePolarities(wiki?.Polarities ?? []),
+    auraPolarity: normalizeAuraPolarity(wiki?.AuraPolarity),
+    exilusPolarity: normalizePolarity(wiki?.ExilusPolarity),
     isPrime: isPrime(cleanName),
   }
 }
