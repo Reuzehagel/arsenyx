@@ -445,6 +445,12 @@ describe("diffBuildData", () => {
   })
 })
 
+it("logs switching between one guide and one per variant", () => {
+  expect(diffBuildData(doc({}), doc({}, { guideScope: "build" }))).toEqual([
+    { op: "info", label: "Guide updated" },
+  ])
+})
+
 describe("mergeChanges", () => {
   it("cancels a mod added then removed across a burst", () => {
     expect(

@@ -179,6 +179,7 @@ export function useEditorStore({
 
   const [buildName, setBuildName] = useState(initial.buildName)
   const guide = useGuideState({
+    savedData: savedDataAll,
     initialSummary: initial.guideSummary,
     initialDescription: initial.guideDescription,
     variants,
@@ -225,7 +226,7 @@ export function useEditorStore({
   const isUpdate = !!existingBuild && existingBuild.isOwner
 
   // Memoized for its identity: autosave takes a new capture as an edit.
-  const { buildDescription } = guide
+  const { buildDescription, perVariant: perVariantGuides } = guide
   const capture = useMemo(
     () =>
       makeEditorCapture({
@@ -234,6 +235,7 @@ export function useEditorStore({
         clampedActiveIndex,
         live,
         buildDescription,
+        perVariantGuides,
         allMods,
         allArcanes,
       }),
@@ -243,6 +245,7 @@ export function useEditorStore({
       clampedActiveIndex,
       live,
       buildDescription,
+      perVariantGuides,
       allMods,
       allArcanes,
     ],

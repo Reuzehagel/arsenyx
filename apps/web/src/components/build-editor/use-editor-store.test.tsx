@@ -4,6 +4,7 @@ import type {
   SavedVariant,
 } from "@arsenyx/shared/warframe/build-data"
 import type { Mod } from "@arsenyx/shared/warframe/types"
+import { getVariants } from "@arsenyx/shared/warframe/variants"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, render, waitFor } from "@testing-library/react"
 import { Window } from "happy-dom"
@@ -21,6 +22,7 @@ import {
   saveEditorDraft,
   saveImportDraft,
 } from "@/lib/drafts"
+import { resolveGuide } from "@/lib/guide"
 import { arcanesQuery } from "@/lib/queries/arcanes-query"
 import { buildKeys } from "@/lib/queries/build-keys"
 import { helminthQuery } from "@/lib/queries/helminth-query"
@@ -402,6 +404,53 @@ describe("build editor session", () => {
     act(() => action.onClick())
     expect(store.buildName).toBe("My draft")
     expect(loadEditorDraft(replacedDraftKey(STORE_KEY))).toBeNull()
+  })
+})
+
+describe("separate guides per variant, switched off again", () => {
+  const guide = () => store.guide.editorProps
+  /** What each variant's page shows after a save. */
+  const published = () => {
+    const buildData = store.capture.captureBuildData()
+    const build = {
+      buildData,
+      guide: {
+        summary: null,
+        description: store.guide.buildDescription,
+        updatedAt: "",
+      },
+    }
+    const variants = getVariants(buildData)
+    return variants.map((v) => resolveGuide(build, variants, v).description)
+  }
+  const splitAndRejoin = () => {
+    openEditor()
+    act(() => store.variantActions.addVariant())
+    act(() => guide().onDescriptionChange("Build guide"))
+    act(() => guide().onPerVariantChange(true))
+    act(() => guide().onDescriptionChange("Main only"))
+    act(() => guide().onPerVariantChange(false))
+  }
+
+  it("publishes the build's guide on every variant", () => {
+    splitAndRejoin()
+    expect(guide().description).toBe("Build guide")
+    expect(published()).toEqual(["Build guide", "Build guide"])
+  })
+
+  it("keeps the variant's text through a save or a reload, and brings it back", () => {
+    splitAndRejoin()
+    cleanup()
+    expect(
+      loadEditorDraft(STORE_KEY)?.buildData.variants?.[0].guideDescription,
+    ).toBe("Main only")
+
+    openEditor()
+    expect(guide().activeVariantId).toBeNull()
+    expect(guide().description).toBe("Build guide")
+    act(() => guide().onPerVariantChange(true))
+    expect(guide().description).toBe("Main only")
+    expect(published()).toEqual(["Main only", ""])
   })
 })
 

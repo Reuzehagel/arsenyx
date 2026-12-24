@@ -420,6 +420,9 @@ function diffBuildWide(
     })
   }
 
+  if (before.guideScope !== after.guideScope)
+    out.push({ op: "info", label: "Guide updated" })
+
   return out
 }
 

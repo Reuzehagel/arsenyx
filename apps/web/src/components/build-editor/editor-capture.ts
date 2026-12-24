@@ -16,7 +16,7 @@ import { extrasToSaved } from "@/lib/build/extras"
 import type { LiveLoadout } from "@/lib/build/loadout"
 import { foldedVariants } from "@/lib/build/variants"
 import { stripPersistedImages } from "@/lib/codec/build-codec-adapter"
-import { hasOwnGuide } from "@/lib/guide"
+import { BUILD_WIDE_GUIDE, hasOwnGuide } from "@/lib/guide"
 import { collectGuideRefs } from "@/lib/guide-refs"
 
 export type EditorCapture = ReturnType<typeof makeEditorCapture>
@@ -28,6 +28,7 @@ export function makeEditorCapture({
   clampedActiveIndex,
   live,
   buildDescription,
+  perVariantGuides,
   allMods,
   allArcanes,
   variantMode,
@@ -37,6 +38,7 @@ export function makeEditorCapture({
   clampedActiveIndex: number
   live: LiveLoadout
   buildDescription: string
+  perVariantGuides: boolean
   allMods: Mod[]
   allArcanes: Arcane[]
 }) {
@@ -99,6 +101,9 @@ export function makeEditorCapture({
       ...captureLive(),
       formIndex: variants[clampedActiveIndex]?.formIndex,
       guideRefs,
+      ...(!perVariantGuides &&
+        nextVariants.some(hasOwnGuide) &&
+        BUILD_WIDE_GUIDE),
       // A single variant is left out only when getVariants() can rebuild it
       // from the top-level fields: those hold no label, id or variant guide.
       ...((nextVariants.length > 1 ||
