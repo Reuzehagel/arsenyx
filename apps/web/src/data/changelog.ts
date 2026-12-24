@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-24",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Weapon damage now counts every pellet: a Hek shows 525 damage instead of 75, and its 7 pellets show as multishot.",
+      },
+    ],
+  },
+  {
     date: "2026-12-23",
     changes: [
       {

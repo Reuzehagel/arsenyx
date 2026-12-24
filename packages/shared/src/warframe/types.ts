@@ -151,6 +151,8 @@ export interface Attack {
   crit_chance?: number
   crit_mult?: number
   status_chance?: number
+  /** Projectiles per shot; `damage` is per projectile. */
+  multishot?: number
   damage?: DamageTypes | string
 }
 

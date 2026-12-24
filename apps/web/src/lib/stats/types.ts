@@ -102,12 +102,13 @@ export interface AttackModeStats {
   magazineSize?: StatValue
   reloadTime?: StatValue
   range?: StatValue
+  /** Projectiles per shot: the attack's own pellets times the mods' bonus. */
+  multishot: StatValue
   damageBreakdown: DamageBreakdown
 }
 
 export interface WeaponStats {
   attackModes: AttackModeStats[]
-  multishot: StatValue
 }
 
 export interface WarframeStats {

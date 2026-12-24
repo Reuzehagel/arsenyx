@@ -90,7 +90,6 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
     return stats.filter((s) => !s.attackScope || s.attackScope === scope)
   }
 
-  const multishot = calcStat("multishot", 1, statsFor(NORMAL_ATTACK))
   const hasAttacks = Boolean(weapon.attacks && weapon.attacks.length > 0)
   const attackModes: AttackModeStats[] = []
 
@@ -105,6 +104,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
           critMult: weapon.criticalMultiplier,
           status: ratioToPercent(weapon.procChance),
           fireRate: weapon.fireRate,
+          pellets: (weapon as Gun).multishot,
         },
         weapon,
         statsFor(NORMAL_ATTACK),
@@ -132,6 +132,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
             critMult: attack.crit_mult ?? weapon.criticalMultiplier,
             status: attack.status_chance ?? ratioToPercent(weapon.procChance),
             fireRate: attack.speed ?? weapon.fireRate,
+            pellets: attack.multishot,
           },
           weapon,
           statsFor(attack.name),
@@ -140,7 +141,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
     }
   }
 
-  return { attackModes, multishot }
+  return { attackModes }
 }
 
 interface AttackSource {
@@ -151,6 +152,8 @@ interface AttackSource {
   critMult?: number
   status?: number
   fireRate?: number
+  /** Projectiles per shot before mods; `damage` is per projectile. */
+  pellets?: number
 }
 
 function buildAttackMode(
@@ -192,6 +195,7 @@ function buildAttackMode(
     criticalMultiplier: calcStat("critical_multiplier", baseCritMult, stats, 2),
     statusChance: calcStat("status_chance", baseStatusPct, stats),
     fireRate: calcStat("fire_rate", baseFireRate, stats, 2),
+    multishot: calcStat("multishot", src.pellets ?? 1, stats),
     damageBreakdown: breakdown,
   }
 
@@ -256,8 +260,8 @@ function totalDamageFromBreakdown(
   }
 
   return {
-    base: round(base, 1),
-    modified: round(modified, 1),
+    base: round1(base),
+    modified: round1(modified),
     contributions,
   }
 }
@@ -634,4 +638,6 @@ function ratioToPercent(v: number | undefined): number {
   return (v ?? 0) * 100
 }
 
-const round1 = (v: number) => round(v, 1)
+/** Four decimals, not the one the panel shows: it multiplies these by the
+ *  weapon's pellets first. */
+const round1 = (v: number) => round(v, 4)

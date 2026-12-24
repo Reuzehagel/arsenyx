@@ -539,3 +539,37 @@ describe("incarnon perk stats", () => {
     expect(form!.reloadTime!.modified).toBe(2)
   })
 })
+
+const textMod = (name: string, ...stats: string[]): Mod =>
+  ({ name, levelStats: [{ stats }] }) as unknown as Mod
+
+const modeWith = (weapon: Partial<Gun>, ...mods: Mod[]) =>
+  calculateWeaponStats({
+    weapon: makeWeapon(weapon),
+    mods: mods.map((mod) => ({ mod, rank: 0 })),
+    arcanes: [],
+  }).attackModes[0]!
+
+describe("pellets", () => {
+  // Hek: 7 pellets of 75 damage. The wiki's arsenal total is 525, and
+  // Hell's Chamber makes 15.4 pellets (wiki.warframe.com/w/Multishot).
+  const HEK: Partial<Gun> = {
+    attacks: [
+      {
+        name: "Normal Attack",
+        multishot: 7,
+        damage: { impact: 11.25, puncture: 48.75, slash: 15 },
+      },
+    ],
+  }
+
+  it("counts an attack's own pellets", () => {
+    const { multishot, totalDamage } = modeWith(HEK)
+    expect(multishot.modified * totalDamage.modified).toBe(525)
+  })
+
+  it("multiplies them by the multishot bonus", () => {
+    const hells = textMod("Hell's Chamber", "+120% Multishot")
+    expect(modeWith(HEK, hells).multishot.modified).toBe(15.4)
+  })
+})
