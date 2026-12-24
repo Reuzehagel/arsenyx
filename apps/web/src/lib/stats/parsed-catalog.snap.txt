@@ -1440,6 +1440,7 @@ Metamorphic Magazine | magazine_size +90% | ammo_max +90%
 Combat Reload | —
 Eximus Advantage | —
 Range Advantage | —
+Scan Aquatic Lifeforms | —
 
 # Arcanes
 Arcane Guardian | armor +900 (conditional)
