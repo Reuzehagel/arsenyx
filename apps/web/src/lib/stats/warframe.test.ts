@@ -82,7 +82,7 @@ describe("Archon shards", () => {
     })
     expect(stats.health.modified).toBe(250) // 100 + 150 flat
     expect(stats.abilityStrength.modified).toBe(115) // +15% tauforged
-    expect(stats.sprintSpeed.modified).toBe(1.15) // +15%
+    expect(stats.sprintSpeed.modified).toBe(1) // parkour speed isn't sprint speed
     expect(stats.shield.modified).toBe(100)
   })
 })

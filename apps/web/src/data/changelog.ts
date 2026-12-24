@@ -33,6 +33,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Sacrificial Steel and Sacrificial Pressure get their set bonus when both are equipped.",
       },
+      {
+        type: "fix",
+        description:
+          "The Parkour Velocity shard no longer raises sprint speed.",
+      },
     ],
   },
   {

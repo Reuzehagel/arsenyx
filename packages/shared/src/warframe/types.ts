@@ -410,7 +410,6 @@ export type ShardBuildStat =
   | "shield"
   | "armor"
   | "energy"
-  | "sprint_speed"
   | "ability_strength"
   | "ability_duration"
 
