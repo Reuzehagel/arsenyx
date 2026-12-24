@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Scan Aquatic Lifeforms, the third Oxylus precept, is now in the mod list.",
+      },
+      {
+        type: "fix",
+        description:
           "Metamorphic Magazine, Combat Reload, Eximus Advantage, and Range Advantage are back. All four are still in the game, but dropped out of the game data export in December, and the editor lost them with it.",
       },
     ],

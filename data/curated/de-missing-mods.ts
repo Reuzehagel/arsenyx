@@ -1,16 +1,17 @@
 /**
- * Mods DE's PublicExport dropped but that are still in-game (issue #377).
+ * In-game mods missing from DE's PublicExport (issue #377).
  *
  * `ExportUpgrades_en.json` lost Quick Thinking, Maglev and Clashing Forest in
  * June 2026, and four Nightwave weapon augments in December 2026 (absent from
- * the 2026-12-10 mirror). The wiki still lists all of them. The build injects
- * these into the raw DE list before `mergeMods` (see
- * scripts/build/de-missing-mods.ts), so they flow through the same polarity /
- * rarity / wiki-flag / image pipeline as every other mod. Images come from the
- * wiki fallback in resolve-images.ts.
+ * the 2026-12-10 mirror). Scan Aquatic Lifeforms has never been in our catalog.
+ * The wiki still lists all of them. The build injects these into the raw DE
+ * list before `mergeMods` (see scripts/build/de-missing-mods.ts), so they flow
+ * through the same polarity / rarity / wiki-flag / image pipeline as every
+ * other mod. Images come from the wiki fallback in resolve-images.ts.
  *
  * Records are verbatim copies of DE's last-shipped rows (the pre-#241
- * catalog reproduces them exactly). Keep DE's raw enum spellings
+ * catalog reproduces them exactly), except Scan Aquatic Lifeforms, which comes
+ * from its wiki page. Keep DE's raw enum spellings
  * (`AP_DEFENSE`, `RARE`, `WARFRAME`, …) — the merge maps them.
  *
  * The build warns when DE ships one of these again; delete the entry then.
@@ -128,6 +129,22 @@ export const DE_MISSING_MODS: readonly DeUpgrade[] = [
     type: "SECONDARY",
     levelStats: [50, 100, 150, 200, 250, 300].map((p) => ({
       stats: [`+${p}% damage if no enemies are within 10m.`],
+    })),
+  },
+  {
+    uniqueName: "/Lotus/Types/Sentinels/SentinelPrecepts/LocateCreatures",
+    name: "Scan Aquatic Lifeforms",
+    polarity: "AP_PRECEPT",
+    rarity: "COMMON",
+    codexSecret: false,
+    baseDrain: 0,
+    fusionLimit: 3,
+    compatName: "Oxylus",
+    type: "SENTINEL",
+    levelStats: [1, 2, 3, 4].map((r) => ({
+      stats: [
+        `Reveals hotspots within ${r * 25}m and applies Luminous Dye to fish within ${r * 10}m.`,
+      ],
     })),
   },
 ]
