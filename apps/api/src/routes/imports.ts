@@ -1,3 +1,4 @@
+import { isValidCategory } from "@arsenyx/shared/warframe/categories"
 import type { OverframeTargetsResponse } from "@arsenyx/shared/warframe/overframe-wire"
 import { Hono } from "hono"
 
@@ -45,16 +46,20 @@ const OVERFRAME_ID = /^\d{1,12}$/
 // The caller's builds of the imported item (`?item=` uniqueName) that an
 // import of Overframe build `:id` can update, with the variant it's linked to
 // on the linked one. Unlinked ones are listed so a build made before linking
-// can be picked once.
+// can be picked once. `?category=` tells apart items that share a uniqueName
+// (Vinquibus as rifle or melee, Kitgun chambers as primary or secondary).
 imports.get("/overframe/:id/targets", async (c) => {
   const user = await requireUser(c)
   const id = c.req.param("id")
   if (!OVERFRAME_ID.test(id)) return c.json({ error: "invalid_id" }, 400)
   const item = c.req.query("item")
   if (!item) return c.json({ error: "missing_item" }, 400)
+  const category = c.req.query("category")
+  if (category !== undefined && !isValidCategory(category))
+    return c.json({ error: "invalid_category" }, 400)
   const [rows, link] = await Promise.all([
     prisma.build.findMany({
-      where: { userId: user.id, itemUniqueName: item },
+      where: { userId: user.id, itemUniqueName: item, itemCategory: category },
       select: { id: true, slug: true, name: true },
       orderBy: { updatedAt: "desc" },
       take: 50,
