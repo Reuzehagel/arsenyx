@@ -321,4 +321,22 @@ describe("user.update hook", () => {
     const { data } = await before({ image: "" })
     expect(data.image).toBeNull()
   })
+
+  it.each(["admin", " admin", "Support ", "\tsecurity", "", "   "])(
+    "drops the reserved or empty display name %j",
+    async (displayUsername) => {
+      const { data } = await before({ displayUsername })
+      expect(data).not.toHaveProperty("displayUsername")
+    },
+  )
+
+  it("trims a display name", async () => {
+    const { data } = await before({ displayUsername: " Renamed " })
+    expect(data.displayUsername).toBe("Renamed")
+  })
+
+  it("clamps a whitespace-only name", async () => {
+    const { data } = await before({ name: " ".repeat(5000) })
+    expect(data.name).toHaveLength(120)
+  })
 })
