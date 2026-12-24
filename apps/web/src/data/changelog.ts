@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "The home page, the builds list and build pages open faster, most of all on a first visit.",
+      },
+      {
+        type: "fix",
+        description:
           "Embedded builds load faster: the game data they need now downloads alongside the build instead of after it.",
       },
       {
