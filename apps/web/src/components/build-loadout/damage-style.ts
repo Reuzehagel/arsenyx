@@ -43,4 +43,7 @@ export const DAMAGE_TYPE_ICON: Partial<Record<DamageType, string>> = {
   viral: "/icons/damage/ViralSymbol.png",
   corrosive: "/icons/damage/CorrosiveSymbol.png",
   tau: "/icons/damage/SentientSymbol.png",
+  bind: "/icons/damage/BindSymbol.png",
+  marrow: "/icons/damage/MarrowSymbol.png",
+  rend: "/icons/damage/RendSymbol.png",
 }
