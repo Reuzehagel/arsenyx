@@ -268,6 +268,7 @@ export function useEditorStore({
     activate,
     activeFormIndex: formAxis.activeFormIndex,
     variantMode,
+    setVariantMode,
   })
 
   /** Switch the build's Variant mode. Linking copies the active variant's

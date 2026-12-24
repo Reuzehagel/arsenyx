@@ -152,6 +152,38 @@ describe("adding variants from other builds", () => {
     expect(store.extras.hasReactor).toBe(false)
   })
 
+  it("arrivals in an empty build keep their own forma and shards", () => {
+    const shard = (stat: string) => [
+      { color: "azure" as const, stat, tauforged: false },
+    ]
+    const a = { ...incoming("A", "Serration"), shards: shard("Health") }
+    const b = {
+      ...incoming("B", "Hornet Strike"),
+      shards: shard("Armor"),
+      formaPolarities: { "normal-1": "madurai" as const },
+    }
+    openEditor()
+    act(() => store.variantActions.addVariants([a, b], extras))
+    expect(store.variantMode).toBe("independent")
+    const saved = store.capture.captureBuildData().variants
+    expect(saved?.map((v) => v.formaPolarities)).toEqual([
+      a.formaPolarities,
+      b.formaPolarities,
+    ])
+    expect(saved?.map((v) => v.shards?.[0]?.stat)).toEqual(["Health", "Armor"])
+  })
+
+  it("arrivals with the same forma and shards stay shared", () => {
+    openEditor()
+    act(() =>
+      store.variantActions.addVariants(
+        [incoming("A", "Serration"), incoming("B", "Hornet Strike")],
+        extras,
+      ),
+    )
+    expect(store.variantMode).toBe("linked")
+  })
+
   it("keeps a started build's settings and forma, up to the variant limit", () => {
     openEditor()
     act(() => {
