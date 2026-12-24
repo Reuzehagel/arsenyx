@@ -20,6 +20,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const linkedAccounts = new Map<string, { username: string | null }>()
 const usersByEmail = new Map<string, { username: string | null }>()
 const emailLookups: string[] = []
+const takenUsernames = new Set<string>()
 
 vi.mock("./db", () => ({
   prisma: {
@@ -38,7 +39,14 @@ vi.mock("./db", () => ({
       },
     },
     user: {
-      findUnique: async ({ where }: { where: { email: string } }) => {
+      findUnique: async ({
+        where,
+      }: {
+        where: { email: string } | { username: string }
+      }) => {
+        if ("username" in where) {
+          return takenUsernames.has(where.username) ? { id: "other" } : null
+        }
         emailLookups.push(where.email)
         return usersByEmail.get(where.email) ?? null
       },
@@ -79,6 +87,7 @@ beforeEach(() => {
   linkedAccounts.clear()
   usersByEmail.clear()
   emailLookups.length = 0
+  takenUsernames.clear()
 })
 
 describe("github mapProfileToUser", () => {
@@ -164,6 +173,16 @@ describe("github mapProfileToUser", () => {
     expect(await mapProfileToUser(short)).toEqual({
       username: "ab-gh12",
       displayUsername: "ab-gh12",
+    })
+  })
+
+  it("suffixes a login whose username someone else already holds", async () => {
+    // The plugin's create hook rejects a taken username, which would lock the
+    // newcomer out for good.
+    takenUsernames.add("shinkokuna")
+    expect(await mapProfileToUser(PROFILE)).toEqual({
+      username: "shinkokuna-gh4242",
+      displayUsername: "shinkokuna-gh4242",
     })
   })
 

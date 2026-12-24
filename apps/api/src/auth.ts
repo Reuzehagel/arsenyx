@@ -86,6 +86,10 @@ export function usernameFromGithubLogin(
   ) {
     return base
   }
+  return suffixedUsername(base, id)
+}
+
+function suffixedUsername(base: string, id: number | string): string {
   const suffix = `-gh${id}`
   return `${base.slice(0, USERNAME_MAX - suffix.length)}${suffix}`
 }
@@ -130,6 +134,14 @@ async function existingUsernameFor(profile: {
     select: { username: true },
   })
   return byEmail?.username
+}
+
+async function isUsernameTaken(username: string): Promise<boolean> {
+  const holder = await prisma.user.findUnique({
+    where: { username },
+    select: { id: true },
+  })
+  return holder !== null
 }
 
 // Sanitiser for user create/update payloads. Fires for OAuth sign-in
@@ -278,7 +290,12 @@ export const auth = betterAuth({
               if (await existingUsernameFor(profile)) return {}
 
               const login = profile.login
-              const username = usernameFromGithubLogin(login, profile.id)
+              let username = usernameFromGithubLogin(login, profile.id)
+              // Someone else can hold it (a GitHub rename frees the login, not
+              // the username), and the plugin's create hook would then reject
+              // this sign-up on every attempt.
+              if (await isUsernameTaken(username))
+                username = suffixedUsername(username, profile.id)
               // Keep the login's original casing as the display name when
               // it was usable as-is; a suffixed/truncated one shows the
               // handle the user actually got.
