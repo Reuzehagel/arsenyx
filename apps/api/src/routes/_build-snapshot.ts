@@ -262,18 +262,22 @@ export async function snapshotSlugs(
 /** Deletes an Organization. Its builds survive, detached (organizationId →
  *  null), and `hideAuthor` goes with the org: a detached build has no org to
  *  hide behind, and a stale flag would keep it off its author's profile. Their
- *  snapshots embed the org, so they're refreshed. */
+ *  snapshots embed the org, so they're refreshed. Raw SQL, so losing the org
+ *  doesn't count as an edit (Prisma would set updatedAt). */
 export async function deleteOrganization(
   c: Context,
   organizationId: string,
 ): Promise<void> {
   const slugs = await snapshotSlugs({ organizationId })
   await prisma.$transaction([
-    prisma.build.updateMany({
-      where: { organizationId },
-      data: { organizationId: null, hideAuthor: false },
+    prisma.$executeRaw`
+      UPDATE builds SET "organizationId" = NULL, "hideAuthor" = false
+      WHERE "organizationId" = ${organizationId}
+    `,
+    prisma.organization.delete({
+      where: { id: organizationId },
+      select: { id: true },
     }),
-    prisma.organization.delete({ where: { id: organizationId } }),
   ])
   invalidateBuilds(c, slugs)
 }

@@ -167,15 +167,20 @@ admin.patch("/builds/:slug", adminMutateLimit, async (c) => {
     return c.json({ error: "invalid_visibility" }, 400)
   }
 
-  const updated = await prisma.build.update({
+  const build = await prisma.build.findUnique({
     where: { slug },
-    data: { visibility },
-    select: { id: true, visibility: true, ...AFFECTED_SELECT },
+    select: { id: true, ...AFFECTED_SELECT },
   })
+  if (!build) return c.json({ error: "not_found" }, 404)
+  // Raw SQL: moderating a build isn't an edit of it, and a Prisma update would
+  // set updatedAt.
+  await prisma.$executeRaw`
+    UPDATE builds SET visibility = ${visibility}::"BuildVisibility"
+    WHERE id = ${build.id}
+  `
   // A build flipped to PRIVATE must stop being served publicly.
-  const { partnerBuilds: _, ...result } = updated
-  invalidateBuilds(c, affectedSlugs(updated))
-  return c.json(result)
+  invalidateBuilds(c, affectedSlugs(build))
+  return c.json({ id: build.id, slug: build.slug, visibility })
 })
 
 admin.delete("/builds/:slug", adminMutateLimit, async (c) => {
