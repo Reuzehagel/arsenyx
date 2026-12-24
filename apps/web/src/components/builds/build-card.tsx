@@ -44,6 +44,7 @@ function ItemImage({
     <img
       src={src}
       alt={alt}
+      loading="lazy"
       className={className}
       onError={(e) => {
         e.currentTarget.src = getImageUrl()
