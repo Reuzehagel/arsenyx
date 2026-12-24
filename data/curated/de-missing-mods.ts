@@ -1,12 +1,13 @@
 /**
  * Mods DE's PublicExport dropped but that are still in-game (issue #377).
  *
- * `ExportUpgrades_en.json` lost these records in June 2026 (still absent
- * as of 2026-09-09) while their Flawed `/Beginner/` siblings remain and the
- * wiki still lists all three. The build injects these into the raw DE list
- * before `mergeMods` (see scripts/build/de-missing-mods.ts), so they flow
- * through the same polarity / rarity / wiki-flag / image pipeline as every
- * other mod. Images come from the wiki fallback in resolve-images.ts.
+ * `ExportUpgrades_en.json` lost Quick Thinking, Maglev and Clashing Forest in
+ * June 2026, and four Nightwave weapon augments in December 2026 (absent from
+ * the 2026-12-10 mirror). The wiki still lists all of them. The build injects
+ * these into the raw DE list before `mergeMods` (see
+ * scripts/build/de-missing-mods.ts), so they flow through the same polarity /
+ * rarity / wiki-flag / image pipeline as every other mod. Images come from the
+ * wiki fallback in resolve-images.ts.
  *
  * Records are verbatim copies of DE's last-shipped rows (the pre-#241
  * catalog reproduces them exactly). Keep DE's raw enum spellings
@@ -60,5 +61,73 @@ export const DE_MISSING_MODS: readonly DeUpgrade[] = [
     compatName: "Staves",
     type: "STANCE",
     description: ["Arcing strikes and focused combos."],
+  },
+  {
+    uniqueName:
+      "/Lotus/Upgrades/Mods/Rifle/Event/Nightwave/NightwaveGorgonAugmentMod",
+    name: "Metamorphic Magazine",
+    polarity: "AP_TACTIC",
+    rarity: "RARE",
+    codexSecret: false,
+    baseDrain: 2,
+    fusionLimit: 5,
+    compatName: "Gorgon",
+    type: "PRIMARY",
+    levelStats: [15, 30, 45, 60, 75, 90].map((p) => ({
+      stats: [
+        `+${p}% Magazine Capacity`,
+        `+${p}% Ammo Maximum`,
+        "Inflicting 20 cumulative attacks on an enemy will petrify them for 5s.",
+      ],
+    })),
+  },
+  {
+    uniqueName:
+      "/Lotus/Upgrades/Mods/Rifle/Event/Nightwave/NightwaveTigrisAugmentMod",
+    name: "Combat Reload",
+    polarity: "AP_TACTIC",
+    rarity: "RARE",
+    codexSecret: false,
+    baseDrain: 4,
+    fusionLimit: 5,
+    compatName: "Tigris",
+    type: "PRIMARY",
+    levelStats: [20, 40, 60, 80, 100, 120].map((p) => ({
+      stats: [
+        `If 5 pellets are headshots, increase reload speed by +${p}% for 3s.`,
+      ],
+    })),
+  },
+  {
+    uniqueName:
+      "/Lotus/Upgrades/Mods/Rifle/Event/Nightwave/NightwaveZylokAugmentMod",
+    name: "Eximus Advantage",
+    polarity: "AP_ATTACK",
+    rarity: "RARE",
+    codexSecret: false,
+    baseDrain: 2,
+    fusionLimit: 5,
+    compatName: "Zylok",
+    type: "SECONDARY",
+    levelStats: [100, 200, 300, 400, 500, 600].map((p) => ({
+      stats: [
+        `Headshots on Eximus enemies increase Secondary Damage by +${p}% for 10 secs.`,
+      ],
+    })),
+  },
+  {
+    uniqueName:
+      "/Lotus/Upgrades/Mods/Rifle/Event/Nightwave/NightwaveAkjagaraAugmentMod",
+    name: "Range Advantage",
+    polarity: "AP_ATTACK",
+    rarity: "RARE",
+    codexSecret: false,
+    baseDrain: 4,
+    fusionLimit: 5,
+    compatName: "Akjagara",
+    type: "SECONDARY",
+    levelStats: [50, 100, 150, 200, 250, 300].map((p) => ({
+      stats: [`+${p}% damage if no enemies are within 10m.`],
+    })),
   },
 ]

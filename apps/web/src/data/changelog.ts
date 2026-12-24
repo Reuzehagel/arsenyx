@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-24",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Metamorphic Magazine, Combat Reload, Eximus Advantage, and Range Advantage are back. All four are still in the game, but dropped out of the game data export in December, and the editor lost them with it.",
+      },
+    ],
+  },
+  {
     date: "2026-12-23",
     changes: [
       {
