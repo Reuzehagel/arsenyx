@@ -18,9 +18,10 @@ const COLOR_TAG_PATTERN = /([+-]?\d+(?:\.\d+)?)\s*%\s*<([A-Z_]+)>([A-Za-z]+)/g
 // A parenthetical note ends the stat name: "+220% Critical Chance (x2 for
 // Heavy Attacks)" is Critical Chance, not an unparseable string. So do a
 // duration ("+30% Multishot for 20s", Galvanized on-kill stacks), a state
-// ("+135% Critical Chance when Aiming for 9s") and a joined second stat ("+3%
+// ("+135% Critical Chance when Aiming for 9s"), a combo or time scaling
+// ("+40% Status Chance per Combo Multiplier") and a joined second stat ("+3%
 // Critical Damage and +2.25% Multishot").
-const STAT_NAME_END = String.raw`\s+for\s+\d+(?:\.\d+)?s\b|\s+when\s|\s+and\s+(?=[+-]?\d)`
+const STAT_NAME_END = String.raw`\s+for\s+\d+(?:\.\d+)?s\b|\s+when\s|\s+(?:stacks with|per) Combo Multiplier|\s+per second, up to|\s+and\s+(?=[+-]?\d)`
 const PERCENT_PATTERN = new RegExp(
   String.raw`([+-]?\d+(?:\.\d+)?)\s*%\s+([A-Za-z][A-Za-z\s]*?)\s*(?:\.|$|\n|,|<|\(|${STAT_NAME_END})`,
   "g",
@@ -127,11 +128,20 @@ const CONDITIONAL_PATTERNS = [
   /\bagainst\b/i,
 ]
 
+// Blood Rush and Weeping Wounds add their bonus once per combo level above 1x,
+// and combo tops out at 12x (wiki.warframe.com/w/Blood_Rush).
+const COMBO_PATTERN = /(?:stacks with|per) Combo Multiplier/i
+const COMBO_MAX_STACKS = 11
+const SHIELD_FACTOR_PATTERN = /^x(\d+(?:\.\d+)?) Max Shield Capacity/i
+
 const BOW_DOUBLED_PATTERN = /\(x2 for Bows\)/i
-const STACK_PATTERN = /stacks? up to (\d+(?:\.\d+)?)(%)?/i
+const STACK_PATTERN =
+  /(?:stacks? up to|per second, up to a maximum of) (\d+(?:\.\d+)?)(%)?/i
 const FIRST_PERCENT_PATTERN = /(\d+(?:\.\d+)?)\s*%/
 
 function detectCondition(statString: string): ConditionInfo {
+  if (COMBO_PATTERN.test(statString))
+    return { isConditional: true, maxStacks: COMBO_MAX_STACKS }
   if (!CONDITIONAL_PATTERNS.some((p) => p.test(statString))) return {}
   const stackMatch = statString.match(STACK_PATTERN)
   let maxStacks = stackMatch ? parseFloat(stackMatch[1]) : undefined
@@ -300,7 +310,13 @@ export function parseStatString(statString: string): ParsedStat[] {
     return block.split(/\r?\n/).map((line) => ({ line, cond }))
   })
   for (const { line, cond } of lines) {
-    const clause = line.replace(/(\d),(?=\d{3}\b)/g, "$1") // "+1,200 Armor"
+    const clause = line
+      .replace(/(\d),(?=\d{3}\b)/g, "$1") // "+1,200 Armor"
+      // Critical Focus: one number, two stats.
+      .replace(
+        /(\S+%) Critical Chance and Damage/,
+        "$1 Critical Chance and $1 Critical Damage",
+      )
     const clauseLower = clause.toLowerCase()
     if (clauseLower.includes("squadmates")) continue
     if (clauseLower.includes("squad's companions")) continue
@@ -329,6 +345,12 @@ function parseClauseInto(
 ): void {
   let match: RegExpMatchArray
 
+  const shieldFactor = clause.match(SHIELD_FACTOR_PATTERN)
+  if (shieldFactor) {
+    const value = parseFloat(shieldFactor[1])
+    results.push({ type: "shield", value, operation: "multiply", ...cond })
+  }
+
   for (match of clause.matchAll(COLOR_TAG_PATTERN)) {
     const value = parseFloat(match[1]) * sign
     const colorTag = match[2]
@@ -356,6 +378,7 @@ function parseClauseInto(
         ...cond,
         ...(statType === "fire_rate" &&
           BOW_DOUBLED_PATTERN.test(clause) && { doubledOnBows: true }),
+        ...(/while shields are active/i.test(clause) && { needsShields: true }),
       })
     }
   }
@@ -384,9 +407,6 @@ export interface SourcedStat extends ParsedStat {
   /** Limits the stat to the normal attacks or to the Incarnon Form ones;
    *  absent means every attack mode. */
   attackScope?: "normal" | "incarnon"
-  /** Combines like the weapon's innate element, not in mod slot order
-   *  (the Kuva/Tenet progenitor bonus). */
-  innate?: boolean
 }
 
 interface CollectOptions {

@@ -58,8 +58,9 @@ type TauCombination = "bind" | "marrow" | "rend"
 export type DamageType = keyof DamageTypes | TauCombination
 
 /** `base_add` raises the weapon's base value before mods multiply it
- *  (Incarnon "+X Base …" perks). */
-type StatOperation = "flat_add" | "percent_add" | "base_add"
+ *  (Incarnon "+X Base …" perks). `multiply` scales the finished stat ("x0.20
+ *  Max Shield Capacity"). */
+type StatOperation = "flat_add" | "percent_add" | "base_add" | "multiply"
 
 export interface ParsedStat {
   type: StatType
@@ -69,12 +70,14 @@ export interface ParsedStat {
   maxStacks?: number
   /** The mod text says "(x2 for Bows)". */
   doubledOnBows?: boolean
+  /** Does nothing on a frame without shields. */
+  needsShields?: boolean
 }
 
 export interface StatContribution {
   name: string
   amount: number
-  operation: "percent_add" | "flat_add"
+  operation: "percent_add" | "flat_add" | "multiply"
   /** Optional sub-group label (e.g. "Base Damage", "Cold", "Toxin") for
    * stats that compose from multiple multiplicative/additive factors. */
   group?: string
@@ -214,6 +217,7 @@ export const DAMAGE_TYPE_LABELS: Record<DamageType, string> = {
   corrosive: "Corrosive",
   void: "Void",
   tau: "Tau",
+  finisher: "Finisher",
   bind: "Bind",
   marrow: "Marrow",
   rend: "Rend",

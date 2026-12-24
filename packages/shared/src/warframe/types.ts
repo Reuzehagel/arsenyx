@@ -144,6 +144,7 @@ export interface DamageTypes {
   corrosive?: number
   void?: number
   tau?: number
+  finisher?: number
 }
 
 export interface Attack {

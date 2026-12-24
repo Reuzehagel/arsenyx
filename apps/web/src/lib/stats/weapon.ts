@@ -54,28 +54,19 @@ interface WeaponCalcInput {
    */
   deploymentContext?: DeploymentContext
   /**
-   * Kuva/Tenet progenitor bonus element. Adds +60% of the chosen element as a
-   * second innate element: per wiki, of the weapon's innate and the bonus,
-   * whichever comes first in Heat > Cold > Electricity > Toxin combines
-   * second-to-last, the other last (Tenet Glaxion Cold + bonus Electricity +
-   * Toxin mod → Viral + Electricity).
+   * Kuva/Tenet progenitor bonus. Adds 60% of the weapon's base damage to it as
+   * the chosen type, so every damage mod scales with it
+   * (wiki.warframe.com/w/Kuva_Weapons). As a second innate element: of the
+   * weapon's innate and the bonus, whichever comes first in Heat > Cold >
+   * Electricity > Toxin combines second-to-last, the other last (Tenet Glaxion
+   * Cold + bonus Electricity + Toxin mod → Viral + Electricity).
    */
   lichBonusElement?: LichBonusElement | null
   /** Picked Incarnon evolution perks (see `incarnonPerkStats`). */
   incarnonStats?: SourcedStat[]
 }
 
-const LICH_BONUS_PERCENT = 60
-
-function lichBonusStat(element: LichBonusElement): SourcedStat {
-  return {
-    type: element.toLowerCase() as SourcedStat["type"],
-    value: LICH_BONUS_PERCENT,
-    operation: "percent_add",
-    sourceName: "Bonus Element",
-    innate: true,
-  }
-}
+const LICH_BONUS_SHARE = 0.6
 
 export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
   const weapon = applyDeploymentContext(input.weapon, input.deploymentContext)
@@ -88,9 +79,6 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
     if (s.type === "magazine_size") return []
     return s.doubledOnBows ? { ...s, value: s.value * 2 } : s
   })
-  if (input.lichBonusElement) {
-    stats.push(lichBonusStat(input.lichBonusElement))
-  }
   // Situational perks follow the same "Max stacks" toggle as mods/arcanes.
   for (const stat of input.incarnonStats ?? []) {
     const s = resolveConditional(stat, input.showMaxStacks ?? false)
@@ -121,6 +109,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
         weapon,
         statsFor(NORMAL_ATTACK),
         physicalOrder,
+        input.lichBonusElement,
       ),
     )
   }
@@ -150,6 +139,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
           weapon,
           statsFor(attack.name),
           physicalOrder,
+          input.lichBonusElement,
         ),
       )
     }
@@ -175,6 +165,7 @@ function buildAttackMode(
   weapon: Gun | Melee | Weapon,
   stats: SourcedStat[],
   physicalOrder: PhysicalType[],
+  lichBonusElement: LichBonusElement | null | undefined,
 ): AttackModeStats {
   const baseAdd = (type: StatType) =>
     stats.reduce(
@@ -199,8 +190,13 @@ function buildAttackMode(
   const damage = Object.fromEntries(
     Object.entries(rawDamage).map(([t, v]) => [t, (v ?? 0) * damageScale]),
   ) as DamageTypes
-  const baseDamage =
-    (src.totalDamage ?? 0) + (damageScale !== 1 ? damageAdd : 0)
+  let baseDamage = (src.totalDamage ?? 0) + (damageScale !== 1 ? damageAdd : 0)
+  if (lichBonusElement) {
+    const type = lichBonusElement.toLowerCase() as keyof DamageTypes
+    const bonus = sumDamage(damage) * LICH_BONUS_SHARE
+    damage[type] = (damage[type] ?? 0) + bonus
+    if (baseDamage) baseDamage += bonus
+  }
 
   const breakdown = calcDamageBreakdown(damage, stats, physicalOrder)
   const mode: AttackModeStats = {
@@ -360,15 +356,6 @@ function calcDamageBreakdown(
       isInnate: true,
     })
   }
-  for (const s of stats) {
-    if (!s.innate || !BASE_ELEMENTS.includes(s.type as DamageType)) continue
-    elementalMods.push({
-      type: s.type as DamageType,
-      value: s.value,
-      sources: [{ name: s.sourceName, value: s.value }],
-      isInnate: true,
-    })
-  }
 
   const elemental = combineElements(
     elementalMods,
@@ -475,8 +462,7 @@ function elementSources(
   const byType = new Map<DamageType, ElementSource>()
   for (const s of stats) {
     const type = s.type as DamageType
-    if (s.operation !== "percent_add" || s.innate || !types.includes(type))
-      continue
+    if (s.operation !== "percent_add" || !types.includes(type)) continue
     let element = byType.get(type)
     if (!element) byType.set(type, (element = { type, value: 0, sources: [] }))
     element.value += s.value

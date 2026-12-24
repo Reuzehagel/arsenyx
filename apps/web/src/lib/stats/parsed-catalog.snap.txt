@@ -129,7 +129,7 @@ Vigor | shield +50% | health +50%
 Armored Agility | sprint_speed +15% | armor +40%
 Streamlined Form | —
 Fortitude | —
-Catalyzing Shields | —
+Catalyzing Shields | shield x0.2
 Overextended | ability_range +90% | ability_strength -60%
 Transient Fortitude | ability_strength +55% | ability_duration -27.5%
 Blind Rage | ability_strength +99% | ability_efficiency -55%
@@ -786,9 +786,9 @@ Galvanized Reflex | —
 Primed Fury | fire_rate +55%
 Galvanized Steel | critical_chance +110% | critical_multiplier +30% (conditional ×4)
 Maiming Strike | slide_attack +150%
-Weeping Wounds | —
+Weeping Wounds | status_chance +40% (conditional ×11)
 Body Count | —
-Blood Rush | —
+Blood Rush | critical_chance +40% (conditional ×11)
 Rift Strike | —
 Hunter's Bonesaw | —
 Vulcan Blitz | —
@@ -951,7 +951,7 @@ Dual Rounds | multishot +60%
 Rubedo-Lined Barrel | damage +100%
 Hollowed Bullets | critical_multiplier +80%
 Parallax Scope | critical_chance +100%
-Critical Focus | —
+Critical Focus | critical_chance +60% (conditional) | critical_multiplier +60% (conditional)
 Magazine Extension | magazine_size +60%
 Shell Rush | —
 Ammo Chain | ammo_max +100%
@@ -1611,7 +1611,7 @@ Cascadia Overcharge | critical_chance +300% (conditional)
 Cascadia Accuracy | —
 Cascadia Empowered | —
 Molt Vigor | —
-Molt Efficiency | —
+Molt Efficiency | ability_duration +6% (conditional ×6)
 Zid-An Asheir | —
 Zid-An Haras | —
 Zid-An Osbok | —

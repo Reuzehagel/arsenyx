@@ -76,7 +76,7 @@ export function calculateWarframeStats(
   const stats = collectSourcedStats(mods, arcanes, {
     setMultiplierFor: setMultipliers(mods),
     showMaxStacks: input.showMaxStacks,
-  })
+  }).filter((s) => !s.needsShields || baseSh > 0)
 
   const withShards = (type: StatType, base: number, digits = 0) =>
     applyStat(base, accumulateWithShards(type, stats, shards), digits)

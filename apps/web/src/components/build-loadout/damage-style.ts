@@ -22,6 +22,7 @@ export const DAMAGE_TYPE_STYLE: Record<
   corrosive: { text: "text-wf-corrosive", bg: "bg-wf-corrosive" },
   void: { text: "text-wf-void", bg: "bg-wf-void" },
   tau: { text: "text-wf-tau", bg: "bg-wf-tau" },
+  finisher: { text: "text-foreground", bg: "bg-foreground" },
   bind: { text: "text-wf-bind", bg: "bg-wf-bind" },
   marrow: { text: "text-wf-marrow", bg: "bg-wf-marrow" },
   rend: { text: "text-wf-rend", bg: "bg-wf-rend" },

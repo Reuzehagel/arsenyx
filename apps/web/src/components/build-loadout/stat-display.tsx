@@ -31,6 +31,7 @@ function formatSum(contribs: StatContribution[]): string {
 }
 
 function formatContribAmount(c: StatContribution): string {
+  if (c.operation === "multiply") return `x${formatStat(c.amount, 2)}`
   return formatWithSign(c.amount, 1, c.operation === "percent_add" ? "%" : "")
 }
 
@@ -115,6 +116,7 @@ function StatFormula({
   const percents = value.contributions.filter(
     (c) => c.operation === "percent_add",
   )
+  const factors = value.contributions.filter((c) => c.operation === "multiply")
   const percentSum = percents.reduce((s, c) => s + c.amount, 0)
   const flatSum = flats.reduce((s, c) => s + c.amount, 0)
 
@@ -164,6 +166,22 @@ function StatFormula({
             </>
           )}
 
+          {factors.length > 0 && (
+            <>
+              <Separator />
+              <div className="flex flex-col gap-0.5">
+                {factors.map((c, i) => (
+                  <ContribRow
+                    key={`x-${i}`}
+                    name={c.name}
+                    amount={formatContribAmount(c)}
+                    positive={c.amount > 1}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+
           <Separator />
           <div className="text-muted-foreground text-[10px]">
             {inverted ? (
@@ -173,9 +191,12 @@ function StatFormula({
               </>
             ) : (
               <>
+                {factors.length > 0 && flatSum !== 0 && "("}
                 {formatStat(value.base, digits)} × (1 +{" "}
                 {formatStat(percentSum / 100, 2)})
                 {flatSum !== 0 && ` + ${formatStat(flatSum, digits)}`}
+                {factors.length > 0 && flatSum !== 0 && ")"}
+                {factors.map((c) => ` × ${formatStat(c.amount, 2)}`)}
               </>
             )}
           </div>

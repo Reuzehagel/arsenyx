@@ -1,6 +1,7 @@
 import type { Gun, Mod } from "@arsenyx/shared/warframe/types"
 import { describe, expect, it } from "vitest"
 
+import { DAMAGE_TYPE_LABELS } from "./types"
 import { calculateWeaponStats } from "./weapon"
 
 function makeWeapon(overrides: Partial<Gun> = {}): Gun {
@@ -196,6 +197,47 @@ describe("damage breakdown — progenitor bonus element", () => {
     expect([...map.keys()].sort()).toEqual(["cold", "corrosive"])
   })
 
+  it("is base damage, so elemental and damage mods scale with it", () => {
+    // Kuva Nukor: 21 base + 12.6 Heat. Deep Freeze adds 90% of that 33.6.
+    const weapon = makeWeapon({ damage: { radiation: 21 }, totalDamage: 21 })
+    const cold = elementMod("Deep Freeze", 90, "DT_FREEZE_COLOR", "Cold")
+    const damage = {
+      name: "Hornet Strike",
+      levelStats: [{ stats: ["+100% Damage"] }],
+    } as unknown as Mod
+    const total = (...mods: Mod[]) => {
+      const stats = calculateWeaponStats({
+        weapon,
+        mods: mods.map((mod) => ({ mod, rank: 0 })),
+        arcanes: [],
+        lichBonusElement: "Heat",
+      })
+      return { ...stats.attackModes[0]!.totalDamage, map: elemMap(stats) }
+    }
+    expect(total().base).toBeCloseTo(33.6)
+    expect(total(cold).map.get("blast")).toBeCloseTo(42.84)
+    expect(total(cold).map.get("radiation")).toBe(21)
+    expect(total(cold, damage).map.get("blast")).toBeCloseTo(85.68)
+  })
+
+  it("Impact joins the weapon's own Impact", () => {
+    const stats = calculateWeaponStats({
+      weapon: makeWeapon({ damage: { impact: 40, slash: 60 } }),
+      mods: [],
+      arcanes: [],
+      lichBonusElement: "Impact",
+    })
+    expect(
+      stats.attackModes[0]!.damageBreakdown.physical.map((e) => [
+        e.type,
+        e.value,
+      ]),
+    ).toEqual([
+      ["impact", 100],
+      ["slash", 60],
+    ])
+  })
+
   it("two innates with no mods combine (Cold + bonus Electricity → Magnetic)", () => {
     const weapon = makeWeapon({ damage: { cold: 10 }, totalDamage: 10 })
     const map = elemMap(
@@ -303,6 +345,35 @@ describe("damage breakdown — innate combined-element base", () => {
     expect(map.get("blast")).toBe(10)
     expect(map.get("heat")).toBe(18)
   })
+})
+
+describe("combo-scaled mods", () => {
+  it("count at 12x combo with max stacks on, and not otherwise", () => {
+    const bloodRush = {
+      name: "Blood Rush",
+      levelStats: [
+        { stats: ["+40% Critical Chance stacks with Combo Multiplier"] },
+      ],
+    } as unknown as Mod
+    const crit = (showMaxStacks: boolean) =>
+      calculateWeaponStats({
+        weapon: makeWeapon({ damage: { slash: 100 }, criticalChance: 0.2 }),
+        mods: [{ mod: bloodRush, rank: 0 }],
+        arcanes: [],
+        showMaxStacks,
+      }).attackModes[0]!.criticalChance.modified
+    expect(crit(false)).toBe(20)
+    expect(crit(true)).toBe(108)
+  })
+})
+
+it("labels the finisher damage of Shadow Clones", () => {
+  const entries = calculateWeaponStats({
+    weapon: makeWeapon({ damage: { finisher: 100 } }),
+    mods: [],
+    arcanes: [],
+  }).attackModes[0]!.damageBreakdown.elemental
+  expect(entries.map((e) => DAMAGE_TYPE_LABELS[e.type])).toEqual(["Finisher"])
 })
 
 describe("Tau damage", () => {

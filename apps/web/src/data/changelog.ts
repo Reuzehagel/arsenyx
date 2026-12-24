@@ -36,6 +36,16 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "The bonus element on Kuva, Tenet and Coda weapons counts as base damage, so elemental mods add more on top of it.",
+      },
+      {
+        type: "fix",
+        description:
+          "More mods and arcanes count in the stats: Blood Rush and Weeping Wounds (at 12x combo), Critical Focus and Molt Efficiency with Max stacks on, and Catalyzing Shields always.",
+      },
+      {
+        type: "fix",
+        description:
           "Fire rate mods and Rivens count double on bows, as their text says, and magazine mods no longer change a bow's magazine.",
       },
       {
