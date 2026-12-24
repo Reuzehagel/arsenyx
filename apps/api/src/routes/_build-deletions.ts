@@ -135,7 +135,8 @@ const userJson = (alias: string) =>
 
 /** Builds deleted from `organizationId` within the restore window whose slug
  *  isn't live again (restored, by this or by hand), newest first. A build
- *  deleted, restored and deleted again shows once, as its latest deletion. */
+ *  deleted, restored and deleted again shows once, as its latest deletion, and
+ *  not at all when that was from elsewhere (its author had moved it out). */
 export async function listOrgDeletions(
   organizationId: string,
 ): Promise<OrgDeletedBuild[]> {
@@ -159,6 +160,10 @@ export async function listOrgDeletions(
       WHERE d.build->>'organizationId' = ${organizationId}
         AND d."deletedAt" >= ${retentionCutoff()}
         AND NOT EXISTS (SELECT 1 FROM builds b WHERE b.slug = d.slug)
+        AND NOT EXISTS (
+          SELECT 1 FROM build_deletions newer
+          WHERE newer.slug = d.slug AND newer."deletedAt" > d."deletedAt"
+        )
       ORDER BY d.slug, d."deletedAt" DESC
     ) latest
     ORDER BY "deletedAt" DESC
@@ -218,8 +223,10 @@ export async function restoreOrgDeletion(
 ): Promise<RestoreResult> {
   const result = await prisma.$transaction(async (tx) => {
     // Two admins restoring the same build queue here; the second finds it live.
-    const [row] = await tx.$queryRaw<{ build: TombstoneBuild }[]>`
-      SELECT build FROM build_deletions
+    const [row] = await tx.$queryRaw<
+      { build: TombstoneBuild; deletedAt: Date }[]
+    >`
+      SELECT build, "deletedAt" FROM build_deletions
       WHERE id = ${deletionId}
         AND build->>'organizationId' = ${organizationId}
         AND "deletedAt" >= ${retentionCutoff()}
@@ -232,6 +239,13 @@ export async function restoreOrgDeletion(
       where: { OR: [{ id: b.id }, { slug: b.slug }] },
     })
     if (live > 0) return { ok: false, error: "already_restored" } as const
+
+    // Only the latest deletion counts: a build that was restored and then left
+    // the org isn't the org's to bring back.
+    const newer = await tx.buildDeletion.count({
+      where: { slug: b.slug, deletedAt: { gt: row.deletedAt } },
+    })
+    if (newer > 0) return { ok: false, error: "not_found" } as const
 
     const likes = b.likes ?? []
     const bookmarks = b.bookmarks ?? []
