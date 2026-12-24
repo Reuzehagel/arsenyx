@@ -298,6 +298,9 @@ const continueList = (view: EditorView): boolean => {
     return true
   }
 
+  // In front of the marker, a new one would land before the old: "- - item".
+  if (range.head < line.from + indent.length + prefix.length) return false
+
   const nextPrefix = num
     ? `${Number(num) + 1}. `
     : prefix.includes("[")
