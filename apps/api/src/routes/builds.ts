@@ -9,6 +9,7 @@ import {
 } from "@arsenyx/shared/api/build-dto"
 import { LIST_DEFAULT_SORTS } from "@arsenyx/shared/api/build-list"
 import {
+  BUILD_ITEM_FIELD_MAX,
   BUILD_NAME_MAX,
   BUILD_SEARCH_Q_MAX,
   GUIDE_DESCRIPTION_MAX,
@@ -253,9 +254,15 @@ builds.post("/", rateLimitUser("mutate"), async (c) => {
       : "PUBLIC"
 
   if (!itemUniqueName) return c.json({ error: "missing_item_unique_name" }, 400)
+  if (itemUniqueName.length > BUILD_ITEM_FIELD_MAX)
+    return c.json({ error: "invalid_item_unique_name" }, 400)
   if (!isValidCategory(itemCategory))
     return c.json({ error: "invalid_category" }, 400)
   if (!itemName) return c.json({ error: "missing_item_name" }, 400)
+  if (itemName.length > BUILD_ITEM_FIELD_MAX)
+    return c.json({ error: "invalid_item_name" }, 400)
+  if (itemImageName && itemImageName.length > BUILD_ITEM_FIELD_MAX)
+    return c.json({ error: "invalid_item_image_name" }, 400)
   if (!name || name.length > BUILD_NAME_MAX)
     return c.json({ error: "invalid_name" }, 400)
   if (!b.buildData || typeof b.buildData !== "object") {
@@ -388,6 +395,8 @@ builds.patch("/:slug", rateLimitUser("mutate"), async (c) => {
   // the build-overview thumbnail tracks it. Absent means "don't touch";
   // only string|null writes.
   if (typeof b.itemImageName === "string" || b.itemImageName === null) {
+    if (b.itemImageName && b.itemImageName.length > BUILD_ITEM_FIELD_MAX)
+      return c.json({ error: "invalid_item_image_name" }, 400)
     patch.itemImageName = b.itemImageName
   }
   const guide = parseGuide(b.guide)
