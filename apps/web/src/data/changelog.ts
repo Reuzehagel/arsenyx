@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          '"Reduce forma" is up to three times faster, so the page freezes for less time.',
+      },
+      {
+        type: "fix",
+        description:
           "Profile photos load faster: they now download at a small size instead of full size.",
       },
       {
