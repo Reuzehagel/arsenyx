@@ -193,6 +193,7 @@ const DISPLAY_ONLY_RIVEN_STATS = new Set([
   "Initial Combo",
   "Heavy Attack Efficiency",
   "Chance to Gain Combo Count",
+  "Additional Combo Count Chance",
   // Spliced (Update 44.1)
   "Status Damage",
   "Damage vs. Orokin",

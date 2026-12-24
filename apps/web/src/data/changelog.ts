@@ -38,6 +38,10 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "The Parkour Velocity shard no longer raises sprint speed.",
       },
+      {
+        type: "fix",
+        description: "Melee Rivens can have Additional Combo Count Chance.",
+      },
     ],
   },
   {
