@@ -49,6 +49,29 @@ vi.mock("./riven-dialog", () => ({
   ),
 }))
 
+const renders = vi.hoisted(() => ({ grid: 0, search: 0 }))
+vi.mock("@/components/build-loadout/mod-grid", async (original) => {
+  const real =
+    await original<typeof import("@/components/build-loadout/mod-grid")>()
+  return {
+    ...real,
+    ModGrid: (props: Parameters<typeof real.ModGrid>[0]) => {
+      renders.grid++
+      return real.ModGrid(props)
+    },
+  }
+})
+vi.mock("./mod-search-grid", async (original) => {
+  const real = await original<typeof import("./mod-search-grid")>()
+  return {
+    ...real,
+    ModSearchGrid: (props: Parameters<typeof real.ModSearchGrid>[0]) => {
+      renders.search++
+      return real.ModSearchGrid(props)
+    },
+  }
+})
+
 const mod = (name: string): Mod => ({
   uniqueName: `/Mods/${name}`,
   name,
@@ -141,4 +164,13 @@ it("dropping on another slot while picking an Alternate places the mod there", a
   await drop("Split Chamber", "normal-1")
   expect(slotLabel("normal-0")).toBe("Mod slot: Serration, rank 5")
   expect(slotLabel("normal-1")).toBe("Mod slot: Split Chamber, rank 5")
+})
+
+it("typing in the guide leaves the mod grid and the search alone", async () => {
+  await drop("Serration", "normal-0")
+  const before = { ...renders }
+  const summary = screen.getByLabelText<HTMLInputElement>("Summary")
+  fireEvent.change(summary, { target: { value: "For Steel Path" } })
+  expect(summary.value).toBe("For Steel Path")
+  expect(renders).toEqual(before)
 })

@@ -17,7 +17,7 @@ import type {
   HelminthAbility,
 } from "@arsenyx/shared/warframe/types"
 import { useSuspenseQuery } from "@tanstack/react-query"
-import { useMemo, useState } from "react"
+import { memo, useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -28,7 +28,7 @@ import { modsQuery } from "@/lib/queries/mods-query"
 
 import { ModSearchGrid } from "./mod-search-grid"
 
-export function SearchPanel({
+export const SearchPanel = memo(function SearchPanel({
   item,
   category,
   usedModNames,
@@ -184,4 +184,4 @@ export function SearchPanel({
       />
     </div>
   )
-}
+})
