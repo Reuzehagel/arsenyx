@@ -31,7 +31,8 @@ import { modsQuery } from "@/lib/queries/mods-query"
 type Share = { data: SavedBuildData; buildName: string | undefined }
 
 /** What a fresh editor starts from: the first source present, in this order,
- *  supplies the build data, name and guide alike. */
+ *  supplies the build data, name and guide alike. An import into a saved build
+ *  carries only what it replaces; the build keeps the rest. */
 export function resolveInitial(
   sources: {
     importDraft: ImportDraft | null
@@ -47,9 +48,10 @@ export function resolveInitial(
   if (importDraft)
     return {
       buildData: importDraft.data,
-      buildName: importDraft.buildName ?? itemName,
-      guideSummary: "",
-      guideDescription: importDraft.guideDescription ?? "",
+      buildName: importDraft.buildName ?? savedBuild?.name ?? itemName,
+      guideSummary: savedBuild?.guide?.summary ?? "",
+      guideDescription:
+        importDraft.guideDescription ?? savedBuild?.guide?.description ?? "",
     }
   if (localDraft)
     return { ...localDraft, buildData: normalize(localDraft.buildData) }

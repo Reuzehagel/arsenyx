@@ -47,6 +47,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Reduce forma finds layouts that need no forma at all, by moving a mod onto a polarity the item already has.",
       },
+      {
+        type: "fix",
+        description:
+          "Updating a build from Overframe keeps its name and guide again.",
+      },
     ],
   },
   {
