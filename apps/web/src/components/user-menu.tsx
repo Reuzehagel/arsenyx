@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { LogIn } from "lucide-react"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 
 import { Link } from "@/components/link"
 import { openReportDialog } from "@/components/report-dialog"
-import { SettingsDialog } from "@/components/settings-dialog"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -21,10 +20,17 @@ import { UserAvatar } from "@/components/user-avatar"
 import { authClient } from "@/lib/auth-client"
 import { myOrgsQuery } from "@/lib/queries/org-query"
 
+const loadSettingsDialog = () => import("@/components/settings-dialog")
+const SettingsDialog = lazy(() =>
+  loadSettingsDialog().then((m) => ({ default: m.SettingsDialog })),
+)
+
 export function UserMenu() {
   const { data: session, isPending } = authClient.useSession()
   const navigate = useNavigate()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Stays true after the first open, so closing still animates.
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
 
   if (isPending) {
     return <Skeleton className="size-8 rounded-full" />
@@ -56,7 +62,17 @@ export function UserMenu() {
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (!open) return
+          // Mounted (closed) before the click, or React holds back the lazy
+          // dialog's first render for 300 ms. A failed load waits for the click.
+          loadSettingsDialog().then(
+            () => setSettingsLoaded(true),
+            () => {},
+          )
+        }}
+      >
         <DropdownMenuTrigger
           render={
             <Button
@@ -88,7 +104,12 @@ export function UserMenu() {
           <DropdownMenuItem render={<Link href="/bookmarks" />}>
             My Bookmarks
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
+          <DropdownMenuItem
+            onClick={() => {
+              setSettingsLoaded(true)
+              setSettingsOpen(true)
+            }}
+          >
             Settings
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => openReportDialog()}>
@@ -107,11 +128,15 @@ export function UserMenu() {
           <DropdownMenuItem onClick={onSignOut}>Sign out</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <SettingsDialog
-        user={user}
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-      />
+      {settingsLoaded ? (
+        <Suspense fallback={null}>
+          <SettingsDialog
+            user={user}
+            open={settingsOpen}
+            onOpenChange={setSettingsOpen}
+          />
+        </Suspense>
+      ) : null}
     </>
   )
 }

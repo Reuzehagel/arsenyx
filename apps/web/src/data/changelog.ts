@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Pages show up a little sooner on slow connections: they no longer wait for the Settings window and the Browse filters to download.",
+      },
+      {
+        type: "fix",
+        description:
           "Embedded builds load faster: the game data they need now downloads alongside the build instead of after it.",
       },
       {
