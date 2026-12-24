@@ -14,6 +14,8 @@ import ReactDOM from "react-dom/client"
 import { EmbedShell } from "@/components/build-viewer/embed-shell"
 import { EmbedViewer } from "@/components/build-viewer/embed-viewer"
 import { buildQuery } from "@/lib/queries/build-query"
+import { imageMapQuery } from "@/lib/queries/image-map-query"
+import { modConflictsQuery } from "@/lib/queries/mod-conflicts-query"
 import { parseVariantIndex } from "@/lib/util/search-params"
 import "@/styles/globals.css"
 
@@ -134,6 +136,13 @@ const queryClient = new QueryClient({
 })
 
 const { slug, scale, bg, v } = parseParams()
+
+// useBuildView suspends on these one at a time, after the build. Neither
+// depends on the build, so they download alongside it.
+if (slug) {
+  void queryClient.prefetchQuery(imageMapQuery)
+  void queryClient.prefetchQuery(modConflictsQuery)
+}
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
