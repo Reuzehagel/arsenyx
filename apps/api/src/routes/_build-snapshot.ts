@@ -83,10 +83,16 @@ export function detailVariant(c: Context): DetailVariant {
   return "full"
 }
 
+/** The edge-cache URL of one detail variant. */
+export const detailCachePath = (slug: string, variant: DetailVariant) =>
+  `/builds/${encodeURIComponent(slug)}${DETAIL_VARIANTS[variant]}`
+
 /** Every edge-cache URL of a build's detail. A purge that missed one would
  *  keep leaking a PRIVATE/deleted build through it until TTL expiry. */
 export function detailCachePaths(slug: string): string[] {
-  return Object.values(DETAIL_VARIANTS).map((q) => `/builds/${slug}${q}`)
+  return (Object.keys(DETAIL_VARIANTS) as DetailVariant[]).map((v) =>
+    detailCachePath(slug, v),
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -194,14 +200,21 @@ export function metaFromSnapshot(d: BuildDetailResponse): BuildMetaResponse {
 // its put after the mutation's refresh (KV is last-writer-wins), undoing e.g.
 // a PRIVATE flip for a whole TTL. Refreshing a second time this much later
 // overwrites it; the read-through's DB read finishes well inside the delay.
+// It also retries a refresh that failed: KV takes one write per second per key,
+// so two quick saves can reject one.
 const RACE_REFRESH_MS = 5_000
 
-function refreshWithRaceCover(kv: KVNamespace, slug: string) {
-  const refresh = () =>
-    loadAnonSnapshot(slug).then((snap) => writeSnapshot(kv, slug, snap))
-  return refresh()
-    .then(() => new Promise((r) => setTimeout(r, RACE_REFRESH_MS)))
-    .then(refresh)
+async function refreshWithRaceCover(c: Context, slug: string) {
+  const refresh = async () => {
+    await writeSnapshot(snapshotKv(c), slug, await loadAnonSnapshot(slug))
+    // A read since the last purge may have cached the old snapshot again.
+    await purgeEdge(c, detailCachePaths(slug))
+  }
+  await refresh().catch((err) =>
+    console.error(`snapshot refresh ${slug} failed, retrying`, err),
+  )
+  await new Promise((r) => setTimeout(r, RACE_REFRESH_MS))
+  await refresh()
 }
 
 /** Every mutation that changes what an anonymous viewer of these builds sees:
@@ -209,11 +222,13 @@ function refreshWithRaceCover(kv: KVNamespace, slug: string) {
  *  after the response. A change to a build's card also shows in its partners'
  *  strips: pass {@link affectedSlugs}. */
 export function invalidateBuilds(c: Context, slugs: string[]): void {
-  const kv = snapshotKv(c)
   for (const slug of new Set(slugs)) {
-    purgeEdge(c, detailCachePaths(slug))
     registerBackgroundWork(
-      refreshWithRaceCover(kv, slug),
+      purgeEdge(c, detailCachePaths(slug)),
+      "edge cache purge",
+    )
+    registerBackgroundWork(
+      refreshWithRaceCover(c, slug),
       `snapshot refresh ${slug}`,
     )
   }

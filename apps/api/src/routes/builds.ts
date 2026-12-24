@@ -89,6 +89,7 @@ import {
 import {
   AFFECTED_SELECT,
   affectedSlugs,
+  detailCachePath,
   detailVariant,
   metaFromSnapshot,
   invalidateBuilds,
@@ -887,7 +888,12 @@ builds.delete("/:slug/bookmark", rateLimitUser("social"), async (c) => {
   } satisfies BookmarkResponse)
 })
 
-builds.get("/:slug", edgeCache({ maxAge: DETAIL_TTL }), async (c) => {
+const detailCache = edgeCache({
+  maxAge: DETAIL_TTL,
+  path: (c) => detailCachePath(c.req.param("slug") ?? "", detailVariant(c)),
+})
+
+builds.get("/:slug", detailCache, async (c) => {
   const slug = c.req.param("slug")
   const variant = detailVariant(c)
   // Memoized; rateLimitAnonRead already resolved it for this request.

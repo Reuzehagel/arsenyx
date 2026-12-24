@@ -81,15 +81,19 @@ function cacheKey(url: URL): Request {
 }
 
 // Cache anonymous 200 GET responses at the edge for `maxAge` seconds. Apply as
-// route middleware on public read endpoints only.
-export function edgeCache(opts: { maxAge: number }): MiddlewareHandler {
+// route middleware on public read endpoints only. `path` names the entry (path
+// plus query) where the request URL would let unknown params make their own.
+export function edgeCache(opts: {
+  maxAge: number
+  path?: (c: Context) => string
+}): MiddlewareHandler {
   return async (c, next) => {
     const cache = defaultCache()
     if (c.req.method !== "GET" || !cache || (await isAuthenticated(c))) {
       return next()
     }
 
-    const key = cacheKey(new URL(c.req.url))
+    const key = cacheKey(new URL(opts.path?.(c) ?? c.req.url, c.req.url))
     const hit = await cache.match(key)
     // Re-wrapped, not returned directly: a Cache API response has an immutable
     // header guard, so securityHeaders would throw writing to it. Passing the
@@ -134,13 +138,12 @@ export function edgeCache(opts: { maxAge: number }): MiddlewareHandler {
 // List-shaped routes (`GET /builds`, `/:slug/partners`) are never purged:
 // their entries are keyed by every filter/sort/page combination and the Cache
 // API has no wildcard delete, so their TTL is their only staleness bound.
-export function purgeEdge(c: Context, paths: string[]): void {
+export async function purgeEdge(c: Context, paths: string[]): Promise<void> {
   const cache = defaultCache()
   if (!cache) return
-  for (const path of paths) {
-    // Through the same cacheKey() the store path uses, so param normalization
-    // can never drift between the two and leave an un-evicted entry.
-    const url = new URL(path, c.req.url)
-    registerBackgroundWork(cache.delete(cacheKey(url)), "edge cache purge")
-  }
+  // Through the same cacheKey() the store path uses, so param normalization
+  // can never drift between the two and leave an un-evicted entry.
+  await Promise.all(
+    paths.map((path) => cache.delete(cacheKey(new URL(path, c.req.url)))),
+  )
 }
