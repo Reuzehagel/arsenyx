@@ -15,4 +15,6 @@ export const DROPPED_MOD_NAMES: ReadonlySet<string> = new Set([
 export const DROPPED_MOD_UNIQUE_NAMES: ReadonlySet<string> = new Set([
   // A duplicate "Pressure Point" with a combo-count bonus.
   "/Lotus/Upgrades/Mods/Melee/WeaponMeleeDamageOnHeavyKillMod",
+  // A duplicate "Health Conversion" whose values DE never fills in.
+  "/Lotus/Upgrades/Tau/HealthPickupGivesArmourMax",
 ])

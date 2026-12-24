@@ -1383,7 +1383,6 @@ Kinbound Hornet Strike | damage +220%
 Kinbound Gunslinger | fire_rate +132%
 Soaring Truth | critical_chance +200%
 Transmute Core | —
-Health Conversion | —
 Quick Thinking | —
 Maglev | —
 Clashing Forest | —
