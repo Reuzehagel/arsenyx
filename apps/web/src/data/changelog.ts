@@ -18,6 +18,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Weapon damage now counts every pellet: a Hek shows 525 damage instead of 75, and its 7 pellets show as multishot.",
       },
+      {
+        type: "fix",
+        description:
+          "Mods that only work when aiming, like Argon Scope, Bladed Rounds and Galvanized Scope, now count when Max stacks is on.",
+      },
     ],
   },
   {

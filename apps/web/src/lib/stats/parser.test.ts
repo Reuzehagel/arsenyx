@@ -60,6 +60,35 @@ describe("parseStatString parenthetical notes", () => {
   })
 })
 
+// Every "when Aiming" mod used to parse to nothing.
+describe("parseStatString state-bound buffs", () => {
+  it("reads a bonus that only applies when aiming", () => {
+    expect(
+      parseStatString(
+        "On Weak Point Hit:\r\n+135% Critical Chance when Aiming for 9s",
+      ),
+    ).toEqual([
+      {
+        type: "critical_chance",
+        value: 135,
+        operation: "percent_add",
+        isConditional: true,
+      },
+    ])
+  })
+
+  it("keeps a second trigger's stacks off the first one's bonus", () => {
+    const stats = parseStatString(
+      "On Weak Point Hit:\r\n+120% Critical Chance when Aiming for 12s\r\n" +
+        "On Weak Point Kill:\r\n+40% Critical Chance when Aiming for 12s. Stacks up to 5x.",
+    )
+    expect(stats.map((s) => [s.value, s.maxStacks])).toEqual([
+      [120, undefined],
+      [40, 5],
+    ])
+  })
+})
+
 // Regression: issue #393 — "+30% Multishot for 20s" ran the duration into the
 // stat name, so Galvanized on-kill stacks (and ~60 other timed buffs) never
 // parsed and the "Max stacks" toggle never appeared for them.
