@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Embedded builds load faster: the game data they need now downloads alongside the build instead of after it.",
+      },
+      {
+        type: "fix",
+        description:
           "The home page no longer jumps down when the featured Warframe image loads on your first visit.",
       },
       {
