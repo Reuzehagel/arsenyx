@@ -64,8 +64,8 @@ setup:
 gen: deps gen-routes gen-prisma
 
 # Missing or stale node_modules (fresh worktree, or a pull that added a
-# package) fails the type check in files you never touched, or gen-routes deep in the
-# vite build. Always sync: ~1.5s when already up to date.
+# package) fails the type check in files you never touched, or gen-routes while it
+# loads the Vite config. Always sync: ~1.5s when already up to date.
 deps:
     @bun install --frozen-lockfile --silent
     @bun run scripts/check-singleton-deps.ts
@@ -75,7 +75,7 @@ deps:
 gen-prisma:
     @bunx prisma generate
 
-# A full vite build (~8s), so this one is gated on the route tree being older
+# Loads the Vite config (~2s), so this one is gated on the route tree being older
 # than anything under src/routes. The tree is stamped afterwards because the
 # plugin skips the write when the content is unchanged, which would otherwise
 # leave it permanently older than its inputs and rebuild on every run.
@@ -85,21 +85,25 @@ gen-routes:
     #!/usr/bin/env sh
     tree=src/routeTree.gen.ts
     if [ ! -f "$tree" ] || [ -n "$(find src/routes -newer "$tree" -print -quit)" ]; then
-        bun run build >/dev/null && touch "$tree"
+        bun scripts/gen-routes.ts && touch "$tree"
     fi
 
 [windows]
 [working-directory('apps/web')]
 gen-routes:
-    @$tree = 'src/routeTree.gen.ts'; $stale = -not (Test-Path $tree); if (-not $stale) { $stamp = (Get-Item $tree).LastWriteTimeUtc; $stale = [bool](@(Get-Item src/routes) + @(Get-ChildItem src/routes -Recurse -Force) | Where-Object { $_.LastWriteTimeUtc -gt $stamp } | Select-Object -First 1) }; if ($stale) { bun run build | Out-Null; if ($LASTEXITCODE) { exit $LASTEXITCODE }; (Get-Item $tree).LastWriteTimeUtc = (Get-Date).ToUniversalTime() }
+    @$tree = 'src/routeTree.gen.ts'; $stale = -not (Test-Path $tree); if (-not $stale) { $stamp = (Get-Item $tree).LastWriteTimeUtc; $stale = [bool](@(Get-Item src/routes) + @(Get-ChildItem src/routes -Recurse -Force) | Where-Object { $_.LastWriteTimeUtc -gt $stamp } | Select-Object -First 1) }; if ($stale) { bun scripts/gen-routes.ts; if ($LASTEXITCODE) { exit $LASTEXITCODE }; (Get-Item $tree).LastWriteTimeUtc = (Get-Date).ToUniversalTime() }
 
 # Tests, lint + types, format, and the repo guards CI also runs. CI adds the two
-# that need a built apps/web/dist: check:dev-leak and check:wrangler.
-check: gen && test
+# that need a built apps/web/dist: check:dev-leak and check:wrangler. Formatting
+# goes first: it fails most often and needs no generated files.
+check: deps fmt-check gen && test
     bun run lint
-    bun run fmt:check
     bun run check:static
     bun run check:changelog
+
+[private]
+fmt-check:
+    bun run fmt:check
 
 # Auto-fix lint + format.
 fix:
