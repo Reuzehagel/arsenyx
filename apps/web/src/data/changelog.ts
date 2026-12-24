@@ -28,6 +28,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Fire rate mods and Rivens count double on bows, as their text says, and magazine mods no longer change a bow's magazine.",
       },
+      {
+        type: "fix",
+        description:
+          "Sacrificial Steel and Sacrificial Pressure get their set bonus when both are equipped.",
+      },
     ],
   },
   {

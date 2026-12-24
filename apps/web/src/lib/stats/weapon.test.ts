@@ -601,3 +601,17 @@ describe("bows", () => {
     expect(modeWith(rifle, SPEED_TRIGGER).fireRate.modified).toBe(1.6)
   })
 })
+
+// wiki.warframe.com/w/Set_Mods: both equipped, +275% crit and +137.5% damage.
+describe("Sacrificial set bonus", () => {
+  const STEEL = textMod("Sacrificial Steel", "+220% Critical Chance")
+  const PRESSURE = textMod("Sacrificial Pressure", "+110% Melee Damage")
+  const MELEE = { criticalChance: 0.2, damage: { slash: 100 } }
+
+  it("applies only with both mods", () => {
+    expect(modeWith(MELEE, STEEL).criticalChance.modified).toBe(64)
+    const both = modeWith(MELEE, STEEL, PRESSURE)
+    expect(both.criticalChance.modified).toBe(75)
+    expect(both.totalDamage.modified).toBe(237.5)
+  })
+})

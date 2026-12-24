@@ -17,6 +17,7 @@ import {
   type PlacedModInput,
   type SourcedStat,
 } from "./parser"
+import { setMultipliers } from "./set-bonus"
 import {
   BASE_ELEMENTS,
   COMBINED_ELEMENTS,
@@ -76,6 +77,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
   const weapon = applyDeploymentContext(input.weapon, input.deploymentContext)
   const stats = collectSourcedStats(input.mods, input.arcanes, {
     showMaxStacks: input.showMaxStacks,
+    setMultiplierFor: setMultipliers(input.mods),
   }).flatMap((s) => {
     if (!isBow(weapon)) return s
     // Bows shoot from their reserve, so magazine mods do nothing.
