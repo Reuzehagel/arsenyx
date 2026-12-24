@@ -35,9 +35,9 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
-          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
-          restore-keys: |
-            bun-${{ runner.os }}-
+          key: bun-v2-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          # No restore-keys: seeding from an older lockfile's cache carries its
+          # unused packages into every later one, so the cache only ever grows.
 
       - run: bun install --frozen-lockfile
         # Triggers apps/api's `postinstall: prisma generate` — no separate step needed.
