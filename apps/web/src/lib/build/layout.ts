@@ -204,7 +204,8 @@ export function getArcaneSlotConfig(
  *   - Zaws: Exodia → slot 1, regular melee arcanes → slot 0.
  *   - Kitguns: Pax/Residual (Kitgun slotType) → slot 1, weapon arcanes → slot 0.
  *   - Operators: by slotType into OPERATOR_ARCANE_SLOTS.
- * Non-modular items keep their saved order untouched.
+ *   - Arch-guns: a lone Secondary arcane → slot 1.
+ * Other non-modular items keep their saved order untouched.
  */
 export function resolveInitialArcanes(
   item: Pick<DetailItem, "name" | "uniqueName">,
@@ -233,6 +234,12 @@ export function resolveInitialArcanes(
       if (idx >= 0) out[idx] = a
     }
     return out
+  }
+  if (category === "archwing") {
+    const [first, second] = arcanes
+    return first?.arcane.slotType === "Secondary" && !second
+      ? [null, first]
+      : arcanes
   }
   const isZaw = isZawItem(item)
   const isKitgun = !isZaw && isKitgunChamber(item.uniqueName)

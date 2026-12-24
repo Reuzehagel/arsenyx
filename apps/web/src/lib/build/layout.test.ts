@@ -197,6 +197,25 @@ describe("resolveInitialArcanes — kitgun re-bucketing", () => {
   })
 })
 
+describe("resolveInitialArcanes — arch-guns", () => {
+  const archgun = { name: "Larkspur", uniqueName: "/larkspur" }
+  const placed = (a: Arcane): PlacedArcane => ({ arcane: a, rank: 0 })
+  const primary = placed(arc("Primary Merciless", "Primary"))
+  const secondary = placed(arc("Cascadia Flare", "Secondary"))
+
+  it("puts a share link's lone secondary arcane in the secondary slot", () => {
+    expect(resolveInitialArcanes(archgun, "archwing", [secondary])).toEqual([
+      null,
+      secondary,
+    ])
+  })
+
+  it("leaves arcanes that fit their slot where they are", () => {
+    for (const saved of [[primary], [null, secondary], [primary, secondary]])
+      expect(resolveInitialArcanes(archgun, "archwing", saved)).toBe(saved)
+  })
+})
+
 describe("getAuraSlotCount", () => {
   it("gives a warframe one aura slot even when the innate polarity is null", () => {
     // Excalibur / Nekros / Sevagoth ship with no default aura polarity but
