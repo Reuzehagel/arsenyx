@@ -1436,6 +1436,10 @@ Squad Renew | —
 Intruder Stasis | —
 Fire Suppression | —
 Void Cloak | —
+Metamorphic Magazine | magazine_size +90% | ammo_max +90%
+Combat Reload | —
+Eximus Advantage | —
+Range Advantage | —
 
 # Arcanes
 Arcane Guardian | armor +900 (conditional)
