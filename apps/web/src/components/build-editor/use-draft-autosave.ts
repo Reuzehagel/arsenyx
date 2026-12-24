@@ -32,6 +32,7 @@ export function useDraftAutosave({
   guide,
   onResetToSaved,
   adoption,
+  shareBroken,
   onAdopted,
 }: {
   storeKey: string
@@ -47,6 +48,8 @@ export function useDraftAutosave({
     replaced: EditorDraftPayload | null
     importId: string | undefined
   } | null
+  /** The share link this session was opened with doesn't decode. */
+  shareBroken: boolean
   onAdopted?: () => void
 }) {
   // Whether an autosaved draft is currently overriding the saved build.
@@ -148,6 +151,17 @@ export function useDraftAutosave({
     })
   })
   useEffect(() => announceRestore(), [])
+
+  const announceBrokenShare = useEffectEvent(() => {
+    if (!shareBroken) return
+    toast.error("Couldn't open the shared build", {
+      id: `share-broken:${storeKey}`,
+      description: "The link is incomplete or damaged. Ask for a new one.",
+      duration: 10_000,
+    })
+    onAdopted?.()
+  })
+  useEffect(() => announceBrokenShare(), [])
 
   // The replaced draft lives in its own slot, not just the toast, so a missed
   // toast doesn't lose it: every later mount of this item offers it again until

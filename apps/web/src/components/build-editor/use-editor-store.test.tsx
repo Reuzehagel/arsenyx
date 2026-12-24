@@ -38,7 +38,7 @@ import {
 } from "./use-editor-store"
 
 vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }),
 }))
 
 const SEARCH = { item: "excalibur", category: "warframes" } as const
@@ -115,6 +115,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", win.localStorage)
   vi.stubGlobal("sessionStorage", win.sessionStorage)
   vi.mocked(toast).mockClear()
+  vi.mocked(toast.error).mockClear()
 })
 
 // An editor left mounted can still render after the test environment is gone.
@@ -451,6 +452,43 @@ describe("separate guides per variant, switched off again", () => {
     act(() => guide().onPerVariantChange(true))
     expect(guide().description).toBe("Main only")
     expect(published()).toEqual(["Main only", ""])
+  })
+})
+
+describe("a share link that doesn't decode", () => {
+  const openBroken = () => {
+    const onAdopted = vi.fn()
+    openEditor({ search: { ...SEARCH, share: "JTdCJTIyd" }, onAdopted })
+    return onAdopted
+  }
+
+  it("says so, and drops it from the URL", () => {
+    const onAdopted = openBroken()
+    expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't open the shared build",
+      expect.objectContaining({
+        description: expect.stringMatching(/incomplete or damaged/),
+      }),
+    )
+    expect(onAdopted).toHaveBeenCalled()
+    expect(loadEditorDraft(STORE_KEY)).toBeNull()
+  })
+
+  it("leaves the item's draft alone", () => {
+    saveEditorDraft(STORE_KEY, {
+      buildData: { version: 1, slots: {} },
+      buildName: "My draft",
+      guideSummary: "",
+      guideDescription: "",
+    })
+    openBroken()
+    expect(toast.error).toHaveBeenCalled()
+    expect(store.buildName).toBe("My draft")
+  })
+
+  it("a good link says nothing", () => {
+    openEditor()
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })
 

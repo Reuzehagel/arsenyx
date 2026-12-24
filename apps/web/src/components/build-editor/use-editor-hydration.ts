@@ -120,6 +120,7 @@ export function useEditorHydration({
   const [shareHydrated] = useState(() =>
     shareEncoded ? hydrateShare(shareEncoded, allMods, allArcanes) : null,
   )
+  const [shareBroken] = useState(() => !!shareEncoded && !shareHydrated)
   const storeKey = editorStoreKey(buildSlug, category, slug)
 
   // A share link or import that resolved drives hydration and is then adopted
@@ -168,6 +169,7 @@ export function useEditorHydration({
     storeKey,
     restoredDraft: localDraft !== null,
     adoption,
+    shareBroken,
     initial,
   }
 }
