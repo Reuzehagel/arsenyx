@@ -16,6 +16,16 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "The home page no longer jumps down when the featured Warframe image loads on your first visit.",
+      },
+      {
+        type: "fix",
+        description:
+          "Build lists use less data on phones: card images load as you scroll to them.",
+      },
+      {
+        type: "fix",
+        description:
           "Profile photos load faster: they now download at a small size instead of full size.",
       },
       {
