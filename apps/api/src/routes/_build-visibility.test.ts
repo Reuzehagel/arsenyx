@@ -23,6 +23,8 @@ const org1 = {
   authorGraceMinutes: null as number | null,
 }
 const policyLookups: string[] = []
+// Importing better-auth is slow and nothing here signs in.
+vi.mock("../auth", () => ({ auth: {} }))
 vi.mock("../db", () => ({
   prisma: {
     organization: {

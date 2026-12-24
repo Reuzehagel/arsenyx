@@ -13,6 +13,8 @@ import {
   type Snapshot,
 } from "./_build-snapshot"
 
+// Importing better-auth is slow and nothing here signs in.
+vi.mock("../auth", () => ({ auth: {} }))
 // No database: a refresh's reload finds nothing (the build was deleted or
 // went PRIVATE), so it must drop the key.
 vi.mock("../db", () => ({
