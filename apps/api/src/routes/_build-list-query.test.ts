@@ -1,6 +1,18 @@
-import { describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { parseListQuery } from "./_build-list"
+import { Prisma } from "../generated/prisma/client"
+import { parseListQuery, runList } from "./_build-list"
+
+// Each statement takes the next queued result.
+const results: unknown[][] = []
+const statements: string[] = []
+vi.mock("../db", () => ({
+  prisma: {},
+  sql: async (query: Prisma.Sql) => {
+    statements.push(query.text)
+    return results.shift() ?? []
+  },
+}))
 
 // Minimal stand-in for the Hono context slice parseListQuery reads.
 function ctx(query: Record<string, string>) {
@@ -46,5 +58,56 @@ describe("parseListQuery", () => {
   it("passes item through as an opaque uniqueName", () => {
     const item = "/Lotus/Powersuits/Archwing/SupportJetPack/SupportJetPack"
     expect(parseListQuery(ctx({ item })).item).toBe(item)
+  })
+})
+
+describe("runList total", () => {
+  const row = {
+    id: "b1",
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    user: { id: "u1" },
+    organization: null,
+    total: 25,
+  }
+  const list = (page: string) =>
+    runList({
+      filters: parseListQuery(ctx({ page })),
+      baseFilter: Prisma.sql`visibility = 'PUBLIC'`,
+      defaultSort: "newest",
+    })
+
+  beforeEach(() => {
+    results.length = 0
+    statements.length = 0
+  })
+
+  it("comes with the rows in one statement and stays off them", async () => {
+    results.push([row])
+    const { builds, total } = await list("2")
+    expect(total).toBe(25)
+    expect(builds).toHaveLength(1)
+    expect(builds[0]).not.toHaveProperty("total")
+    expect(statements).toHaveLength(1)
+  })
+
+  it("is 0 on an empty first page, without a second statement", async () => {
+    expect(await list("1")).toEqual({
+      builds: [],
+      total: 0,
+      page: 1,
+      limit: 24,
+    })
+    expect(statements).toHaveLength(1)
+  })
+
+  it("is still the real count past the last page", async () => {
+    results.push([], [{ total: 25 }])
+    expect(await list("9")).toEqual({
+      builds: [],
+      total: 25,
+      page: 9,
+      limit: 24,
+    })
   })
 })

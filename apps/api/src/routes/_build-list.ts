@@ -385,11 +385,15 @@ export async function runList({
 
   // Plain SQL rather than Prisma: no PrismaClient is built for a list request
   // (client construction + query compile dominate a cache miss's CPU).
-  // Sequential on purpose: in parallel the pool opens a second connection,
-  // and connection setup costs more CPU than the extra round trip.
+  // The total is a scalar subquery on purpose. A second statement costs a round
+  // trip, or in parallel a second connection, whose setup costs more CPU than
+  // that trip. COUNT(*) OVER() reads every matching row in full.
   const filtersSql = listFiltersSql(filters)
-  const rows = await sql<ListRow>(Prisma.sql`
-    SELECT ${LIST_COLUMNS_SQL}
+  const countSql = Prisma.sql`
+    SELECT COUNT(*)::int AS total FROM builds WHERE ${baseFilter} ${filtersSql}
+  `
+  const rows = await sql<ListRow & { total: number }>(Prisma.sql`
+    SELECT ${LIST_COLUMNS_SQL}, (${countSql}) AS total
     FROM builds
     ${sort === "trending" ? TRENDING_JOIN : Prisma.empty}
     WHERE ${baseFilter}
@@ -397,13 +401,16 @@ export async function runList({
     ORDER BY ${tiebreakerSql(sort)}
     LIMIT ${limit} OFFSET ${skip}
   `)
-  const totalRows = await sql<{ n: number }>(Prisma.sql`
-    SELECT COUNT(*)::int AS n FROM builds WHERE ${baseFilter} ${filtersSql}
-  `)
+  // An empty page carries no total: on page 1 it is 0, a later page may just be
+  // past the end.
+  const totals =
+    rows.length === 0 && page > 1
+      ? await sql<{ total: number }>(countSql)
+      : rows
 
   return {
     builds: rows.map((r) => serializeListRow(r, revealAuthor)),
-    total: totalRows[0]?.n ?? 0,
+    total: totals[0]?.total ?? 0,
     page,
     limit,
   }
