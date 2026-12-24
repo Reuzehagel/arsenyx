@@ -82,6 +82,58 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Search in the command palette puts an exact item name first, and Enter opens what you typed even if you type fast.",
       },
+      {
+        type: "fix",
+        description:
+          "Share links keep a different Helminth ability per variant.",
+      },
+      {
+        type: "fix",
+        description:
+          "Edits you make while a build is saving are no longer lost. You stay in the editor, and the next save adds them.",
+      },
+      {
+        type: "fix",
+        description:
+          "Adding builds to an empty build with From builds keeps each one's own forma and Archon Shards.",
+      },
+      {
+        type: "fix",
+        description:
+          "Turning off separate guides per variant now shows the build's guide on every variant. The variants' own texts are kept in case you turn it back on.",
+      },
+      {
+        type: "fix",
+        description:
+          "Opening an incomplete or damaged share link now tells you so instead of showing an empty editor.",
+      },
+      {
+        type: "fix",
+        description: "Signing in brings you back to the page you were on.",
+      },
+      {
+        type: "fix",
+        description:
+          "A build only counts as updated when someone edits it, not when its org is deleted or its related builds are rearranged.",
+      },
+      {
+        type: "fix",
+        description:
+          "Edit history adds up saves made close together, and Restore goes back to before the whole session.",
+      },
+      {
+        type: "fix",
+        description:
+          "Updating from Overframe offers only builds of the same form, like a Vinquibus rifle or melee.",
+      },
+      {
+        type: "fix",
+        description: "The mod list shows Health Conversion once.",
+      },
+      {
+        type: "fix",
+        description: "Typing a guide or build name is faster in the editor.",
+      },
     ],
   },
   {
