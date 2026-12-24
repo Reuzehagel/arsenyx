@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Profile photos load faster: they now download at a small size instead of full size.",
+      },
+      {
+        type: "fix",
+        description:
           "Scan Aquatic Lifeforms, the third Oxylus precept, is now in the mod list.",
       },
       {
