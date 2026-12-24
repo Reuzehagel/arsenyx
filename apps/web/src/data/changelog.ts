@@ -52,6 +52,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Updating a build from Overframe keeps its name and guide again.",
       },
+      {
+        type: "fix",
+        description:
+          "Dragging the Riven card onto a slot asks for its stats, and dropping a mod on the slot you're picking an Alternate for sets the Alternate.",
+      },
     ],
   },
   {

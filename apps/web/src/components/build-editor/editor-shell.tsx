@@ -288,6 +288,12 @@ export function EditorShell({
     return placed
   }
 
+  const handlePoolDrop = (id: SlotId, mod: Mod) => {
+    if (id === alternateFor) handleModSelect(mod)
+    else if (isRivenMod(mod)) riven.openForPlacement(id)
+    else slots.placeAt(id, mod)
+  }
+
   const {
     arcaneConfig,
     totalEndoCost,
@@ -374,7 +380,7 @@ export function EditorShell({
         onShare={save.handleShare}
       />
 
-      <DragController slots={slots}>
+      <DragController slots={slots} onPoolDrop={handlePoolDrop}>
         {/*
           `select-none` on the editor body prevents the browser's native
           text-selection / image-drag from hijacking pointer gestures that
