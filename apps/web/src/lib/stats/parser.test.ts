@@ -87,6 +87,11 @@ describe("parseStatString state-bound buffs", () => {
       [40, 5],
     ])
   })
+
+  it("reads a flat value with a thousands separator", () => {
+    const [armor] = parseStatString("On Finisher:\r\n+1,200 Armor for 60s")
+    expect(armor).toMatchObject({ type: "armor", value: 1200 })
+  })
 })
 
 // Regression: issue #393 — "+30% Multishot for 20s" ran the duration into the

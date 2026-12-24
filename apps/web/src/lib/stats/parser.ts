@@ -27,6 +27,7 @@ const FLAT_PATTERN = new RegExp(
 const STAT_NAME_MAP: Record<string, StatType> = {
   health: "health",
   "maximum health": "health",
+  "max health": "health",
   shield: "shield",
   "shield capacity": "shield",
   shields: "shield",
@@ -263,7 +264,8 @@ export function parseStatString(statString: string): ParsedStat[] {
     const cond = detectCondition(block)
     return block.split(/\r?\n/).map((line) => ({ line, cond }))
   })
-  for (const { line: clause, cond } of lines) {
+  for (const { line, cond } of lines) {
+    const clause = line.replace(/(\d),(?=\d{3}\b)/g, "$1") // "+1,200 Armor"
     const clauseLower = clause.toLowerCase()
     if (clauseLower.includes("squadmates")) continue
     if (clauseLower.includes("squad's companions")) continue

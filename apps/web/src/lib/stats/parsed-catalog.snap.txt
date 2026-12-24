@@ -1447,7 +1447,7 @@ Arcane Ice | —
 Arcane Warmth | —
 Arcane Aegis | —
 Arcane Grace | —
-Arcane Blessing | —
+Arcane Blessing | health +24 (conditional ×50)
 Arcane Barrier | —
 Arcane Escapist | —
 Arcane Nullifier | —
@@ -1467,7 +1467,7 @@ Arcane Power Ramp | ability_strength +9% (conditional)
 Arcane Camisado | —
 Arcane Pistoleer | —
 Akimbo Slip Shot | —
-Arcane Tanker | —
+Arcane Tanker | armor +1200 (conditional)
 Melee Fortification | armor +210 (conditional)
 Secondary Surge | —
 Exodia Brave | —
@@ -1482,7 +1482,7 @@ Primary Darkshot | —
 Melee Afflictions | —
 Pax Soar | —
 Exodia Might | —
-Arcane Ultimatum | —
+Arcane Ultimatum | armor +1200 (conditional)
 Arcane Fury | —
 Arcane Precision | —
 Arcane Velocity | —
