@@ -106,7 +106,7 @@ export async function deleteBuild(
     return true
   })
   if (!deleted) return false
-  invalidateBuilds(c, affectedSlugs(found))
+  invalidateBuilds(c, affectedSlugs(found), [found.slug])
   sometimesInBackground(0.1, "build deletion prune", () =>
     prisma.buildDeletion.deleteMany({
       where: { deletedAt: { lt: retentionCutoff() } },

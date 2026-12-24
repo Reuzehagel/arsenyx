@@ -142,7 +142,7 @@ admin.delete("/users/:id", adminMutateLimit, async (c) => {
     ...beforeUserDeletion(targetId),
     prisma.user.delete({ where: { id: targetId } }),
   ])
-  invalidateBuilds(c, slugs)
+  invalidateBuilds(c, [], slugs)
   return c.body(null, 204)
 })
 
@@ -234,7 +234,7 @@ admin.patch("/orgs/:slug", adminMutateLimit, async (c) => {
     select: { id: true, slug: true, verified: true },
   })
   // The verified badge is embedded in the org's build snapshots.
-  invalidateBuilds(c, await snapshotSlugs({ organizationId: updated.id }))
+  invalidateBuilds(c, [], await snapshotSlugs({ organizationId: updated.id }))
   return c.json(updated)
 })
 

@@ -425,7 +425,7 @@ orgs.patch("/:slug", rateLimitUser("mutate"), async (c) => {
       select: { id: true, slug: true },
     })
     // Name, slug and logo are embedded in the org's build snapshots.
-    invalidateBuilds(c, await snapshotSlugs({ organizationId: org.id }))
+    invalidateBuilds(c, [], await snapshotSlugs({ organizationId: org.id }))
     return c.json(updated)
   } catch (err) {
     if (hasPrismaCode(err, "P2002")) {
