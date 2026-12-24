@@ -231,7 +231,7 @@ describe("build editor session", () => {
   it("doesn't bring back a draft cleared before leaving (a save)", () => {
     const editor = openEditor()
     act(() => store.slots.placeAt("normal-0", mod("Serration")))
-    store.discardDraft()
+    store.beginSave()(STORE_KEY)
     editor.unmount()
     expect(loadEditorDraft(STORE_KEY)).toBeNull()
   })
@@ -458,7 +458,7 @@ describe("draft lifecycle model", () => {
     act(() => {
       vi.advanceTimersByTime(100)
     })
-    store.discardDraft() // what a successful save does before navigating
+    store.beginSave()(STORE_KEY) // what a successful save does before navigating
     act(() => {
       vi.advanceTimersByTime(AUTOSAVE_MS)
     })
@@ -505,7 +505,7 @@ describe("draft lifecycle model", () => {
             writePending()
           log.push(`wait ${ms}`)
         } else if (step === "save") {
-          store.discardDraft()
+          store.beginSave()(STORE_KEY)
           pendingSince = null
           stored = null
           log.push("save")

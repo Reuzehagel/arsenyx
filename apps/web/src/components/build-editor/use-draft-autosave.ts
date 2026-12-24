@@ -14,9 +14,9 @@ import type { EditorCapture } from "./editor-capture"
 
 /**
  * Debounce the full editor state to localStorage so a refresh doesn't wipe
- * unsaved work. The draft goes away on a successful save and by the explicit
- * Reset/Discard control (both `discardDraft`); a manual revert-to-saved keeps
- * it, since the visible badge plus Reset/Discard cover bailing out.
+ * unsaved work. The draft goes away on a successful save (`beginSave`) and by
+ * the explicit Reset/Discard control; a manual revert-to-saved keeps it, since
+ * the visible badge plus Reset/Discard cover bailing out.
  *
  * A share link or import (`adoption`) is written as the draft on mount and the
  * URL drops it (`onAdopted`), so the session is an ordinary new-build session
@@ -65,6 +65,10 @@ export function useDraftAutosave({
     }),
     [capture, buildName, buildSummary, buildDescription],
   )
+  const snapshotRef = useRef(snapshot)
+  snapshotRef.current = snapshot
+  /** Where drafts go: the new build's slug once a first save created it. */
+  const keyRef = useRef(storeKey)
 
   /** The edit still waiting on the debounce, if any. */
   const pendingRef = useRef<typeof snapshot | null>(null)
@@ -72,13 +76,29 @@ export function useDraftAutosave({
     const pending = pendingRef.current
     if (!pending) return false
     pendingRef.current = null
-    saveEditorDraft(storeKey, pending())
+    saveEditorDraft(keyRef.current, pending())
     return true
-  }, [storeKey])
+  }, [])
   /** Drop the draft, and any write still pending so it can't bring it back. */
   const discardDraft = () => {
     pendingRef.current = null
-    clearEditorDraft(storeKey)
+    clearEditorDraft(keyRef.current)
+  }
+  /** Call as a save captures the build, and the result once it landed as
+   *  `slug`: drops the draft, or keeps it as that build's when there were edits
+   *  since. Returns whether there were. */
+  const beginSave = () => {
+    const sent = snapshotRef.current
+    return (slug: string): boolean => {
+      const newer = snapshotRef.current !== sent
+      discardDraft()
+      keyRef.current = slug
+      if (newer) {
+        saveEditorDraft(slug, snapshotRef.current())
+        setHasDraft(true)
+      }
+      return newer
+    }
   }
 
   // Compared against the last value rather than skipping the first run:
@@ -163,5 +183,5 @@ export function useDraftAutosave({
   })
   useEffect(() => adoptOnMount(), [])
 
-  return { hasDraft, resetToSaved, discardDraft }
+  return { hasDraft, resetToSaved, beginSave }
 }

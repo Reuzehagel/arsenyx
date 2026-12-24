@@ -111,6 +111,7 @@ beforeEach(() => {
         <EditorShell
           search={{ item: "braton", category: "primary" }}
           onResetToSaved={() => {}}
+          onCreated={() => {}}
         />
       </Suspense>
     </QueryClientProvider>,

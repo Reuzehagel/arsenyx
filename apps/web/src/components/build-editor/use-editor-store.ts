@@ -248,7 +248,7 @@ export function useEditorStore({
     ],
   )
 
-  const { hasDraft, resetToSaved, discardDraft } = useDraftAutosave({
+  const { hasDraft, resetToSaved, beginSave } = useDraftAutosave({
     storeKey,
     restoredDraft,
     isUpdate,
@@ -306,7 +306,7 @@ export function useEditorStore({
     capture,
     hasDraft,
     resetToSaved,
-    discardDraft,
+    beginSave,
     variantActions,
     variantMode,
     applyVariantMode,

@@ -1,9 +1,13 @@
 import { decodeBuildDoc } from "@arsenyx/shared/warframe/build-codec"
 import { clampVariantIndex } from "@arsenyx/shared/warframe/build-doc"
 import { createFileRoute, redirect } from "@tanstack/react-router"
-import { Suspense, useReducer } from "react"
+import { Suspense } from "react"
 
-import { EditorShell, type EditorShellSearch } from "@/components/build-editor"
+import {
+  EditorShell,
+  type EditorShellSearch,
+  useEditorSession,
+} from "@/components/build-editor"
 import { editorStoreKey } from "@/lib/drafts"
 import { arcanesQuery } from "@/lib/queries/arcanes-query"
 import { buildQuery } from "@/lib/queries/build-query"
@@ -85,15 +89,20 @@ function CreatePage() {
   const search = Route.useSearch()
   // One editor session per edited build (or new-build item): the key scopes
   // the editor's state, so navigating away or to another build starts fresh.
-  // Reset-to-saved bumps `resets` for a fresh session from the saved build.
-  const [resets, reseed] = useReducer((n: number) => n + 1, 0)
-  const sessionKey = `${editorStoreKey(search.build, search.category, search.item)}#${resets}`
+  const session = useEditorSession(
+    editorStoreKey(search.build, search.category, search.item),
+  )
   return (
     <div className="wrap px-4 py-4 md:py-6">
       <Suspense
         fallback={<p className="text-muted-foreground">Loading item…</p>}
       >
-        <EditorShell key={sessionKey} search={search} onResetToSaved={reseed} />
+        <EditorShell
+          key={session.id}
+          search={search}
+          onResetToSaved={session.restart}
+          onCreated={session.keepAs}
+        />
       </Suspense>
     </div>
   )

@@ -58,9 +58,11 @@ const KEYBOARD_HINTS = <KeyboardHintsStrip className="mt-auto" />
 export function EditorShell({
   search,
   onResetToSaved,
+  onCreated,
 }: {
   search: EditorShellSearch
   onResetToSaved: () => void
+  onCreated: (slug: string) => void
 }) {
   const navigate = useNavigate()
   // Alternate mode: the picker sets this slot's Alternate instead of placing
@@ -118,7 +120,7 @@ export function EditorShell({
     capture,
     hasDraft,
     resetToSaved,
-    discardDraft,
+    beginSave,
     variantActions,
     variantMode,
     applyVariantMode,
@@ -445,7 +447,8 @@ export function EditorShell({
     slug,
     existingBuild,
     isUpdate,
-    discardDraft,
+    beginSave,
+    onCreated,
     buildName,
     guide,
     publish,
