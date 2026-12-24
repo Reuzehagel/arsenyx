@@ -117,7 +117,8 @@ export function SearchPanel({
     // stance mods from the picker. Without this, a class-matching stance (e.g.
     // a Sword stance for Exalted Blade) would route into the locked slot and
     // silently vanish from the render while polluting the saved build.
-    const all = [...base, ...extras]
+    // A Set: `base` already has them when the ability is the frame's own.
+    const all = [...new Set([...base, ...extras])]
     const usable = hasLockedStance(item, category)
       ? all.filter((m) => !isStanceMod(m))
       : all
