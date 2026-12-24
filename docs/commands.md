@@ -32,7 +32,7 @@ git diff <merge-base> HEAD -- . ':!apps/web/public/data' ':!data/curated/wiki-im
 
 Oxlint / oxfmt config lives at the repo root (`.oxlintrc.json`, `.oxfmtrc.json`).
 
-`.githooks/pre-commit` blocks commits that fail `fmt:check`; `.githooks/commit-msg` strips the AI-attribution lines listed in `.githooks/ai-attribution` (CI checks the same file); `post-merge` / `post-checkout` run `just deps` when `bun.lock` changed, so `bun run` scripts after a pull don't hit missing packages. `bun install` enables them (the root `prepare` script sets `core.hooksPath`); cloud sessions get it from `.claude/hooks/cloud-session-setup.sh`.
+`.githooks/pre-commit` blocks commits that fail `fmt:check`; `.githooks/commit-msg` strips the AI-attribution lines listed in `.githooks/ai-attribution` (CI checks the same file); `post-merge` / `post-checkout` run `just deps` when `bun.lock` changed, so `bun run` scripts after a pull don't hit missing packages. A new worktree starts without `node_modules`: `just` recipes install it, or run `just deps`. `bun install` enables them (the root `prepare` script sets `core.hooksPath`); cloud sessions get it from `.claude/hooks/cloud-session-setup.sh`.
 
 ## Database (apps/api)
 
