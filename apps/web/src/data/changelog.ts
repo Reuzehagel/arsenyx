@@ -23,6 +23,55 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Elemental damage is no longer too high on weapons that also have an Impact, Puncture or Slash mod.",
       },
+      {
+        type: "fix",
+        description:
+          "Weapon damage now counts every pellet: a Hek shows 525 damage instead of 75, and its 7 pellets show as multishot.",
+      },
+      {
+        type: "fix",
+        description:
+          "Mods that only work when aiming, like Argon Scope, Bladed Rounds and Galvanized Scope, now count when Max stacks is on. So do Arcane Blessing, Arcane Tanker and Arcane Ultimatum.",
+      },
+      {
+        type: "fix",
+        description:
+          "Fire rate mods and Rivens count double on bows, as their text says, and magazine mods no longer change a bow's magazine.",
+      },
+      {
+        type: "fix",
+        description:
+          "Sacrificial Steel and Sacrificial Pressure get their set bonus when both are equipped.",
+      },
+      {
+        type: "fix",
+        description:
+          "The Parkour Velocity shard no longer raises sprint speed.",
+      },
+      {
+        type: "fix",
+        description: "Melee Rivens can have Additional Combo Count Chance.",
+      },
+      {
+        type: "fix",
+        description:
+          "Reduce forma finds layouts that need no forma at all, by moving a mod onto a polarity the item already has.",
+      },
+      {
+        type: "fix",
+        description:
+          "Updating a build from Overframe keeps its name and guide again.",
+      },
+      {
+        type: "fix",
+        description:
+          "Dragging the Riven card onto a slot asks for its stats, and dropping a mod on the slot you're picking an Alternate for sets the Alternate.",
+      },
+      {
+        type: "fix",
+        description:
+          "Search in the command palette puts an exact item name first, and Enter opens what you typed even if you type fast.",
+      },
     ],
   },
   {

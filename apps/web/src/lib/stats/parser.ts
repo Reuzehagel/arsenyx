@@ -17,9 +17,10 @@ type ConditionInfo =
 const COLOR_TAG_PATTERN = /([+-]?\d+(?:\.\d+)?)\s*%\s*<([A-Z_]+)>([A-Za-z]+)/g
 // A parenthetical note ends the stat name: "+220% Critical Chance (x2 for
 // Heavy Attacks)" is Critical Chance, not an unparseable string. So do a
-// duration ("+30% Multishot for 20s", Galvanized on-kill stacks) and a joined
-// second stat ("+3% Critical Damage and +2.25% Multishot").
-const STAT_NAME_END = String.raw`\s+for\s+\d+(?:\.\d+)?s\b|\s+and\s+(?=[+-]?\d)`
+// duration ("+30% Multishot for 20s", Galvanized on-kill stacks), a state
+// ("+135% Critical Chance when Aiming for 9s") and a joined second stat ("+3%
+// Critical Damage and +2.25% Multishot").
+const STAT_NAME_END = String.raw`\s+for\s+\d+(?:\.\d+)?s\b|\s+when\s|\s+and\s+(?=[+-]?\d)`
 const PERCENT_PATTERN = new RegExp(
   String.raw`([+-]?\d+(?:\.\d+)?)\s*%\s+([A-Za-z][A-Za-z\s]*?)\s*(?:\.|$|\n|,|<|\(|${STAT_NAME_END})`,
   "g",
@@ -32,6 +33,7 @@ const FLAT_PATTERN = new RegExp(
 const STAT_NAME_MAP: Record<string, StatType> = {
   health: "health",
   "maximum health": "health",
+  "max health": "health",
   shield: "shield",
   "shield capacity": "shield",
   shields: "shield",
@@ -116,7 +118,7 @@ const STAT_NAME_MAP: Record<string, StatType> = {
 const CONDITIONAL_PATTERNS = [
   /on kill/i,
   /on hit/i,
-  /when damaged/i,
+  /\bwhen\b/i,
   /stacks up to/i,
   /for \d+(?:\.\d+)?\s*s\b/i,
   /after (?:a )?(?:reload|headshot|kill)/i,
@@ -125,6 +127,7 @@ const CONDITIONAL_PATTERNS = [
   /\bagainst\b/i,
 ]
 
+const BOW_DOUBLED_PATTERN = /\(x2 for Bows\)/i
 const STACK_PATTERN = /stacks? up to (\d+(?:\.\d+)?)(%)?/i
 const FIRST_PERCENT_PATTERN = /(\d+(?:\.\d+)?)\s*%/
 
@@ -212,8 +215,14 @@ export function parseArcaneStats({
 
 /** Range, Punch Through, Combo Duration and Initial Combo roll as flat
  *  additions (+1.2 Range = +1.2 m), not percentages of base. */
-function rivenOp(stat: string): ParsedStat["operation"] {
-  return isFlatRivenStat(stat) ? "flat_add" : "percent_add"
+function rivenStatTraits(
+  stat: string,
+): Pick<ParsedStat, "operation" | "doubledOnBows"> {
+  return {
+    operation: isFlatRivenStat(stat) ? "flat_add" : "percent_add",
+    // The game's riven text reads "Fire Rate (x2 for Bows)".
+    ...(stat === "Fire Rate" && { doubledOnBows: true }),
+  }
 }
 
 /** Spliced riven stats (Update 44.1) the engine models. Kept riven-only rather
@@ -245,12 +254,12 @@ function parseRivenStats(rivenStats: RivenStats): ParsedStat[] {
     const p = rivenStats.positives[i]!
     const mapped = mapRivenStat(p.stat)
     if (!mapped) continue
-    out.push({ type: mapped, value: p.value, operation: rivenOp(p.stat) })
+    out.push({ type: mapped, value: p.value, ...rivenStatTraits(p.stat) })
   }
   for (const n of rivenStats.negatives) {
     const mapped = mapRivenStat(n.stat)
     if (!mapped) continue
-    out.push({ type: mapped, value: n.value, operation: rivenOp(n.stat) })
+    out.push({ type: mapped, value: n.value, ...rivenStatTraits(n.stat) })
   }
   return out
 }
@@ -278,14 +287,20 @@ export function parseStatString(statString: string): ParsedStat[] {
   if (lower.includes("pickups give")) return results
   if (lower.includes("lethal damage")) return results
 
-  const cond = detectCondition(statString)
-
   // Trade-off auras (Power Donation, Combat Discipline, Melee Guidance) pack
   // two clauses on separate lines: a wearer penalty ("You lose X") and a
   // squad buff ("Squadmates gain X"). Parse line-by-line so each clause is
   // judged on its own: the squadmates buff doesn't touch the equipped frame,
   // and the wearer's loss subtracts despite the number being written positive.
-  for (const clause of statString.split(/\r?\n/)) {
+  //
+  // A second trigger header starts its own condition: Galvanized Scope's
+  // "Stacks up to 5x" covers its on-kill bonus, not the on-hit one above it.
+  const lines = statString.split(/\r?\n(?=on [^:\n]+:)/i).flatMap((block) => {
+    const cond = detectCondition(block)
+    return block.split(/\r?\n/).map((line) => ({ line, cond }))
+  })
+  for (const { line, cond } of lines) {
+    const clause = line.replace(/(\d),(?=\d{3}\b)/g, "$1") // "+1,200 Armor"
     const clauseLower = clause.toLowerCase()
     if (clauseLower.includes("squadmates")) continue
     if (clauseLower.includes("squad's companions")) continue
@@ -334,7 +349,14 @@ function parseClauseInto(
     if (DAMAGE_TYPE_COLORS[`DT_${statName.toUpperCase()}_COLOR`]) continue
     const statType = STAT_NAME_MAP[statName]
     if (statType) {
-      results.push({ type: statType, value, operation: "percent_add", ...cond })
+      results.push({
+        type: statType,
+        value,
+        operation: "percent_add",
+        ...cond,
+        ...(statType === "fire_rate" &&
+          BOW_DOUBLED_PATTERN.test(clause) && { doubledOnBows: true }),
+      })
     }
   }
 

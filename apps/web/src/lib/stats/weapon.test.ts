@@ -604,3 +604,79 @@ describe("incarnon perk stats", () => {
     expect(form!.reloadTime!.modified).toBe(2)
   })
 })
+
+const textMod = (name: string, ...stats: string[]): Mod =>
+  ({ name, levelStats: [{ stats }] }) as unknown as Mod
+
+const modeWith = (weapon: Partial<Gun>, ...mods: Mod[]) =>
+  calculateWeaponStats({
+    weapon: makeWeapon(weapon),
+    mods: mods.map((mod) => ({ mod, rank: 0 })),
+    arcanes: [],
+  }).attackModes[0]!
+
+describe("pellets", () => {
+  // Hek: 7 pellets of 75 damage. The wiki's arsenal total is 525, and
+  // Hell's Chamber makes 15.4 pellets (wiki.warframe.com/w/Multishot).
+  const HEK: Partial<Gun> = {
+    attacks: [
+      {
+        name: "Normal Attack",
+        multishot: 7,
+        damage: { impact: 11.25, puncture: 48.75, slash: 15 },
+      },
+    ],
+  }
+
+  it("counts an attack's own pellets", () => {
+    const { multishot, totalDamage } = modeWith(HEK)
+    expect(multishot.modified * totalDamage.modified).toBe(525)
+  })
+
+  it("multiplies them by the multishot bonus", () => {
+    const hells = textMod("Hell's Chamber", "+120% Multishot")
+    expect(modeWith(HEK, hells).multishot.modified).toBe(15.4)
+  })
+})
+
+describe("bows", () => {
+  const SPEED_TRIGGER = textMod("Speed Trigger", "+60% Fire Rate (x2 for Bows)")
+  const RIVEN = {
+    name: "Riven Mod",
+    rivenStats: {
+      positives: [{ stat: "Fire Rate", value: 50 }],
+      negatives: [],
+    },
+  } as unknown as Mod
+
+  it("doubles mods and rivens marked (x2 for Bows)", () => {
+    const bow = { fireRate: 1, modPools: ["Rifle", "Bow"] }
+    expect(modeWith(bow, SPEED_TRIGGER).fireRate.modified).toBe(2.2)
+    expect(modeWith(bow, RIVEN).fireRate.modified).toBe(2)
+  })
+
+  it("ignores magazine mods", () => {
+    const bow = { magazineSize: 1, modPools: ["Rifle", "Bow"] }
+    const mod = textMod("Tainted Mag", "+66% Magazine Capacity")
+    expect(modeWith(bow, mod).magazineSize!.modified).toBe(1)
+  })
+
+  it("leaves other weapons alone", () => {
+    const rifle = { fireRate: 1, modPools: ["Rifle"] }
+    expect(modeWith(rifle, SPEED_TRIGGER).fireRate.modified).toBe(1.6)
+  })
+})
+
+// wiki.warframe.com/w/Set_Mods: both equipped, +275% crit and +137.5% damage.
+describe("Sacrificial set bonus", () => {
+  const STEEL = textMod("Sacrificial Steel", "+220% Critical Chance")
+  const PRESSURE = textMod("Sacrificial Pressure", "+110% Melee Damage")
+  const MELEE = { criticalChance: 0.2, damage: { slash: 100 } }
+
+  it("applies only with both mods", () => {
+    expect(modeWith(MELEE, STEEL).criticalChance.modified).toBe(64)
+    const both = modeWith(MELEE, STEEL, PRESSURE)
+    expect(both.criticalChance.modified).toBe(75)
+    expect(both.totalDamage.modified).toBe(237.5)
+  })
+})

@@ -139,7 +139,7 @@ Constitution | ability_duration +28%
 Naramon Transmute Core | —
 Vazarin Transmute Core | —
 Madurai Transmute Core | —
-Lasting Purity | —
+Lasting Purity | damage +60% (conditional)
 Stinging Truth | magazine_size +40
 Entropy Burst | —
 Sequence Burn | —
@@ -216,10 +216,10 @@ Primed Charged Shell | electricity +165%
 Primed Point Blank | damage +165%
 Primed Ravage | critical_multiplier +110%
 Primed Ammo Stock | magazine_size +110%
-Nano-Applicator | —
-Repeater Clip | —
-Shrapnel Shot | —
-Laser Sight | —
+Nano-Applicator | status_chance +90% (conditional)
+Repeater Clip | fire_rate +105% (conditional)
+Shrapnel Shot | critical_multiplier +99% (conditional)
+Laser Sight | critical_chance +120% (conditional)
 Narrow Barrel | —
 Silent Battery | —
 Acid Shells | —
@@ -250,7 +250,7 @@ Vigilante Armaments | multishot +60%
 Umbral Intensify | ability_strength +44% | tau +11%
 Umbral Fiber | armor +100% | tau +11%
 Umbral Vitality | health +100% | tau +11%
-Tek Collateral | —
+Tek Collateral | critical_multiplier +100% (conditional)
 Tek Gravity | —
 Tek Enhance | —
 Tek Assault | —
@@ -424,13 +424,13 @@ Primed Bane of Infested | —
 Primed Bane of Grineer | —
 Primed Bane of Orokin | —
 Primed Bane of Corpus | —
-Catalyzer Link | —
+Catalyzer Link | status_chance +60% (conditional)
 Hata-Satya | —
 Bhisaj-Bal | status_chance +90%
-Spring-Loaded Chamber | —
-Bladed Rounds | —
-Galvanized Scope | —
-Argon Scope | —
+Spring-Loaded Chamber | fire_rate +75% (conditional)
+Bladed Rounds | critical_multiplier +120% (conditional)
+Galvanized Scope | critical_chance +120% (conditional) | critical_chance +40% (conditional ×5)
+Argon Scope | critical_chance +135% (conditional)
 Guided Ordnance | —
 Harkonar Scope | —
 Nightwatch Napalm | —
@@ -552,14 +552,14 @@ Final Tap | damage +100% (conditional)
 Feathered Arrows | projectile_speed +60% | damage -20%
 Lucky Shot | projectile_speed +40%
 Overview | —
-Lie In Wait | recoil +100%
+Lie In Wait | fire_rate +20% (conditional) | recoil +100%
 Brain Storm | —
 Gorgon Frenzy | fire_rate +30% (conditional)
 Emergent Aftermath | reload_speed +50% (conditional)
 Loose Hatch | reload_speed +30% | recoil +50%
 Plan B | —
 Agile Aim | —
-Soaring Strike | —
+Soaring Strike | fire_rate +50% (conditional)
 Deft Tempo | —
 Thundermiter | magazine_size -60%
 Serrated Rounds | —
@@ -653,12 +653,12 @@ Primed Pistol Gambit | critical_chance +187%
 Primed Slip Magazine | magazine_size +55%
 Primed Convulsion | electricity +165%
 Primed Target Cracker | critical_multiplier +110%
-Embedded Catalyzer | —
+Embedded Catalyzer | status_chance +90% (conditional)
 Energizing Shot | —
-Pressurized Magazine | —
-Sharpened Bullets | —
-Galvanized Crosshairs | —
-Hydraulic Crosshairs | —
+Pressurized Magazine | fire_rate +90% (conditional)
+Sharpened Bullets | critical_multiplier +75% (conditional)
+Galvanized Crosshairs | critical_chance +120% (conditional) | critical_chance +40% (conditional ×5)
+Hydraulic Crosshairs | critical_chance +135% (conditional)
 Zazvat-Kar | —
 Damzav-Vati | viral +240%
 Targeting Subsystem | —
@@ -942,7 +942,7 @@ Polar Magazine | cold +120%
 Combustion Rounds | heat +120%
 Electrified Barrel | electricity +120%
 Modified Munitions | status_chance +60%
-Marked Target | —
+Marked Target | status_chance +120% (conditional)
 Quick Reload | reload_speed +100%
 Ballista Measure | range +20%
 Sabot Rounds | damage +60% | punch_through +3
@@ -1424,7 +1424,7 @@ Raider Matrix | —
 Revo Reducer | —
 Ion Burn | —
 Cruising Speed | —
-Indomitable Matrix | —
+Indomitable Matrix | armor +30% (conditional)
 Conic Nozzle | —
 Breach Quanta | —
 Flow Burn | —
@@ -1447,7 +1447,7 @@ Arcane Ice | —
 Arcane Warmth | —
 Arcane Aegis | —
 Arcane Grace | —
-Arcane Blessing | —
+Arcane Blessing | health +24 (conditional ×50)
 Arcane Barrier | —
 Arcane Escapist | —
 Arcane Nullifier | —
@@ -1467,7 +1467,7 @@ Arcane Power Ramp | ability_strength +9% (conditional)
 Arcane Camisado | —
 Arcane Pistoleer | —
 Akimbo Slip Shot | —
-Arcane Tanker | —
+Arcane Tanker | armor +1200 (conditional)
 Melee Fortification | armor +210 (conditional)
 Secondary Surge | —
 Exodia Brave | —
@@ -1482,7 +1482,7 @@ Primary Darkshot | —
 Melee Afflictions | —
 Pax Soar | —
 Exodia Might | —
-Arcane Ultimatum | —
+Arcane Ultimatum | armor +1200 (conditional)
 Arcane Fury | —
 Arcane Precision | —
 Arcane Velocity | —

@@ -86,6 +86,10 @@ export function usernameFromGithubLogin(
   ) {
     return base
   }
+  return suffixedUsername(base, id)
+}
+
+function suffixedUsername(base: string, id: number | string): string {
   const suffix = `-gh${id}`
   return `${base.slice(0, USERNAME_MAX - suffix.length)}${suffix}`
 }
@@ -132,6 +136,14 @@ async function existingUsernameFor(profile: {
   return byEmail?.username
 }
 
+async function isUsernameTaken(username: string): Promise<boolean> {
+  const holder = await prisma.user.findUnique({
+    where: { username },
+    select: { id: true },
+  })
+  return holder !== null
+}
+
 // Sanitiser for user create/update payloads. Fires for OAuth sign-in
 // (`create`), provider-driven refreshes and admin-tool round-trips
 // (`update`), AND the user-facing /update-user endpoint — Better Auth's
@@ -150,11 +162,11 @@ function sanitizeUserData(
   // /auth/update-user takes `name` with no length validation of its own and
   // the column is unbounded text, so a signed-in user could write megabytes
   // per request into something that renders on every profile and build card.
-  // Only rewrite when the trim leaves something: `name` is required, and
-  // blanking it would be worse than the whitespace value we're fixing.
+  // Only trim when that leaves something: `name` is required, and blanking it
+  // would be worse than keeping the whitespace.
   if ("name" in out && typeof out.name === "string") {
-    const trimmed = out.name.trim().slice(0, MAX_DISPLAY_NAME)
-    if (trimmed.length > 0) out = { ...out, name: trimmed }
+    const name = out.name.trim() || out.name
+    out = { ...out, name: name.slice(0, MAX_DISPLAY_NAME) }
   }
 
   // `undefined` means "not changing it": /update-user always passes an `image`
@@ -202,16 +214,14 @@ function sanitizeUserData(
   // displayUsername is what /profile/<slug> actually renders. better-auth's
   // usernameValidator only fires on `username`, so a /update-user request
   // that touches displayUsername alone bypasses the check. Block reserved
-  // values here independently.
-  if ("displayUsername" in out) {
-    const v = out.displayUsername
-    if (typeof v === "string" && isReservedUsername(v)) {
-      const { displayUsername: _du, ...rest } = out
-      out = rest
-    } else if (typeof v === "string") {
-      // Same reason as `name` above; mirrors the settings input's maxLength.
-      out = { ...out, displayUsername: v.trim().slice(0, DISPLAY_USERNAME_MAX) }
-    }
+  // values here independently, and empty ones, which would render as no name.
+  if ("displayUsername" in out && typeof out.displayUsername === "string") {
+    const { displayUsername: _du, ...rest } = out
+    // Same reason as `name` above; mirrors the settings input's maxLength.
+    // Trimmed again because the cut can end on a space.
+    const v = out.displayUsername.trim().slice(0, DISPLAY_USERNAME_MAX).trim()
+    out =
+      v === "" || isReservedUsername(v) ? rest : { ...rest, displayUsername: v }
   }
 
   return out
@@ -278,7 +288,12 @@ export const auth = betterAuth({
               if (await existingUsernameFor(profile)) return {}
 
               const login = profile.login
-              const username = usernameFromGithubLogin(login, profile.id)
+              let username = usernameFromGithubLogin(login, profile.id)
+              // Someone else can hold it (a GitHub rename frees the login, not
+              // the username), and the plugin's create hook would then reject
+              // this sign-up on every attempt.
+              if (await isUsernameTaken(username))
+                username = suffixedUsername(username, profile.id)
               // Keep the login's original casing as the display name when
               // it was usable as-is; a suffixed/truncated one shows the
               // handle the user actually got.

@@ -197,6 +197,11 @@ describe("list auto-continue (Enter)", () => {
   })
 })
 
+test("leaves Enter in front of a list marker to the default", () => {
+  const view = makeView("- one\n- two", 6)
+  expect(runEnter(view)).toBe(false)
+})
+
 describe("pasteLinkHandler", () => {
   const fakePaste = (text: string) =>
     ({

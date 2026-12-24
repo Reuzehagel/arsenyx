@@ -106,7 +106,11 @@ export function MergeBuildsDialog({
         failed.push(`Couldn't open build ${slug}.`)
         continue
       }
-      if (build.item.uniqueName !== item.uniqueName) {
+      // Kitgun chambers and Vinquibus are two items with one uniqueName.
+      if (
+        build.item.uniqueName !== item.uniqueName ||
+        build.item.category !== category
+      ) {
         failed.push(
           `"${build.name}" is for ${build.item.name}, not ${item.name}.`,
         )

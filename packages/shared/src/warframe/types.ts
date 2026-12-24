@@ -118,6 +118,7 @@ export interface Weapon extends BaseItem {
   disposition?: number
   noise?: "Alarming" | "Silent"
   trigger?: string
+  modPools?: string[]
   attacks?: Attack[]
   polarities?: string[]
   // Atmospheric (Archgun Deployer) damage profile, set only when it differs
@@ -151,6 +152,8 @@ export interface Attack {
   crit_chance?: number
   crit_mult?: number
   status_chance?: number
+  /** Projectiles per shot; `damage` is per projectile. */
+  multishot?: number
   damage?: DamageTypes | string
 }
 
@@ -407,7 +410,6 @@ export type ShardBuildStat =
   | "shield"
   | "armor"
   | "energy"
-  | "sprint_speed"
   | "ability_strength"
   | "ability_duration"
 

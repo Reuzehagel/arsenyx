@@ -11,6 +11,9 @@ export const USERNAME_MAX = 30
 
 /** Build name; the editor input mirrors it as `maxLength`. */
 export const BUILD_NAME_MAX = 120
+/** A build's item uniqueName, name and image, each. The longest in the catalog
+ *  is 104 characters. */
+export const BUILD_ITEM_FIELD_MAX = 200
 
 /** Free-text `?q=` search terms on the user/org/admin directories. */
 export const SEARCH_Q_MAX = 100

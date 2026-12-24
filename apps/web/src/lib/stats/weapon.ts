@@ -18,6 +18,7 @@ import {
   type PlacedModInput,
   type SourcedStat,
 } from "./parser"
+import { setMultipliers } from "./set-bonus"
 import {
   BASE_ELEMENTS,
   COMBINED_ELEMENTS,
@@ -80,6 +81,12 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
   const weapon = applyDeploymentContext(input.weapon, input.deploymentContext)
   const stats = collectSourcedStats(input.mods, input.arcanes, {
     showMaxStacks: input.showMaxStacks,
+    setMultiplierFor: setMultipliers(input.mods),
+  }).flatMap((s) => {
+    if (!isBow(weapon)) return s
+    // Bows shoot from their reserve, so magazine mods do nothing.
+    if (s.type === "magazine_size") return []
+    return s.doubledOnBows ? { ...s, value: s.value * 2 } : s
   })
   if (input.lichBonusElement) {
     stats.push(lichBonusStat(input.lichBonusElement))
@@ -95,7 +102,6 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
   }
 
   const physicalOrder = physicalModOrder(input.mods)
-  const multishot = calcStat("multishot", 1, statsFor(NORMAL_ATTACK))
   const hasAttacks = Boolean(weapon.attacks && weapon.attacks.length > 0)
   const attackModes: AttackModeStats[] = []
 
@@ -110,6 +116,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
           critMult: weapon.criticalMultiplier,
           status: ratioToPercent(weapon.procChance),
           fireRate: weapon.fireRate,
+          pellets: (weapon as Gun).multishot,
         },
         weapon,
         statsFor(NORMAL_ATTACK),
@@ -138,6 +145,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
             critMult: attack.crit_mult ?? weapon.criticalMultiplier,
             status: attack.status_chance ?? ratioToPercent(weapon.procChance),
             fireRate: attack.speed ?? weapon.fireRate,
+            pellets: attack.multishot,
           },
           weapon,
           statsFor(attack.name),
@@ -147,7 +155,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
     }
   }
 
-  return { attackModes, multishot }
+  return { attackModes }
 }
 
 interface AttackSource {
@@ -158,6 +166,8 @@ interface AttackSource {
   critMult?: number
   status?: number
   fireRate?: number
+  /** Projectiles per shot before mods; `damage` is per projectile. */
+  pellets?: number
 }
 
 function buildAttackMode(
@@ -200,6 +210,7 @@ function buildAttackMode(
     criticalMultiplier: calcStat("critical_multiplier", baseCritMult, stats, 2),
     statusChance: calcStat("status_chance", baseStatusPct, stats),
     fireRate: calcStat("fire_rate", baseFireRate, stats, 2),
+    multishot: calcStat("multishot", src.pellets ?? 1, stats),
     damageBreakdown: breakdown,
   }
 
@@ -264,8 +275,8 @@ function totalDamageFromBreakdown(
   }
 
   return {
-    base: round(base, 1),
-    modified: round(modified, 1),
+    base: round4(base),
+    modified: round4(modified),
     contributions,
   }
 }
@@ -304,8 +315,8 @@ function calcDamageBreakdown(
     const { contributions } = percentOnly(type, stats)
     physical.push({
       type,
-      value: round1(base * baseMult * multiplierOf(contributions)),
-      base: round1(base),
+      value: round4(base * baseMult * multiplierOf(contributions)),
+      base: round4(base),
       contributions: [
         ...baseDamageContribs,
         ...inGroup(contributions, DAMAGE_TYPE_LABELS[type]),
@@ -386,7 +397,7 @@ function calcDamageBreakdown(
     })
     mergeElemental(elemental, {
       type,
-      value: round1(value * baseMult),
+      value: round4(value * baseMult),
       base: value,
       contributions: contribs,
     })
@@ -438,8 +449,8 @@ function mergeElemental(elemental: DamageEntry[], entry: DamageEntry): void {
 
 /** Add `entry`'s damage and contributors to `existing`. */
 function mergeEntry(existing: DamageEntry, entry: DamageEntry): void {
-  existing.value = round1(existing.value + entry.value)
-  existing.base = round1(existing.base + entry.base)
+  existing.value = round4(existing.value + entry.value)
+  existing.base = round4(existing.base + entry.base)
   // Both entries start from a copy of the base-damage contributors, so a naive
   // concat lists Serration twice in the row's tooltip.
   const seen = new Set(existing.contributions.map(contributionKey))
@@ -559,7 +570,7 @@ function combineElements(
     const sharing = result.find((r) => r.sourceTypes.has(innate.type))
     if (sharing) {
       const added = (totalModdedBase * innate.value) / 100
-      sharing.entry.value = round1(sharing.entry.value + added)
+      sharing.entry.value = round4(sharing.entry.value + added)
       sharing.entry.contributions.push(...elementContributions(innate))
       continue
     }
@@ -581,7 +592,7 @@ function combineElements(
       result[partnerIdx] = {
         entry: {
           type: combinedType,
-          value: round1(partner.entry.value + added),
+          value: round4(partner.entry.value + added),
           base: 0,
           contributions: [
             ...partner.entry.contributions,
@@ -617,7 +628,7 @@ function makeEntry(
   const percent = parts.reduce((sum, p) => sum + p.value, 0)
   return {
     type,
-    value: round1((totalModdedBase * percent) / 100),
+    value: round4((totalModdedBase * percent) / 100),
     base: 0,
     contributions: [
       ...baseDamageContribs,
@@ -625,6 +636,10 @@ function makeEntry(
     ],
   }
 }
+
+/** Artemis Bow is an "Exalted Weapon" that takes bow mods. */
+const isBow = (weapon: Gun | Melee | Weapon) =>
+  weapon.modPools?.includes("Bow") ?? false
 
 export function sumDamage(d: DamageTypes): number {
   let sum = 0
@@ -660,4 +675,6 @@ function ratioToPercent(v: number | undefined): number {
   return (v ?? 0) * 100
 }
 
-const round1 = (v: number) => round(v, 1)
+/** Four decimals, not the one the panel shows: it multiplies these by the
+ *  weapon's pellets first. */
+const round4 = (v: number) => round(v, 4)

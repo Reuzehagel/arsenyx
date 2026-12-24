@@ -9,6 +9,7 @@ import { builds } from "./builds"
 const db = vi.hoisted(() => ({
   findBuild: vi.fn(),
   updateBuild: vi.fn(),
+  createBuild: vi.fn(),
   lastRevision: vi.fn(),
   role: vi.fn(),
 }))
@@ -20,7 +21,11 @@ vi.mock("../middleware/rate-limit", () => ({
 }))
 vi.mock("../db", () => ({
   prisma: {
-    build: { findUnique: db.findBuild, update: db.updateBuild },
+    build: {
+      findUnique: db.findBuild,
+      update: db.updateBuild,
+      create: db.createBuild,
+    },
     buildRevision: { findFirst: db.lastRevision },
     organizationMember: { findUnique: db.role },
   },
@@ -72,7 +77,42 @@ beforeEach(() => {
   db.role.mockResolvedValue({ role: "ADMIN" })
 })
 
+describe("POST /builds", () => {
+  const body = {
+    itemUniqueName: "/Lotus/Powersuits/Ember/Ember",
+    itemCategory: "warframes",
+    itemName: "Ember",
+    itemImageName: "ember.png",
+    name: "Build",
+    buildData: {},
+  }
+
+  it("creates a build", async () => {
+    db.createBuild.mockResolvedValue({ id: "b1", slug: "abc" })
+    expect((await send("POST", "/", body)).status).toBe(201)
+  })
+
+  it.each([
+    ["itemUniqueName", "invalid_item_unique_name"],
+    ["itemName", "invalid_item_name"],
+    ["itemImageName", "invalid_item_image_name"],
+  ])("refuses an oversized %s", async (field, error) => {
+    db.createBuild.mockResolvedValue({ id: "b1", slug: "abc" })
+    const res = await send("POST", "/", { ...body, [field]: "a".repeat(201) })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error })
+    expect(db.createBuild).not.toHaveBeenCalled()
+  })
+})
+
 describe("PATCH /builds/:slug", () => {
+  it("refuses an oversized itemImageName", async () => {
+    const res = await send("PATCH", "/abc", { itemImageName: "a".repeat(201) })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: "invalid_item_image_name" })
+    expect(db.updateBuild).not.toHaveBeenCalled()
+  })
+
   it("logs the edit with the build as it was, and refreshes the partners", async () => {
     db.lastRevision.mockResolvedValue(null)
     const res = await send("PATCH", "/abc", {

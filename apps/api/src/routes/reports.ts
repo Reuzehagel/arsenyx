@@ -198,7 +198,7 @@ const REPORT_SELECT = {
   createdAt: true,
 } as const
 
-reports.get("/", async (c) => {
+reports.get("/", rateLimitUser("search"), async (c) => {
   const user = await requireUser(c)
   const rows = await prisma.issueReport.findMany({
     where: { userId: user.id },
