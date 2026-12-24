@@ -33,6 +33,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Metamorphic Magazine, Combat Reload, Eximus Advantage, and Range Advantage are back. All four are still in the game, but dropped out of the game data export in December, and the editor lost them with it.",
       },
+      {
+        type: "fix",
+        description:
+          "You stay signed in as long as you visit at least once a week. Before, you could be signed out after seven days even if you came back every day.",
+      },
     ],
   },
   {

@@ -13,7 +13,14 @@ const db = vi.hoisted(() => ({
   role: vi.fn(),
 }))
 vi.mock("../auth", () => ({
-  auth: { api: { getSession: async () => ({ user: { id: "author" } }) } },
+  auth: {
+    api: {
+      getSession: async () => ({
+        response: { user: { id: "author" } },
+        headers: new Headers(),
+      }),
+    },
+  },
 }))
 vi.mock("../middleware/rate-limit", () => ({
   rateLimitUser: () => async (_c: unknown, next: () => Promise<void>) => next(),
