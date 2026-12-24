@@ -55,6 +55,9 @@ const MAX_CHANGES = 40
 /** The `info` label a save that moved nothing gets. Readers filter on it. */
 export const NO_CHANGES_LABEL = "No loadout changes"
 
+const VARIANT_ADDED = "Variant added"
+const VARIANT_REMOVED = "Variant removed"
+
 /** Label of the Variant mode switch. The mode has two values, so a second
  *  switch in one burst always undoes the first — `mergeChanges` cancels them. */
 const MODE_LABEL = "Forma & shards"
@@ -474,7 +477,7 @@ export function diffBuildData(before: unknown, after: unknown): BuildChange[] {
       out.push({
         op: "add",
         ...(av.label && { scope: av.label }),
-        label: "Variant added",
+        label: VARIANT_ADDED,
         detail: `${readMods(av.v).length} mods`,
       })
       return
@@ -499,7 +502,7 @@ export function diffBuildData(before: unknown, after: unknown): BuildChange[] {
     out.push({
       op: "remove",
       ...(gone.label && { scope: gone.label }),
-      label: "Variant removed",
+      label: VARIANT_REMOVED,
     })
   }
 
@@ -519,10 +522,51 @@ export function diffBuildData(before: unknown, after: unknown): BuildChange[] {
   return out.map(clipChange)
 }
 
-/** The op that undoes each op. */
-const CANCELS: Partial<Record<BuildChangeOp, BuildChangeOp>> = {
-  add: "remove",
-  remove: "add",
+const ARROW = " → "
+
+/** The two ends of a "rank 5 → 6", "Zenurik → Naramon" or "added Roar" detail.
+ *  Null for one that names no ends, or more than one change. */
+function ends(detail = ""): [before: string, after: string] | null {
+  if (detail.includes(", ")) return null
+  const [, word, name] = /^(added|removed) (.+)$/.exec(detail) ?? []
+  if (name) return word === "added" ? ["", name] : [name, ""]
+  const parts = detail.replace(/^rank /, "").split(ARROW)
+  return parts.length === 2 ? [parts[0], parts[1]] : null
+}
+
+/** Two changes to one thing, in order, as the single change they add up to.
+ *  Null when they cancel out. */
+function combine(prior: BuildChange, next: BuildChange): BuildChange | null {
+  if (next.label === MODE_LABEL)
+    return prior.detail === next.detail ? next : null
+  const first = ends(prior.detail)
+  const second = ends(next.detail)
+  switch (`${prior.op} ${next.op}`) {
+    case "add remove":
+      return null
+    case "remove add":
+      if (!prior.detail || prior.detail === next.detail) return null
+      return {
+        ...next,
+        op: "modify",
+        detail: `${prior.detail}${ARROW}${next.detail?.replace("rank ", "")}`,
+      }
+    case "add modify":
+      return prior.detail && second
+        ? { ...prior, detail: `rank ${second[1]}` }
+        : prior
+    case "modify remove":
+      return first && next.detail
+        ? { ...next, detail: `rank ${first[0]}` }
+        : next
+  }
+  if (!first || !second) return next
+  const [before, after] = [first[0], second[1]]
+  if (before === after) return null
+  if (!before) return { ...next, detail: `added ${after}` }
+  if (!after) return { ...next, detail: `removed ${before}` }
+  const rank = next.detail?.startsWith("rank ") ? "rank " : ""
+  return { ...next, detail: `${rank}${before}${ARROW}${after}` }
 }
 
 /**
@@ -546,17 +590,19 @@ export function mergeChanges(lists: BuildChange[][]): BuildChange[] {
         continue
       }
       const key = `${c.scope ?? ""}|${c.label}`
-      const prior = merged.get(key)
-      // In then out (or out then in) across the burst = nothing happened.
+      // A variant that came and went within the burst, and its edits with it.
       if (
-        prior &&
-        (CANCELS[prior.op] === c.op ||
-          (c.label === MODE_LABEL && prior.detail !== c.detail))
+        c.scope &&
+        c.label === VARIANT_REMOVED &&
+        merged.has(`${c.scope}|${VARIANT_ADDED}`)
       ) {
-        merged.delete(key)
+        for (const [k, m] of merged) if (m.scope === c.scope) merged.delete(k)
         continue
       }
-      merged.set(key, c)
+      const prior = merged.get(key)
+      const combined = prior ? combine(prior, c) : c
+      if (combined) merged.set(key, combined)
+      else merged.delete(key)
     }
   }
   const out = [...merged.values()]
