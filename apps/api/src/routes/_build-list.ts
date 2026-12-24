@@ -148,7 +148,15 @@ export function serializeBuildDetail(
     createdAt: b.createdAt.toISOString(),
     updatedAt: b.updatedAt.toISOString(),
     user: visibleAuthor(b, revealAuthor),
-    organization: b.organization,
+    // Named one by one: the signed-in read also selects the org's access
+    // columns (orgAccessSelect), which must not reach the client.
+    organization: b.organization && {
+      id: b.organization.id,
+      name: b.organization.name,
+      slug: b.organization.slug,
+      image: b.organization.image,
+      verified: b.organization.verified,
+    },
     guide: b.buildGuide && {
       ...b.buildGuide,
       updatedAt: b.buildGuide.updatedAt.toISOString(),
