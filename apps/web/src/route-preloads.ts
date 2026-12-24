@@ -5,9 +5,8 @@ import { CATALOG_FILES } from "@arsenyx/shared/warframe/catalog-files"
  *  routePreloadScript for the path syntax). route-preloads.test.ts checks it
  *  against the loaders. */
 export const ROUTE_DATA_FILES = {
-  // Build cards (useItemImage) fetch image-map only after the build list
-  // arrives; preloading it removes that waterfall.
-  "/": [CATALOG_FILES.itemsIndex, CATALOG_FILES.imageMap],
+  // Also gives the build cards their images (useItemImage).
+  "/": [CATALOG_FILES.itemsIndex],
   "/builds": [CATALOG_FILES.imageMap],
   "/create": [
     CATALOG_FILES.mods,

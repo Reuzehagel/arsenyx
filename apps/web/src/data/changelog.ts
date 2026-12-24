@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Build cards on the home page and in Community Builds go straight to the current item image, instead of loading an old one first.",
+      },
+      {
+        type: "fix",
+        description:
           "Embedded builds load faster: the game data they need now downloads alongside the build instead of after it.",
       },
       {
