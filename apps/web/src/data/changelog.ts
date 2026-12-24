@@ -42,6 +42,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         type: "fix",
         description: "Melee Rivens can have Additional Combo Count Chance.",
       },
+      {
+        type: "fix",
+        description:
+          "Reduce forma finds layouts that need no forma at all, by moving a mod onto a polarity the item already has.",
+      },
     ],
   },
   {
