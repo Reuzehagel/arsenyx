@@ -2,21 +2,25 @@ import type { BuildDetailResponse } from "@arsenyx/shared/api/build-dto"
 import { Hono } from "hono"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { sql } from "../db"
+import type { Prisma } from "../generated/prisma/client"
 import {
   detailCachePaths,
   detailVariant,
   metaFromSnapshot,
   invalidateBuilds,
+  readAnonSnapshot,
   SNAPSHOT_TTL,
   snapshotKey,
   writeSnapshot,
   type Snapshot,
 } from "./_build-snapshot"
 
-// No database: a refresh's reload finds nothing (the build was deleted or
-// went PRIVATE), so it must drop the key.
+// No database: unless a test supplies a row, a refresh's reload finds nothing
+// (the build was deleted or went PRIVATE), so it must drop the key.
 vi.mock("../db", () => ({
-  prisma: { build: { findUnique: async () => null } },
+  prisma: {},
+  sql: vi.fn(async () => []),
   registerBackgroundWork: (p: Promise<unknown>) => void p.catch(() => {}),
 }))
 
@@ -24,6 +28,7 @@ function fakeKv() {
   const store = new Map<string, { value: string; opts: unknown }>()
   const deleted: string[] = []
   const kv = {
+    getWithMetadata: async () => ({ value: null, metadata: null }),
     put: async (k: string, value: string, opts: unknown) => {
       store.set(k, { value, opts })
     },
@@ -69,6 +74,90 @@ describe("writeSnapshot", () => {
     await writeSnapshot(kv, "abc", null)
     expect(store.size).toBe(0)
     expect(deleted).toEqual([snapshotKey("abc")])
+  })
+})
+
+describe("readAnonSnapshot on a KV miss", () => {
+  const user = {
+    id: "u1",
+    name: "N",
+    username: "nick",
+    displayUsername: "Nick",
+    image: null,
+  }
+  // As `sql` returns it: the build's own timestamps parsed, those inside JSON
+  // still zoneless text.
+  const partner = (id: string) => ({
+    id,
+    slug: id,
+    visibility: "PUBLIC",
+    hideAuthor: false,
+    createdAt: "2026-01-02T03:04:05",
+    updatedAt: "2026-07-02T03:04:05.12",
+    user,
+    organization: null,
+  })
+  const row = (visibility: string) => ({
+    id: "id1",
+    slug: "abc",
+    visibility,
+    hideAuthor: false,
+    createdAt: new Date("2026-01-01T00:00:00Z"),
+    updatedAt: new Date("2026-01-01T00:00:00Z"),
+    partnerOrder: ["p2"],
+    partnerVariants: { p1: 3 },
+    user,
+    organization: null,
+    buildGuide: {
+      summary: "s",
+      description: null,
+      updatedAt: "2026-07-01T12:00:00.5",
+    },
+    partnerBuilds: [partner("p1"), partner("p2")],
+  })
+  const read = (kv: KVNamespace) =>
+    readAnonSnapshot({ env: { BUILD_SNAPSHOTS: kv } } as never, "abc")
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it("reads the zoneless timestamps inside JSON as UTC", async () => {
+    vi.stubEnv("TZ", "America/New_York")
+    expect(new Date("2026-07-01T12:00:00").getUTCHours()).not.toBe(12)
+    vi.mocked(sql).mockResolvedValueOnce([row("PUBLIC")])
+    const { kv, store } = fakeKv()
+    const snap = await read(kv)
+    const body = JSON.parse(snap!.text) as BuildDetailResponse
+    expect(body.guide?.updatedAt).toBe("2026-07-01T12:00:00.500Z")
+    expect(
+      body.partners?.map((p) => [p.id, p.variant, p.createdAt, p.updatedAt]),
+    ).toEqual([
+      ["p2", undefined, "2026-01-02T03:04:05.000Z", "2026-07-02T03:04:05.120Z"],
+      ["p1", 3, "2026-01-02T03:04:05.000Z", "2026-07-02T03:04:05.120Z"],
+    ])
+    await vi.waitFor(() =>
+      expect(store.get(snapshotKey("abc"))?.value).toBe(snap!.text),
+    )
+  })
+
+  it("answers null and stores nothing for a PRIVATE or missing build", async () => {
+    const { kv, store } = fakeKv()
+    vi.mocked(sql).mockResolvedValueOnce([row("PRIVATE")])
+    expect(await read(kv)).toBeNull()
+    expect(await read(kv)).toBeNull()
+    expect(store.size).toBe(0)
+  })
+
+  // Neither shows in the mocked rows: without the filter a PRIVATE partner
+  // leaks, without the order Postgres picks which partners make the cap.
+  it("asks only for visible partners, in a fixed order", async () => {
+    vi.mocked(sql).mockClear()
+    await read(fakeKv().kv)
+    const query = vi.mocked(sql).mock.calls[0]![0] as Prisma.Sql
+    expect(query.text).toContain("p.visibility IN ('PUBLIC', 'UNLISTED')")
+    expect(query.text).toMatch(/ORDER BY p\.id\s+LIMIT/)
+    expect(query.values).toEqual([50, "abc"])
   })
 })
 

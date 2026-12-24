@@ -5,7 +5,7 @@
  * paths is decided.
  */
 export const DETAIL_MARKERS = {
-  /** Anonymous detail request whose KV snapshot missed (Prisma rebuild). */
+  /** Anonymous detail request whose KV snapshot missed (rebuilt from Postgres). */
   kvMiss: "detail:kv-miss",
   /** Signed-in detail request served live through Prisma. */
   live: "detail:live",

@@ -27,7 +27,7 @@ export function isAnonVisible(visibility: string): boolean {
 }
 
 /** SQL list form, as literals: the values are enum constants, not input. */
-const ANON_VISIBLE_SQL = Prisma.raw(
+export const ANON_VISIBLE_SQL = Prisma.raw(
   ANON_VISIBLE.map((v) => `'${v}'`).join(", "),
 )
 
