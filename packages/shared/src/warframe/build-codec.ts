@@ -2,6 +2,7 @@ import { clamp } from "../util/math"
 import type {
   BuildDoc,
   BuildVariant,
+  LinkHelminth,
   LinkMod,
   ModSlot,
   VariantExtras,
@@ -128,6 +129,7 @@ interface EncodedSharedMeta {
   /** @deprecated Legacy twin-frame per-form shards for forms ≥ 1 (form 0 was
    *  `sh`), keyed by form index. Read-only for backward compat; never written. */
   shf?: Record<number, number[]>
+  /** The Helminth ability of every variant without an `h` of its own. */
   h?: EncodedHelminth
   zc?: { g: string; l: string }
   kc?: { g: string; l: string }
@@ -161,6 +163,9 @@ interface EncodedVariant extends EncodedSlotGroup, EncodedExtras {
   fi?: number
   /** This variant's Archon Shards (omitted when none placed). */
   sh?: number[]
+  /** This variant's Helminth ability, 0 for none. Only written when the
+   *  variants differ; otherwise the build's `h` covers them all. */
+  h?: EncodedHelminth | 0
 }
 
 // =============================================================================
@@ -283,6 +288,30 @@ function decodeExtras(e: EncodedExtras): {
   }
 }
 
+function encodeHelminth({ slotIndex, ability }: LinkHelminth): EncodedHelminth {
+  return {
+    si: slotIndex,
+    u: ability.uniqueName,
+    n: ability.name,
+    s: ability.source,
+    im: ability.imageName,
+    d: ability.description,
+  }
+}
+
+function decodeHelminth(h: EncodedHelminth): LinkHelminth {
+  return {
+    slotIndex: h.si,
+    ability: {
+      uniqueName: h.u,
+      name: h.n,
+      source: h.s,
+      imageName: h.im,
+      description: h.d,
+    },
+  }
+}
+
 type SlotGroupSource = Pick<
   BuildVariant,
   "auraSlots" | "exilusSlot" | "stanceSlot" | "normalSlots" | "arcaneSlots"
@@ -319,13 +348,10 @@ function decodeSlotGroup(g: EncodedSlotGroup): SlotGroupSource {
 // per-variant, so a `BuildDoc` (no top-level shards) writes no top-level `sh`.
 type SharedMetaSource = {
   shardSlots?: (PlacedShard | null)[]
+  helminthAbility?: LinkHelminth
 } & Pick<
   BuildDoc,
-  | "helminthAbility"
-  | "zawComponents"
-  | "kitgunComponents"
-  | "lichBonusElement"
-  | "buildName"
+  "zawComponents" | "kitgunComponents" | "lichBonusElement" | "buildName"
 >
 
 function encodeSharedMeta(
@@ -338,16 +364,7 @@ function encodeSharedMeta(
     src.shardSlots.some((s) => s !== null)
   )
     target.sh = encodeShards(src.shardSlots)
-  if (src.helminthAbility) {
-    target.h = {
-      si: src.helminthAbility.slotIndex,
-      u: src.helminthAbility.ability.uniqueName,
-      n: src.helminthAbility.ability.name,
-      s: src.helminthAbility.ability.source,
-      im: src.helminthAbility.ability.imageName,
-      d: src.helminthAbility.ability.description,
-    }
-  }
+  if (src.helminthAbility) target.h = encodeHelminth(src.helminthAbility)
   if (src.zawComponents)
     target.zc = { g: src.zawComponents.grip, l: src.zawComponents.link }
   if (src.kitgunComponents)
@@ -374,18 +391,7 @@ function decodeSharedMeta(encoded: EncodedSharedMeta): DecodedSharedMeta {
   return {
     shardSlots: encoded.sh ? decodeShards(encoded.sh) : [],
     formShardSlots,
-    helminthAbility: encoded.h
-      ? {
-          slotIndex: encoded.h.si,
-          ability: {
-            uniqueName: encoded.h.u,
-            name: encoded.h.n,
-            source: encoded.h.s,
-            imageName: encoded.h.im,
-            description: encoded.h.d,
-          },
-        }
-      : undefined,
+    helminthAbility: encoded.h && decodeHelminth(encoded.h),
     zawComponents: encoded.zc
       ? { grip: encoded.zc.g, link: encoded.zc.l }
       : undefined,
@@ -447,6 +453,12 @@ function decodeVariant(
     shardSlots: ev.sh
       ? decodeShards(ev.sh)
       : seedLegacyShards(legacy, formIndex ?? 0),
+    helminthAbility:
+      ev.h === undefined
+        ? legacy.helminthAbility
+        : ev.h
+          ? decodeHelminth(ev.h)
+          : undefined,
     guideSummary: ev.gs || undefined,
     guideDescription: ev.gd || undefined,
     formIndex,
@@ -468,7 +480,7 @@ export function encodeBuildDoc(doc: BuildDoc, activeIndex = 0): string {
   if (doc.variants.length === 1 && !first.formIndex) {
     const encoded: EncodedBuild = { v: 1, ...item, s: [] }
     encodeSlotGroup(encoded, first)
-    encodeSharedMeta(encoded, { ...doc, shardSlots: first.shardSlots })
+    encodeSharedMeta(encoded, { ...doc, ...first })
     return toBase64(Object.assign(encoded, encodeExtras(first)))
   }
   const encoded: EncodedBuildV2 = {
@@ -476,8 +488,16 @@ export function encodeBuildDoc(doc: BuildDoc, activeIndex = 0): string {
     ...item,
     vs: doc.variants.map(encodeVariant),
   }
-  encodeSharedMeta(encoded, doc)
   const ai = Math.floor(activeIndex)
+  // A tab still running the previous version reads only the build's `h`, so it
+  // stays the active variant's.
+  const active = doc.variants[ai] ?? first
+  encodeSharedMeta(encoded, { ...doc, helminthAbility: active.helminthAbility })
+  const helminths = doc.variants.map(
+    (v) => v.helminthAbility && encodeHelminth(v.helminthAbility),
+  )
+  if (new Set(helminths.map((h) => JSON.stringify(h))).size > 1)
+    encoded.vs.forEach((ev, i) => (ev.h = helminths[i] ?? 0))
   if (Number.isFinite(ai) && ai > 0) encoded.ai = ai
   return toBase64(encoded)
 }
@@ -515,10 +535,15 @@ function decodeDoc(
   encoded: EncodedBuild | EncodedBuildV2,
   variants: EncodedVariant[],
 ): BuildDoc {
-  // The legacy top-level shard fields seed any variant lacking its own `sh`
-  // (old links); they never live on the doc.
+  // The top-level shard and Helminth fields seed any variant lacking its own;
+  // they never live on the doc.
   const legacy = decodeSharedMeta(encoded)
-  const { shardSlots: _sh, formShardSlots: _shf, ...meta } = legacy
+  const {
+    shardSlots: _sh,
+    formShardSlots: _shf,
+    helminthAbility: _h,
+    ...meta
+  } = legacy
   return {
     itemUniqueName: encoded.i ?? "",
     itemCategory: (encoded.c ?? "warframes") as BrowseCategory,

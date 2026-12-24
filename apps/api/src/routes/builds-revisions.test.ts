@@ -214,6 +214,15 @@ describe("foldRevisions revert targets", () => {
     expect(folded.map((e) => e.revert?.id)).toEqual(["r2", "r1"])
   })
 
+  it("goes back to before the entry when a later save in it took one too", () => {
+    // A revert always stores a snapshot, here of the edit it undid.
+    const folded = foldRevisions(
+      [row("revert", 1, "cyn"), row("edit", 5, "cyn")],
+      new Set(["revert", "edit"]),
+    )
+    expect(folded.map((e) => e.revert?.id)).toEqual(["edit"])
+  })
+
   it("falls back to an earlier snapshot when the oldest save took none", () => {
     // r2 and r1 are one editor's session split by the fold window; only the
     // session's first save (r1) stored a snapshot.

@@ -4,6 +4,7 @@ import type {
   SavedVariant,
 } from "@arsenyx/shared/warframe/build-data"
 import type { Mod } from "@arsenyx/shared/warframe/types"
+import { getVariants } from "@arsenyx/shared/warframe/variants"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, cleanup, render, waitFor } from "@testing-library/react"
 import { Window } from "happy-dom"
@@ -21,6 +22,7 @@ import {
   saveEditorDraft,
   saveImportDraft,
 } from "@/lib/drafts"
+import { resolveGuide } from "@/lib/guide"
 import { arcanesQuery } from "@/lib/queries/arcanes-query"
 import { buildKeys } from "@/lib/queries/build-keys"
 import { helminthQuery } from "@/lib/queries/helminth-query"
@@ -36,7 +38,7 @@ import {
 } from "./use-editor-store"
 
 vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn() }),
 }))
 
 const SEARCH = { item: "excalibur", category: "warframes" } as const
@@ -113,6 +115,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", win.localStorage)
   vi.stubGlobal("sessionStorage", win.sessionStorage)
   vi.mocked(toast).mockClear()
+  vi.mocked(toast.error).mockClear()
 })
 
 // An editor left mounted can still render after the test environment is gone.
@@ -150,6 +153,38 @@ describe("adding variants from other builds", () => {
     expect(modIn(store.slots.placed)).toBe("Serration")
     expect(store.slots.formaPolarities).toEqual({ "normal-0": "naramon" })
     expect(store.extras.hasReactor).toBe(false)
+  })
+
+  it("arrivals in an empty build keep their own forma and shards", () => {
+    const shard = (stat: string) => [
+      { color: "azure" as const, stat, tauforged: false },
+    ]
+    const a = { ...incoming("A", "Serration"), shards: shard("Health") }
+    const b = {
+      ...incoming("B", "Hornet Strike"),
+      shards: shard("Armor"),
+      formaPolarities: { "normal-1": "madurai" as const },
+    }
+    openEditor()
+    act(() => store.variantActions.addVariants([a, b], extras))
+    expect(store.variantMode).toBe("independent")
+    const saved = store.capture.captureBuildData().variants
+    expect(saved?.map((v) => v.formaPolarities)).toEqual([
+      a.formaPolarities,
+      b.formaPolarities,
+    ])
+    expect(saved?.map((v) => v.shards?.[0]?.stat)).toEqual(["Health", "Armor"])
+  })
+
+  it("arrivals with the same forma and shards stay shared", () => {
+    openEditor()
+    act(() =>
+      store.variantActions.addVariants(
+        [incoming("A", "Serration"), incoming("B", "Hornet Strike")],
+        extras,
+      ),
+    )
+    expect(store.variantMode).toBe("linked")
   })
 
   it("keeps a started build's settings and forma, up to the variant limit", () => {
@@ -231,7 +266,7 @@ describe("build editor session", () => {
   it("doesn't bring back a draft cleared before leaving (a save)", () => {
     const editor = openEditor()
     act(() => store.slots.placeAt("normal-0", mod("Serration")))
-    store.discardDraft()
+    store.beginSave()(STORE_KEY)
     editor.unmount()
     expect(loadEditorDraft(STORE_KEY)).toBeNull()
   })
@@ -373,6 +408,90 @@ describe("build editor session", () => {
   })
 })
 
+describe("separate guides per variant, switched off again", () => {
+  const guide = () => store.guide.editorProps
+  /** What each variant's page shows after a save. */
+  const published = () => {
+    const buildData = store.capture.captureBuildData()
+    const build = {
+      buildData,
+      guide: {
+        summary: null,
+        description: store.guide.buildDescription,
+        updatedAt: "",
+      },
+    }
+    const variants = getVariants(buildData)
+    return variants.map((v) => resolveGuide(build, variants, v).description)
+  }
+  const splitAndRejoin = () => {
+    openEditor()
+    act(() => store.variantActions.addVariant())
+    act(() => guide().onDescriptionChange("Build guide"))
+    act(() => guide().onPerVariantChange(true))
+    act(() => guide().onDescriptionChange("Main only"))
+    act(() => guide().onPerVariantChange(false))
+  }
+
+  it("publishes the build's guide on every variant", () => {
+    splitAndRejoin()
+    expect(guide().description).toBe("Build guide")
+    expect(published()).toEqual(["Build guide", "Build guide"])
+  })
+
+  it("keeps the variant's text through a save or a reload, and brings it back", () => {
+    splitAndRejoin()
+    cleanup()
+    expect(
+      loadEditorDraft(STORE_KEY)?.buildData.variants?.[0].guideDescription,
+    ).toBe("Main only")
+
+    openEditor()
+    expect(guide().activeVariantId).toBeNull()
+    expect(guide().description).toBe("Build guide")
+    act(() => guide().onPerVariantChange(true))
+    expect(guide().description).toBe("Main only")
+    expect(published()).toEqual(["Main only", ""])
+  })
+})
+
+describe("a share link that doesn't decode", () => {
+  const openBroken = () => {
+    const onAdopted = vi.fn()
+    openEditor({ search: { ...SEARCH, share: "JTdCJTIyd" }, onAdopted })
+    return onAdopted
+  }
+
+  it("says so, and drops it from the URL", () => {
+    const onAdopted = openBroken()
+    expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't open the shared build",
+      expect.objectContaining({
+        description: expect.stringMatching(/incomplete or damaged/),
+      }),
+    )
+    expect(onAdopted).toHaveBeenCalled()
+    expect(loadEditorDraft(STORE_KEY)).toBeNull()
+  })
+
+  it("leaves the item's draft alone", () => {
+    saveEditorDraft(STORE_KEY, {
+      buildData: { version: 1, slots: {} },
+      buildName: "My draft",
+      guideSummary: "",
+      guideDescription: "",
+    })
+    openBroken()
+    expect(toast.error).toHaveBeenCalled()
+    expect(store.buildName).toBe("My draft")
+  })
+
+  it("a good link says nothing", () => {
+    openEditor()
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+})
+
 describe("undo and redo", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
@@ -458,7 +577,7 @@ describe("draft lifecycle model", () => {
     act(() => {
       vi.advanceTimersByTime(100)
     })
-    store.discardDraft() // what a successful save does before navigating
+    store.beginSave()(STORE_KEY) // what a successful save does before navigating
     act(() => {
       vi.advanceTimersByTime(AUTOSAVE_MS)
     })
@@ -505,7 +624,7 @@ describe("draft lifecycle model", () => {
             writePending()
           log.push(`wait ${ms}`)
         } else if (step === "save") {
-          store.discardDraft()
+          store.beginSave()(STORE_KEY)
           pendingSince = null
           stored = null
           log.push("save")

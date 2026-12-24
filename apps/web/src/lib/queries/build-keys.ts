@@ -48,8 +48,18 @@ export const buildKeys = {
     params,
   ],
   partnerSearch: (q: string) => ["builds", "search", "mine", q] as const,
-  overframeTargets: (overframeId: string, itemUniqueName: string) =>
-    ["builds", "overframe-targets", overframeId, itemUniqueName] as const,
+  overframeTargets: (
+    overframeId: string,
+    itemUniqueName: string,
+    category: string,
+  ) =>
+    [
+      "builds",
+      "overframe-targets",
+      overframeId,
+      itemUniqueName,
+      category,
+    ] as const,
 }
 
 /** After a build is deleted: forget it and refresh the lists that showed it. */

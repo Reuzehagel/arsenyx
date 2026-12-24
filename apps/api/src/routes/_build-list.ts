@@ -227,6 +227,7 @@ export function parseListQuery(c: {
   return { page, limit, sort, q, category, item, hasGuide, hasShards }
 }
 
+// Callers add `id` last, so rows that tie keep one order across pages.
 function tiebreakerSql(sort: ListSort) {
   switch (sort) {
     case "updated":
@@ -316,7 +317,7 @@ async function searchBuildIds(
       WHERE ${matchFilter}
         AND ${baseFilter}
         ${filtersSql}
-      ORDER BY ts_rank("searchVector", ${query}) DESC, ${tiebreaker}
+      ORDER BY ts_rank("searchVector", ${query}) DESC, ${tiebreaker}, id
       LIMIT ${take} OFFSET ${skip}
     `),
     prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
@@ -394,7 +395,7 @@ export async function runList({
     ${sort === "trending" ? TRENDING_JOIN : Prisma.empty}
     WHERE ${baseFilter}
       ${filtersSql}
-    ORDER BY ${tiebreakerSql(sort)}
+    ORDER BY ${tiebreakerSql(sort)}, id
     LIMIT ${limit} OFFSET ${skip}
   `)
   const totalRows = await sql<{ n: number }>(Prisma.sql`

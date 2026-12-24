@@ -54,17 +54,40 @@ describe("parseReportInput", () => {
       errorCode(() => parseReportInput({ ...valid, pageUrl: "javascript:1" })),
     ).toBe(400)
   })
+
+  it("normalises the page link, so nothing can follow it on its line", () => {
+    const { pageUrl } = parseReportInput({
+      ...valid,
+      pageUrl: `${webOrigins[0]}/browse\n\n# Heading @someone <b>`,
+    })
+    expect(pageUrl).toBe(
+      `${webOrigins[0]}/browse#%20Heading%20@someone%20%3Cb%3E`,
+    )
+  })
+
+  it("measures the normalised page link against the limit", () => {
+    const pageUrl = `${webOrigins[0]}/${"é".repeat(200)}`
+    expect(errorCode(() => parseReportInput({ ...valid, pageUrl }))).toBe(400)
+  })
 })
 
 describe("neutralizeMentions", () => {
-  it("breaks @mentions but leaves emails and code alone", () => {
-    expect(neutralizeMentions("ping @someone and @org/team")).toBe(
-      "ping @​someone and @​org/team",
-    )
-    expect(neutralizeMentions("@lead")).toBe("@​lead")
-    expect(neutralizeMentions("me@example.com `@x`")).toBe(
-      "me@example.com `@x`",
-    )
+  // GitHub links mentions in the rendered text, so what surrounds the @ in the
+  // Markdown can't be trusted to disarm it.
+  it.each([
+    ["ping @someone and @org/team", "ping @\u200bsomeone and @\u200borg/team"],
+    ["@lead", "@\u200blead"],
+    ["`@x`", "`@\u200bx`"],
+    ["`@x never closed", "`@\u200bx never closed"],
+    ["_@x_ and __@x__", "_@\u200bx_ and __@\u200bx__"],
+    ["&#64;x &#x40;x &commat;x", "@\u200bx @\u200bx @\u200bx"],
+  ])("breaks the mentions in %j", (text, out) => {
+    expect(neutralizeMentions(text)).toBe(out)
+  })
+
+  it("leaves email addresses alone", () => {
+    const text = "me@example.com, first_last+tag@example.com"
+    expect(neutralizeMentions(text)).toBe(text)
   })
 })
 
@@ -76,7 +99,7 @@ describe("issueBody", () => {
     )
     expect(body).toContain("Reported from the website by @Reporter")
     expect(body).toContain(`${webOrigins[0]}/profile/reporter`)
-    expect(body).toContain(`Page: ${webOrigins[0]}/browse`)
+    expect(body).toContain(`Page: <${webOrigins[0]}/browse>`)
   })
 
   it("falls back to no mention when the login is unknown", () => {

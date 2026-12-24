@@ -24,6 +24,7 @@ import { authClient } from "@/lib/auth-client"
 import { plexusPickerState } from "@/lib/build/plexus"
 import { canBeAlternate } from "@/lib/build/slot-kind"
 import { HOTKEYS, useHotkey } from "@/lib/hooks/hotkeys"
+import { useStableHandlers } from "@/lib/hooks/use-stable-handlers"
 import { myOrgsQuery } from "@/lib/queries/org-query"
 import { cn } from "@/lib/util/utils"
 
@@ -44,6 +45,8 @@ import { VariantModeDialog } from "./variant-mode-dialog"
 
 export type { EditorShellSearch }
 
+const KEYBOARD_HINTS = <KeyboardHintsStrip className="mt-auto" />
+
 /**
  * Composition root for the build editor: renders the editor surface over the
  * session state in `useEditorStore`, plus the save / publish / auto-forma /
@@ -55,9 +58,11 @@ export type { EditorShellSearch }
 export function EditorShell({
   search,
   onResetToSaved,
+  onCreated,
 }: {
   search: EditorShellSearch
   onResetToSaved: () => void
+  onCreated: (slug: string) => void
 }) {
   const navigate = useNavigate()
   // Alternate mode: the picker sets this slot's Alternate instead of placing
@@ -115,7 +120,7 @@ export function EditorShell({
     capture,
     hasDraft,
     resetToSaved,
-    discardDraft,
+    beginSave,
     variantActions,
     variantMode,
     applyVariantMode,
@@ -323,13 +328,127 @@ export function EditorShell({
     setVariants,
   })
 
+  // Typing in the guide or the build's name re-renders this component. The
+  // loadout and the mod search are memoized and big, so everything they get
+  // from here keeps its identity until it changes.
+  const on = useStableHandlers({
+    selectMod: handleModSelect,
+    cancelAlternate: () => setAlternateFor(null),
+    addAlternate: startAlternatePick,
+    editRiven: riven.openForEdit,
+    autoForma: autoForma.handleAutoForma,
+    reduceForma: autoForma.handleReduceForma,
+    switchVariant: (local: number) =>
+      variantActions.switchVariant(formVariants[local].globalIndex),
+    addVariant: variantActions.addVariant,
+    addFromBuilds: () => setMergeOpen(true),
+    duplicateVariant: variantActions.duplicateActive,
+    deleteVariant: variantActions.deleteActive,
+    renameVariant: variantActions.renameActive,
+    switchForm: variantActions.switchForm,
+    changeVariantMode,
+  })
+  const loadout = useMemo(
+    () => ({
+      placed: slots.placed,
+      formaPolarities: slots.formaPolarities,
+      arcanes: arcanes.placed,
+    }),
+    [slots.placed, slots.formaPolarities, arcanes.placed],
+  )
+  const autoFormaCount = autoForma.reactiveAutoFormaPlan?.steps.length ?? 0
+  const { noFixFound, reducing } = autoForma
+  const sidebarProps = useMemo(
+    () => ({
+      extras,
+      capacity,
+      edit: {
+        update: setExtras,
+        autoForma: {
+          count: autoFormaCount,
+          noFix: noFixFound,
+          reducing,
+          onClick: on.autoForma,
+          onReduce: formaCount > 0 ? on.reduceForma : undefined,
+        },
+      },
+    }),
+    [
+      extras,
+      capacity,
+      setExtras,
+      autoFormaCount,
+      noFixFound,
+      reducing,
+      formaCount,
+      on,
+    ],
+  )
+  const topBar = useMemo(
+    () => (
+      <EditorVariantBar
+        variants={formVariants.map((f) => f.v)}
+        activeIndex={formActiveLocalIndex}
+        onSwitch={on.switchVariant}
+        onAdd={on.addVariant}
+        onAddFromBuilds={on.addFromBuilds}
+        onDuplicate={on.duplicateVariant}
+        onDelete={on.deleteVariant}
+        onRename={on.renameVariant}
+        formNames={formNames}
+        activeFormIndex={activeFormIndex}
+        onSwitchForm={on.switchForm}
+        variantMode={variantMode}
+        onVariantModeChange={on.changeVariantMode}
+      />
+    ),
+    [
+      formVariants,
+      formActiveLocalIndex,
+      formNames,
+      activeFormIndex,
+      variantMode,
+      on,
+    ],
+  )
+  const loadoutEdit = useMemo(
+    () => ({
+      slots,
+      arcanes,
+      onEditRiven: on.editRiven,
+      onAddAlternate: on.addAlternate,
+    }),
+    [slots, arcanes, on],
+  )
+  const plexus = useMemo(
+    () =>
+      category === "railjack"
+        ? plexusPickerState(
+            pickerSlot,
+            slots.placed,
+            normalSlotCount,
+            auraSlotCount,
+          )
+        : undefined,
+    [category, pickerSlot, slots.placed, normalSlotCount, auraSlotCount],
+  )
+  const alternateForName = alternateFor && slots.placed[alternateFor]!.mod.name
+  const alternateMode = useMemo(
+    () =>
+      alternateForName
+        ? { forModName: alternateForName, onCancel: on.cancelAlternate }
+        : undefined,
+    [alternateForName, on],
+  )
+
   const save = useBuildSave({
     item,
     category,
     slug,
     existingBuild,
     isUpdate,
-    discardDraft,
+    beginSave,
+    onCreated,
     buildName,
     guide,
     publish,
@@ -393,56 +512,15 @@ export function EditorShell({
             item={effectiveItem}
             category={category}
             layout={layout}
-            loadout={{
-              placed: slots.placed,
-              formaPolarities: slots.formaPolarities,
-              arcanes: arcanes.placed,
-            }}
+            loadout={loadout}
             arcaneConfig={arcaneConfig}
-            sidebarProps={{
-              extras,
-              capacity,
-              edit: {
-                update: setExtras,
-                autoForma: {
-                  count: autoForma.reactiveAutoFormaPlan?.steps.length ?? 0,
-                  noFix: autoForma.noFixFound,
-                  reducing: autoForma.reducing,
-                  onClick: autoForma.handleAutoForma,
-                  onReduce:
-                    formaCount > 0 ? autoForma.handleReduceForma : undefined,
-                },
-              },
-            }}
+            sidebarProps={sidebarProps}
             polarityView={polarityView}
             onPolarityViewChange={changePolarityView}
             topBarLayout="row"
-            topBar={
-              <EditorVariantBar
-                variants={formVariants.map((f) => f.v)}
-                activeIndex={formActiveLocalIndex}
-                onSwitch={(local) =>
-                  variantActions.switchVariant(formVariants[local].globalIndex)
-                }
-                onAdd={variantActions.addVariant}
-                onAddFromBuilds={() => setMergeOpen(true)}
-                onDuplicate={variantActions.duplicateActive}
-                onDelete={variantActions.deleteActive}
-                onRename={variantActions.renameActive}
-                formNames={formNames}
-                activeFormIndex={activeFormIndex}
-                onSwitchForm={variantActions.switchForm}
-                variantMode={variantMode}
-                onVariantModeChange={changeVariantMode}
-              />
-            }
-            edit={{
-              slots,
-              arcanes,
-              onEditRiven: riven.openForEdit,
-              onAddAlternate: startAlternatePick,
-            }}
-            footer={<KeyboardHintsStrip className="mt-auto" />}
+            topBar={topBar}
+            edit={loadoutEdit}
+            footer={KEYBOARD_HINTS}
             conflicts={conflictMap}
             createdAt={existingBuild?.createdAt}
           />
@@ -459,7 +537,7 @@ export function EditorShell({
               category={category}
               usedModNames={slots.usedNames}
               conflictUniqueNames={conflictUniqueNames}
-              onSelect={handleModSelect}
+              onSelect={on.selectMod}
               helminth={extras.helminth}
               // Plexus pools are governed by the group tabs, not the generic
               // aura/exilus/stance predicates (no Plexus mod is an AURA).
@@ -469,24 +547,8 @@ export function EditorShell({
                   : undefined
               }
               selectedSlot={pickerSlot}
-              plexus={
-                category === "railjack"
-                  ? plexusPickerState(
-                      pickerSlot,
-                      slots.placed,
-                      normalSlotCount,
-                      auraSlotCount,
-                    )
-                  : undefined
-              }
-              alternateMode={
-                alternateFor
-                  ? {
-                      forModName: slots.placed[alternateFor]!.mod.name,
-                      onCancel: () => setAlternateFor(null),
-                    }
-                  : undefined
-              }
+              plexus={plexus}
+              alternateMode={alternateMode}
             />
           </div>
 

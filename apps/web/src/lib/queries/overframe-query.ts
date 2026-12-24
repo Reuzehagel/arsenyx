@@ -1,4 +1,5 @@
 import type { OverframeTargetsResponse } from "@arsenyx/shared/warframe/overframe-wire"
+import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
 import { queryOptions, useMutation } from "@tanstack/react-query"
 
 import { apiCall } from "@/lib/util/api-client"
@@ -10,12 +11,13 @@ import { buildKeys } from "./build-keys"
 export const overframeTargetsQuery = (
   overframeId: string,
   itemUniqueName: string,
+  category: BrowseCategory,
 ) =>
   queryOptions({
-    queryKey: buildKeys.overframeTargets(overframeId, itemUniqueName),
+    queryKey: buildKeys.overframeTargets(overframeId, itemUniqueName, category),
     queryFn: () =>
       apiCall<OverframeTargetsResponse>(
-        `/imports/overframe/${overframeId}/targets?item=${encodeURIComponent(itemUniqueName)}`,
+        `/imports/overframe/${overframeId}/targets?item=${encodeURIComponent(itemUniqueName)}&category=${category}`,
       ),
   })
 

@@ -4,6 +4,8 @@ import type {
 } from "@arsenyx/shared/warframe/build-data"
 import { describe, expect, it } from "vitest"
 
+import { BUILD_WIDE_GUIDE } from "@/lib/guide"
+
 import { mergeImportIntoBuild, variantOwnsGuide } from "./resync"
 
 const mod = (name: string) =>
@@ -67,6 +69,20 @@ describe("mergeImportIntoBuild", () => {
     expect(variantOwnsGuide(saved, 1)).toBe(true)
     // Variant "a" has its own guide, so even the first variant owns it.
     expect(variantOwnsGuide(saved, 0)).toBe(true)
+  })
+
+  it("puts any variant's guide on the build while that one is shown", () => {
+    const v = (id: string) =>
+      ({
+        id,
+        label: id,
+        slots: {},
+        arcanes: [],
+        guideDescription: id,
+      }) as SavedVariant
+    const saved = { version: 1, variants: [v("a"), v("b")] }
+    expect(variantOwnsGuide(saved, 1)).toBe(true)
+    expect(variantOwnsGuide({ ...saved, ...BUILD_WIDE_GUIDE }, 1)).toBe(false)
   })
 
   it("puts the first variant's guide on the build when it has none", () => {

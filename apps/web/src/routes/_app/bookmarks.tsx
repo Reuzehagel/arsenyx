@@ -13,7 +13,7 @@ const list = buildsListRoute("newest")
 
 export const Route = createFileRoute("/_app/bookmarks")({
   head: () => pageSeo("/bookmarks"),
-  beforeLoad: () => requireUser(),
+  beforeLoad: ({ location }) => requireUser(location.href),
   ...list.routeOptions,
   loader: ({ context, deps }) =>
     context.queryClient.ensureQueryData(bookmarkedBuildsQuery(deps)),

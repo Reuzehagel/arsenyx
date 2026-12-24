@@ -36,9 +36,9 @@ const kvStore = new Map<string, { value: string; metadata: unknown }>()
 const kv = {
   getWithMetadata: async (k: string) =>
     kvStore.get(k) ?? { value: null, metadata: null },
-  put: async (k: string, value: string, opts: { metadata: unknown }) => {
+  put: vi.fn(async (k: string, value: string, opts: { metadata: unknown }) => {
     kvStore.set(k, { value, metadata: opts.metadata })
-  },
+  }),
   delete: vi.fn(),
 }
 
@@ -48,13 +48,26 @@ const edge = {
   put: async (req: Request, res: Response) => {
     edgeStore.set(req.url, res)
   },
-  delete: async (req: Request) => edgeStore.delete(req.url),
+  delete: vi.fn(async (req: Request) => edgeStore.delete(req.url)),
 }
 
 const app = new Hono()
 app.route("/builds", builds)
 app.post("/invalidate", (c) => {
   invalidateBuilds(c, ["abc"])
+  return c.body(null, 204)
+})
+app.post("/drop", (c) => {
+  invalidateBuilds(c, [], ["abc"])
+  return c.body(null, 204)
+})
+const many = Array.from({ length: 300 }, (_, i) => `s${i}`)
+app.post("/invalidate-many", (c) => {
+  invalidateBuilds(c, many)
+  return c.body(null, 204)
+})
+app.post("/drop-many", (c) => {
+  invalidateBuilds(c, [], many)
   return c.body(null, 204)
 })
 const send = (path: string, method = "GET") =>
@@ -65,6 +78,8 @@ beforeEach(async () => {
   vi.spyOn(console, "error").mockImplementation(() => {})
   kvStore.clear()
   edgeStore.clear()
+  kv.put.mockClear()
+  edge.delete.mockClear()
   kv.delete.mockReset()
   kv.delete.mockImplementation(async (k: string) => void kvStore.delete(k))
   vi.stubGlobal("caches", { default: edge })
@@ -107,6 +122,70 @@ describe("a build going PRIVATE", () => {
     await vi.runAllTimersAsync()
 
     expect([...edgeStore.keys()]).toEqual([])
+  })
+})
+
+it("drops a deleted build from both caches without the database", async () => {
+  await send("/builds/abc")
+  await vi.runAllTimersAsync()
+  db.findBuild.mockClear()
+
+  await send("/drop", "POST")
+  await vi.runAllTimersAsync()
+
+  expect(db.findBuild).not.toHaveBeenCalled()
+  expect([...kvStore.keys(), ...edgeStore.keys()]).toEqual([])
+})
+
+// Workers allow 1,000 Cache API calls and 1,000 KV operations per request.
+describe("300 builds at once", () => {
+  it("refreshes them a few at a time, within the Workers limits", async () => {
+    let loading = 0
+    let peak = 0
+    db.findBuild.mockImplementation(async () => {
+      peak = Math.max(peak, ++loading)
+      await new Promise((r) => setTimeout(r, 10))
+      loading--
+      return build("PUBLIC")
+    })
+    await send("/invalidate-many", "POST")
+    await vi.runAllTimersAsync()
+
+    expect(kvStore.size).toBe(300)
+    expect(peak).toBeLessThanOrEqual(6)
+    expect(kv.put.mock.calls.length).toBeLessThanOrEqual(1000)
+    expect(edge.delete.mock.calls.length).toBeLessThanOrEqual(1000)
+  })
+
+  it("drops them without loading any", async () => {
+    for (const slug of many) {
+      kvStore.set(snapshotKey(slug), { value: "{}", metadata: null })
+      edgeStore.set(`http://api.test/builds/${slug}`, new Response())
+    }
+    await send("/drop-many", "POST")
+    await vi.runAllTimersAsync()
+
+    expect(kvStore.size + edgeStore.size).toBe(0)
+    expect(db.findBuild).not.toHaveBeenCalled()
+    expect(kv.delete.mock.calls.length).toBeLessThanOrEqual(1000)
+    expect(edge.delete.mock.calls.length).toBeLessThanOrEqual(1000)
+  })
+
+  it("retries the ones whose first write failed", async () => {
+    for (const slug of many) {
+      kvStore.set(snapshotKey(slug), { value: "{}", metadata: null })
+      edgeStore.set(`http://api.test/builds/${slug}`, new Response())
+    }
+    db.findBuild.mockResolvedValue(build("PRIVATE"))
+    let calls = 0
+    kv.delete.mockImplementation(async (k: string) => {
+      if (++calls <= 300) throw new Error("429 Too Many Requests")
+      kvStore.delete(k)
+    })
+    await send("/invalidate-many", "POST")
+    await vi.runAllTimersAsync()
+
+    expect(kvStore.size + edgeStore.size).toBe(0)
   })
 })
 

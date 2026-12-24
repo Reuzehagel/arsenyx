@@ -117,14 +117,16 @@ describe("invalidateBuilds", () => {
       },
     )
 
-    expect(evicted.sort()).toEqual(
-      [
-        "http://api.test/builds/abc",
-        "http://api.test/builds/abc?meta=1",
-        "http://api.test/builds/abc?view=0",
-      ].sort(),
+    await vi.waitFor(() =>
+      expect(evicted.sort()).toEqual(
+        [
+          "http://api.test/builds/abc",
+          "http://api.test/builds/abc?meta=1",
+          "http://api.test/builds/abc?view=0",
+        ].sort(),
+      ),
     )
-    await vi.waitFor(() => expect(deleted).toEqual([snapshotKey("abc")]))
+    expect(deleted).toEqual([snapshotKey("abc")])
   })
 })
 

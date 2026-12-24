@@ -42,10 +42,11 @@ describe("account changes refresh build snapshots", () => {
       vi.mocked(auth.handler).mockResolvedValue(new Response("{}"))
       await post(path)
       expect(snapshotSlugs).toHaveBeenCalledWith({ userId: "u1" })
-      expect(invalidateBuilds).toHaveBeenCalledWith(expect.anything(), [
-        "a",
-        "b",
-      ])
+      expect(invalidateBuilds).toHaveBeenCalledWith(
+        expect.anything(),
+        [],
+        ["a", "b"],
+      )
     })
 
     it(`${path}: leaves snapshots alone when the auth call fails`, async () => {
