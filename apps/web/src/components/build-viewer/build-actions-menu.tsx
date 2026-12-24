@@ -38,6 +38,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { authClient } from "@/lib/auth-client"
+import { useGoSignIn } from "@/lib/auth-guards"
 import {
   useAdminDeleteBuild,
   useAdminSetBuildVisibility,
@@ -73,6 +74,7 @@ export function BuildActionsMenu({
   const { data: session } = authClient.useSession()
   const isAdmin = session?.user?.isAdmin === true
   const navigate = useNavigate()
+  const goSignIn = useGoSignIn()
   const fork = useForkBuild(slug)
   const del = useDeleteBuild(slug)
   const adminSetVisibility = useAdminSetBuildVisibility(slug)
@@ -90,7 +92,7 @@ export function BuildActionsMenu({
 
   const onFork = () => {
     if (!session?.user) {
-      void navigate({ to: "/auth/signin" })
+      goSignIn()
       return
     }
     fork.mutate(undefined, {

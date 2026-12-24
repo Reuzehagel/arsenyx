@@ -112,6 +112,13 @@ export function validateMods(
             issues.push({ where, msg: "levelStats tier without stats[]" })
             break
           }
+          // The stat engine reads mod text, so a value DE left as
+          // `|ARMOUR|` is a mod without its numbers.
+          const unfilled = stats.join(" ").match(/\|[A-Z_]+\|/)
+          if (unfilled) {
+            issues.push({ where, msg: `unfilled value ${unfilled[0]}` })
+            break
+          }
         }
       }
     }

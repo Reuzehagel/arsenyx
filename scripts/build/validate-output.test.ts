@@ -54,6 +54,14 @@ describe("validateMods", () => {
     ])
   })
 
+  it("flags a value DE left as a placeholder", () => {
+    const stats = ["Health Orbs grant |ARMOUR| Armor"]
+    const issues = run((i) =>
+      validateMods([{ ...goodMod, levelStats: [{ stats }] }], i),
+    )
+    expect(issues.map((x) => x.msg)).toEqual(["unfilled value |ARMOUR|"])
+  })
+
   it("flags modSetStats without modSet (and vice versa)", () => {
     const issues = run((i) =>
       validateMods([{ ...goodMod, modSetStats: ["bonus"] }], i),

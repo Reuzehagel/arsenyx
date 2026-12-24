@@ -1,7 +1,7 @@
 import type { ModConflictMap } from "@arsenyx/shared/warframe/mods"
 import { hasModCapacity } from "@arsenyx/shared/warframe/slot-layout"
 import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
-import { useEffect, type ReactNode } from "react"
+import { memo, useEffect, type ReactNode } from "react"
 
 import { Toggle } from "@/components/ui/toggle"
 import type { ArcaneSlotConfig, BuildLayout } from "@/lib/build/layout"
@@ -58,7 +58,7 @@ interface BuildSurfaceProps {
   createdAt?: string
 }
 
-export function BuildSurface({
+export const BuildSurface = memo(function BuildSurface({
   embed = false,
   item,
   category,
@@ -235,4 +235,4 @@ export function BuildSurface({
       </div>
     </div>
   )
-}
+})

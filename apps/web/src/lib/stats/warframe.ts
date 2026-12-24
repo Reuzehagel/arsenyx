@@ -12,20 +12,8 @@ import {
   type PlacedModInput,
   type SourcedStat,
 } from "./parser"
+import { setMultipliers } from "./set-bonus"
 import type { StatType, StatValue, WarframeStats } from "./types"
-
-// wiki.warframe.com/w/Umbral_Set: Vitality/Fiber scale +30%/+80%, Intensify +25%/+75%
-const UMBRAL_SET_BONUSES: Record<string, Record<number, number>> = {
-  "Umbral Vitality": { 1: 1.0, 2: 1.3, 3: 1.8 },
-  "Umbral Fiber": { 1: 1.0, 2: 1.3, 3: 1.8 },
-  "Umbral Intensify": { 1: 1.0, 2: 1.25, 3: 1.75 },
-}
-const UMBRAL_MODS = new Set(Object.keys(UMBRAL_SET_BONUSES))
-
-/** Set-bonus multiplier on an Umbral mod's stats with `equipped` Umbral mods. */
-export function umbralSetMultiplier(modName: string, equipped: number): number {
-  return UMBRAL_SET_BONUSES[modName]?.[Math.min(equipped, 3)] ?? 1
-}
 
 interface WarframeCalcInput {
   warframe: Warframe
@@ -85,14 +73,10 @@ export function calculateWarframeStats(
   const baseAr = warframe.armor + bonus.armor
   const baseEn = warframe.power + bonus.energy
 
-  const umbralCount = mods.filter((m) => UMBRAL_MODS.has(m.mod.name)).length
-  const setMultiplierFor = (name: string): number =>
-    umbralSetMultiplier(name, umbralCount)
-
   const stats = collectSourcedStats(mods, arcanes, {
-    setMultiplierFor,
+    setMultiplierFor: setMultipliers(mods),
     showMaxStacks: input.showMaxStacks,
-  })
+  }).filter((s) => !s.needsShields || baseSh > 0)
 
   const withShards = (type: StatType, base: number, digits = 0) =>
     applyStat(base, accumulateWithShards(type, stats, shards), digits)

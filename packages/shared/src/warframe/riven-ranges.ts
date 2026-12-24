@@ -63,6 +63,7 @@ export const RIVEN_BASE_COEFFICIENTS: Record<
   "Initial Combo": [null, null, null, null, 0.27224],
   "Heavy Attack Efficiency": [null, null, null, null, 0.00816],
   "Chance to Gain Combo Count": [null, null, null, null, -0.01165],
+  "Additional Combo Count Chance": [null, null, null, null, 0.00653],
   "Finisher Damage": [null, null, null, null, 0.0133],
   Range: [null, null, null, null, 0.02158],
   // Spliced

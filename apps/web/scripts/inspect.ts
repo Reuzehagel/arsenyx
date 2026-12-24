@@ -141,11 +141,12 @@ export function inspect(opts: InspectOptions): string {
     itemFrameStats(item, category, loadout) ??
     itemCompanionStats(item, category, loadout)
   if (weapon) {
-    out.push("", "stats (base → modified)", stat("multishot", weapon.multishot))
+    out.push("", "stats (base → modified)")
     for (const m of weapon.attackModes) {
       out.push(
         `  [${m.name}]`,
-        stat("  total damage", m.totalDamage),
+        stat("  multishot", m.multishot),
+        stat("  damage per projectile", m.totalDamage),
         stat("  crit chance", m.criticalChance),
         stat("  crit multiplier", m.criticalMultiplier),
         stat("  status chance", m.statusChance),

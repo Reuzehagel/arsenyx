@@ -106,6 +106,9 @@ export type SavedBuildData = VariantExtras & {
   version?: number
   /** Absent on older builds — `resolveVariantMode` infers it. */
   variantMode?: VariantMode
+  /** "build" when the build's guide is shown although variants still hold
+   *  guides of their own, kept from before the author switched back to one. */
+  guideScope?: "build"
   slots?: Partial<Record<SlotId, PlacedMod>>
   formaPolarities?: Partial<Record<SlotId, Polarity>>
   arcanes?: (PlacedArcane | null)[]

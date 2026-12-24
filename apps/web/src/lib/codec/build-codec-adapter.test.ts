@@ -1,3 +1,7 @@
+import {
+  decodeBuildDoc,
+  encodeBuildDoc,
+} from "@arsenyx/shared/warframe/build-codec"
 import type {
   SavedBuildData,
   SavedVariant,
@@ -89,7 +93,6 @@ describe("buildDocFromVariants ⇄ savedDataFromBuildDoc round trip", () => {
     category: "warframes" as const,
     buildName: "Test Build",
     hasReactor: true,
-    helminth: { 0: roar }, // build-wide: must broadcast to every variant
     lichBonusElement: "Heat" as const,
     normalSlotCount: 2,
     auraSlotCount: 0,
@@ -101,6 +104,7 @@ describe("buildDocFromVariants ⇄ savedDataFromBuildDoc round trip", () => {
       label: "Main",
       slots: { "normal-0": placedMod("/Mods/Serration") },
       arcanes: [placedArcane("/Arcanes/Avenger")],
+      helminth: { 0: roar },
       incarnonEnabled: true,
       incarnonPerks: ["perk-a"],
     },
@@ -115,11 +119,6 @@ describe("buildDocFromVariants ⇄ savedDataFromBuildDoc round trip", () => {
   ]
   const catalog = [mod("/Mods/Serration"), mod("/Mods/Vitality")]
   const arcaneCatalog = [arcane("/Arcanes/Avenger")]
-
-  it("keeps helminth build-wide on the doc (absent from BuildVariant)", () => {
-    const doc = buildDocFromVariants(base, variants)
-    expect(doc.helminthAbility?.ability.uniqueName).toBe("/Abilities/Roar")
-  })
 
   it("round-trips per-variant slots/arcanes/incarnon back to SavedBuildData", () => {
     const doc = buildDocFromVariants(base, variants)
@@ -138,17 +137,31 @@ describe("buildDocFromVariants ⇄ savedDataFromBuildDoc round trip", () => {
     expect(saved.variants?.[1]?.incarnonEnabled).toBe(false)
   })
 
-  it("broadcasts the build-wide helminth + lich to every decoded variant", () => {
+  it("keeps each variant's own Helminth ability through a link", () => {
+    const eclipse = { ...roar, uniqueName: "/Abilities/Eclipse" }
+    const link = encodeBuildDoc(
+      buildDocFromVariants(base, [
+        variants[0],
+        { ...variants[1], helminth: { 2: eclipse } },
+        { ...variants[1], id: "v2", helminth: {} },
+      ]),
+      1,
+    )
+    const saved = savedDataFromBuildDoc(
+      decodeBuildDoc(link)!,
+      catalog,
+      arcaneCatalog,
+    )
+    expect(
+      saved.variants?.map((v) =>
+        Object.entries(v.helminth ?? {}).map(([i, a]) => [i, a.uniqueName]),
+      ),
+    ).toEqual([[["0", "/Abilities/Roar"]], [["2", "/Abilities/Eclipse"]], []])
+  })
+
+  it("carries the build-wide fields", () => {
     const doc = buildDocFromVariants(base, variants)
     const saved = savedDataFromBuildDoc(doc, catalog, arcaneCatalog)
-    // The encode side stores helminth once (doc-level); decoding
-    // puts it back on every variant.
-    expect(saved.variants?.[0]?.helminth?.[0]?.uniqueName).toBe(
-      "/Abilities/Roar",
-    )
-    expect(saved.variants?.[1]?.helminth?.[0]?.uniqueName).toBe(
-      "/Abilities/Roar",
-    )
     expect(saved.hasReactor).toBe(true)
     expect(saved.lichBonusElement).toBe("Heat")
   })

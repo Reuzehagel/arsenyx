@@ -30,8 +30,9 @@ import { isAnonVisible } from "./_build-visibility"
 //
 // Writers: read-through on a missing key (readAnonSnapshot), and a
 // write-through refresh on every mutation that changes what an anonymous
-// viewer sees (invalidateBuilds and the helpers below). A PRIVATE or deleted
-// build is never stored: the refresh deletes its key, and the read path
+// viewer sees (invalidateBuilds and the helpers below), or just a delete when
+// it touches every build of an org or author. A PRIVATE or deleted build is
+// never stored: the refresh deletes its key, and the read path
 // re-checks the visibility in the metadata.
 //
 // Staleness bound: SNAPSHOT_TTL. Counts (likeCount, viewCount, bookmarkCount,
@@ -83,10 +84,16 @@ export function detailVariant(c: Context): DetailVariant {
   return "full"
 }
 
+/** The edge-cache URL of one detail variant. */
+export const detailCachePath = (slug: string, variant: DetailVariant) =>
+  `/builds/${encodeURIComponent(slug)}${DETAIL_VARIANTS[variant]}`
+
 /** Every edge-cache URL of a build's detail. A purge that missed one would
  *  keep leaking a PRIVATE/deleted build through it until TTL expiry. */
 export function detailCachePaths(slug: string): string[] {
-  return Object.values(DETAIL_VARIANTS).map((q) => `/builds/${slug}${q}`)
+  return (Object.keys(DETAIL_VARIANTS) as DetailVariant[]).map((v) =>
+    detailCachePath(slug, v),
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -194,29 +201,65 @@ export function metaFromSnapshot(d: BuildDetailResponse): BuildMetaResponse {
 // its put after the mutation's refresh (KV is last-writer-wins), undoing e.g.
 // a PRIVATE flip for a whole TTL. Refreshing a second time this much later
 // overwrites it; the read-through's DB read finishes well inside the delay.
+// It also retries a refresh that failed: KV takes one write per second per key,
+// so two quick saves can reject one.
 const RACE_REFRESH_MS = 5_000
 
-function refreshWithRaceCover(kv: KVNamespace, slug: string) {
-  const refresh = () =>
-    loadAnonSnapshot(slug).then((snap) => writeSnapshot(kv, slug, snap))
-  return refresh()
-    .then(() => new Promise((r) => setTimeout(r, RACE_REFRESH_MS)))
-    .then(refresh)
+/** Builds worked on at once: each holds a whole build in memory, and Workers
+ *  open at most six connections at a time anyway. */
+const REFRESH_CONCURRENCY = 6
+
+/** Most builds whose edge entries are evicted on both passes. A request gets
+ *  1,000 Cache API calls and an eviction takes one per variant, so a bigger
+ *  batch is evicted on the second pass only. */
+const EVICT_TWICE_MAX = 150
+
+async function refreshTwice(
+  c: Context,
+  slugs: string[],
+  dropped: ReadonlySet<string>,
+) {
+  const refresh = async (slug: string, evict: boolean) => {
+    const snap = dropped.has(slug) ? null : await loadAnonSnapshot(slug)
+    await writeSnapshot(snapshotKv(c), slug, snap)
+    // After the KV write: a read before it would cache the old snapshot again.
+    if (evict) await purgeEdge(c, detailCachePaths(slug))
+  }
+  const pass = async (evict: boolean) => {
+    const queue = slugs.values()
+    const worker = async () => {
+      for (const slug of queue) {
+        await refresh(slug, evict).catch((err) =>
+          console.error(`snapshot refresh ${slug} failed`, err),
+        )
+      }
+    }
+    await Promise.all(Array.from({ length: REFRESH_CONCURRENCY }, worker))
+  }
+  await pass(slugs.length <= EVICT_TWICE_MAX)
+  await new Promise((r) => setTimeout(r, RACE_REFRESH_MS))
+  await pass(true)
 }
 
 /** Every mutation that changes what an anonymous viewer of these builds sees:
- *  evicts the colo-local edge cache and rewrites (or drops) each KV snapshot
- *  after the response. A change to a build's card also shows in its partners'
- *  strips: pass {@link affectedSlugs}. */
-export function invalidateBuilds(c: Context, slugs: string[]): void {
-  const kv = snapshotKv(c)
-  for (const slug of new Set(slugs)) {
-    purgeEdge(c, detailCachePaths(slug))
-    registerBackgroundWork(
-      refreshWithRaceCover(kv, slug),
-      `snapshot refresh ${slug}`,
-    )
-  }
+ *  after the response, rewrites (or drops) each KV snapshot and evicts the
+ *  colo-local edge cache. A change to a build's card also shows in its
+ *  partners' strips: pass {@link affectedSlugs}.
+ *
+ *  `drop` is for builds that are gone, and for changes to every build of an org
+ *  or author: their snapshots are only deleted, without loading a row, and the
+ *  next view rebuilds what still exists. */
+export function invalidateBuilds(
+  c: Context,
+  slugs: string[],
+  drop: string[] = [],
+): void {
+  const all = [...new Set([...drop, ...slugs])]
+  if (all.length === 0) return
+  registerBackgroundWork(
+    refreshTwice(c, all, new Set(drop)),
+    "snapshot refresh",
+  )
 }
 
 /** Select for {@link affectedSlugs}. */
@@ -247,18 +290,22 @@ export async function snapshotSlugs(
 /** Deletes an Organization. Its builds survive, detached (organizationId →
  *  null), and `hideAuthor` goes with the org: a detached build has no org to
  *  hide behind, and a stale flag would keep it off its author's profile. Their
- *  snapshots embed the org, so they're refreshed. */
+ *  snapshots embed the org, so they're dropped. Raw SQL, so losing the org
+ *  doesn't count as an edit (Prisma would set updatedAt). */
 export async function deleteOrganization(
   c: Context,
   organizationId: string,
 ): Promise<void> {
   const slugs = await snapshotSlugs({ organizationId })
   await prisma.$transaction([
-    prisma.build.updateMany({
-      where: { organizationId },
-      data: { organizationId: null, hideAuthor: false },
+    prisma.$executeRaw`
+      UPDATE builds SET "organizationId" = NULL, "hideAuthor" = false
+      WHERE "organizationId" = ${organizationId}
+    `,
+    prisma.organization.delete({
+      where: { id: organizationId },
+      select: { id: true },
     }),
-    prisma.organization.delete({ where: { id: organizationId } }),
   ])
-  invalidateBuilds(c, slugs)
+  invalidateBuilds(c, [], slugs)
 }

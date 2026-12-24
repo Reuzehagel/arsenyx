@@ -11,6 +11,132 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-24",
+    changes: [
+      {
+        type: "feat",
+        description:
+          "Weapon stats now count Tau damage, from the Sensate mods and from Haalvu, which used to show 0 damage. Tau combines with a modded physical type into Bind, Marrow or Rend. If you mod for several physical types, the first one in slot order combines; that order is our best reading of the wiki, so tell us if the game disagrees.",
+      },
+      {
+        type: "fix",
+        description:
+          "Elemental damage is no longer too high on weapons that also have an Impact, Puncture or Slash mod.",
+      },
+      {
+        type: "fix",
+        description:
+          "Weapon damage now counts every pellet: a Hek shows 525 damage instead of 75, and its 7 pellets show as multishot.",
+      },
+      {
+        type: "fix",
+        description:
+          "Mods that only work when aiming, like Argon Scope, Bladed Rounds and Galvanized Scope, now count when Max stacks is on. So do Arcane Blessing, Arcane Tanker and Arcane Ultimatum.",
+      },
+      {
+        type: "fix",
+        description:
+          "The bonus element on Kuva, Tenet and Coda weapons counts as base damage, so elemental mods add more on top of it.",
+      },
+      {
+        type: "fix",
+        description:
+          "More mods and arcanes count in the stats: Blood Rush and Weeping Wounds (at 12x combo), Critical Focus and Molt Efficiency with Max stacks on, and Catalyzing Shields always.",
+      },
+      {
+        type: "fix",
+        description:
+          "Fire rate mods and Rivens count double on bows, as their text says, and magazine mods no longer change a bow's magazine.",
+      },
+      {
+        type: "fix",
+        description:
+          "Sacrificial Steel and Sacrificial Pressure get their set bonus when both are equipped.",
+      },
+      {
+        type: "fix",
+        description:
+          "The Parkour Velocity shard no longer raises sprint speed.",
+      },
+      {
+        type: "fix",
+        description: "Melee Rivens can have Additional Combo Count Chance.",
+      },
+      {
+        type: "fix",
+        description:
+          "Reduce forma finds layouts that need no forma at all, by moving a mod onto a polarity the item already has.",
+      },
+      {
+        type: "fix",
+        description:
+          "Updating a build from Overframe keeps its name and guide again.",
+      },
+      {
+        type: "fix",
+        description:
+          "Dragging the Riven card onto a slot asks for its stats, and dropping a mod on the slot you're picking an Alternate for sets the Alternate.",
+      },
+      {
+        type: "fix",
+        description:
+          "Search in the command palette puts an exact item name first, and Enter opens what you typed even if you type fast.",
+      },
+      {
+        type: "fix",
+        description:
+          "Share links keep a different Helminth ability per variant.",
+      },
+      {
+        type: "fix",
+        description:
+          "Edits you make while a build is saving are no longer lost. You stay in the editor, and the next save adds them.",
+      },
+      {
+        type: "fix",
+        description:
+          "Adding builds to an empty build with From builds keeps each one's own forma and Archon Shards.",
+      },
+      {
+        type: "fix",
+        description:
+          "Turning off separate guides per variant now shows the build's guide on every variant. The variants' own texts are kept in case you turn it back on.",
+      },
+      {
+        type: "fix",
+        description:
+          "Opening an incomplete or damaged share link now tells you so instead of showing an empty editor.",
+      },
+      {
+        type: "fix",
+        description: "Signing in brings you back to the page you were on.",
+      },
+      {
+        type: "fix",
+        description:
+          "A build only counts as updated when someone edits it, not when its org is deleted or its related builds are rearranged.",
+      },
+      {
+        type: "fix",
+        description:
+          "Edit history adds up saves made close together, and Restore goes back to before the whole session.",
+      },
+      {
+        type: "fix",
+        description:
+          "Updating from Overframe offers only builds of the same form, like a Vinquibus rifle or melee.",
+      },
+      {
+        type: "fix",
+        description: "The mod list shows Health Conversion once.",
+      },
+      {
+        type: "fix",
+        description: "Typing a guide or build name is faster in the editor.",
+      },
+    ],
+  },
+  {
     date: "2026-12-23",
     changes: [
       {

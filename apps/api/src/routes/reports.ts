@@ -64,8 +64,8 @@ export function parseReportInput(body: Record<string, unknown>): ReportInput {
 
   let url: string | null = null
   if (typeof pageUrl === "string" && pageUrl.trim()) {
-    url = pageUrl.trim()
-    if (url.length > ISSUE_REPORT_URL_MAX || !isSiteUrl(url)) {
+    url = siteUrl(pageUrl)
+    if (!url || url.length > ISSUE_REPORT_URL_MAX) {
       throw httpError(400, "invalid_page_url")
     }
   } else if (pageUrl != null && pageUrl !== "") {
@@ -131,20 +131,26 @@ function contextBlock(context: IssueReportContext): string[] {
 }
 
 /** Only links to the site itself: the field says where on Arsenyx it
- *  happened, and an arbitrary URL would turn the issue into a link drop. */
-function isSiteUrl(raw: string): boolean {
+ *  happened, and an arbitrary URL would turn the issue into a link drop.
+ *  Returned as the parser read it: it accepts raw newlines and spaces, which
+ *  would otherwise carry Markdown into the issue. */
+function siteUrl(raw: string): string | null {
   try {
     const u = new URL(raw)
-    return webOrigins.includes(u.origin)
+    return webOrigins.includes(u.origin) ? u.href : null
   } catch {
-    return false
+    return null
   }
 }
 
 /** Breaks `@name` mentions (and `@org/team`) in user text with a zero-width
- *  space, so a report can't make the App ping arbitrary GitHub users. */
+ *  space, so a report can't make the App ping arbitrary GitHub users. Only an
+ *  @ straight after a letter or digit is left, as in an email address: code
+ *  marks may turn out unclosed, `_` may be emphasis, and `&#64;` renders as @. */
 export function neutralizeMentions(text: string): string {
-  return text.replace(/(^|[^\w`])@(?=[A-Za-z0-9])/g, "$1@​")
+  return text
+    .replace(/&(?:#0*64|#x0*40|commat);/gi, "@")
+    .replace(/(?<![A-Za-z0-9])@(?=[A-Za-z0-9])/g, "@\u200b")
 }
 
 export function issueBody(
@@ -162,7 +168,9 @@ export function issueBody(
     "---",
     `Reported from the website by ${credit}${profile}.`,
   ]
-  if (input.pageUrl) lines.push(`Page: ${input.pageUrl}`)
+  // In <> it can only be a link: a URL may hold `![x](…)`, but never a space
+  // or an angle bracket once parsed.
+  if (input.pageUrl) lines.push(`Page: <${input.pageUrl}>`)
   lines.push(...contextBlock(input.context))
   return lines.join("\n")
 }
@@ -198,7 +206,7 @@ const REPORT_SELECT = {
   createdAt: true,
 } as const
 
-reports.get("/", async (c) => {
+reports.get("/", rateLimitUser("search"), async (c) => {
   const user = await requireUser(c)
   const rows = await prisma.issueReport.findMany({
     where: { userId: user.id },

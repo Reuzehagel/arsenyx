@@ -34,6 +34,7 @@ export type StatType =
   | "magnetic"
   | "viral"
   | "corrosive"
+  | "tau"
   | "tau_resistance"
   | "status_duration"
   | "damage_vs_grineer"
@@ -49,11 +50,17 @@ export type StatType =
   | "slide_attack"
   | "channeling"
 
-export type DamageType = keyof DamageTypes
+export type PhysicalType = "impact" | "puncture" | "slash"
+
+/** Tau + a physical type. No weapon has these innately. */
+type TauCombination = "bind" | "marrow" | "rend"
+
+export type DamageType = keyof DamageTypes | TauCombination
 
 /** `base_add` raises the weapon's base value before mods multiply it
- *  (Incarnon "+X Base …" perks). */
-type StatOperation = "flat_add" | "percent_add" | "base_add"
+ *  (Incarnon "+X Base …" perks). `multiply` scales the finished stat ("x0.20
+ *  Max Shield Capacity"). */
+type StatOperation = "flat_add" | "percent_add" | "base_add" | "multiply"
 
 export interface ParsedStat {
   type: StatType
@@ -61,12 +68,16 @@ export interface ParsedStat {
   operation: StatOperation
   isConditional?: boolean
   maxStacks?: number
+  /** The mod text says "(x2 for Bows)". */
+  doubledOnBows?: boolean
+  /** Does nothing on a frame without shields. */
+  needsShields?: boolean
 }
 
 export interface StatContribution {
   name: string
   amount: number
-  operation: "percent_add" | "flat_add"
+  operation: "percent_add" | "flat_add" | "multiply"
   /** Optional sub-group label (e.g. "Base Damage", "Cold", "Toxin") for
    * stats that compose from multiple multiplicative/additive factors. */
   group?: string
@@ -102,12 +113,13 @@ export interface AttackModeStats {
   magazineSize?: StatValue
   reloadTime?: StatValue
   range?: StatValue
+  /** Projectiles per shot: the attack's own pellets times the mods' bonus. */
+  multishot: StatValue
   damageBreakdown: DamageBreakdown
 }
 
 export interface WeaponStats {
   attackModes: AttackModeStats[]
-  multishot: StatValue
 }
 
 export interface WarframeStats {
@@ -164,6 +176,15 @@ export const ELEMENTAL_COMBINATIONS: Record<string, DamageType> = {
   "toxin+electricity": "corrosive",
 }
 
+export const TAU_COMBINATIONS: Record<PhysicalType, TauCombination> = {
+  impact: "bind",
+  puncture: "marrow",
+  slash: "rend",
+}
+
+export const isPhysicalType = (type: string): type is PhysicalType =>
+  Object.hasOwn(TAU_COMBINATIONS, type)
+
 export const BASE_ELEMENTS: DamageType[] = [
   "heat",
   "cold",
@@ -196,4 +217,8 @@ export const DAMAGE_TYPE_LABELS: Record<DamageType, string> = {
   corrosive: "Corrosive",
   void: "Void",
   tau: "Tau",
+  finisher: "Finisher",
+  bind: "Bind",
+  marrow: "Marrow",
+  rend: "Rend",
 }

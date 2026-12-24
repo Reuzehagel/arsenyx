@@ -214,7 +214,7 @@ describe("edgeCache", () => {
       return c.json({ n: calls })
     })
     app.get("/purge/:slug", (c) => {
-      purgeEdge(c, [`/builds/${c.req.param("slug")}?view=0&a=1`])
+      void purgeEdge(c, [`/builds/${c.req.param("slug")}?view=0&a=1`])
       return c.body(null, 204)
     })
 

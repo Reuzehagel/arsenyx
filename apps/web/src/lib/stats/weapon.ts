@@ -12,20 +12,25 @@ import type {
 import { accumulate, applyStat, round } from "./helpers"
 import {
   collectSourcedStats,
+  physicalModOrder,
   resolveConditional,
   type PlacedArcaneInput,
   type PlacedModInput,
   type SourcedStat,
 } from "./parser"
+import { setMultipliers } from "./set-bonus"
 import {
   BASE_ELEMENTS,
   COMBINED_ELEMENTS,
   DAMAGE_TYPE_LABELS,
   ELEMENTAL_COMBINATIONS,
+  isPhysicalType,
+  TAU_COMBINATIONS,
   type AttackModeStats,
   type DamageBreakdown,
   type DamageEntry,
   type DamageType,
+  type PhysicalType,
   type StatContribution,
   type StatType,
   type StatValue,
@@ -49,37 +54,31 @@ interface WeaponCalcInput {
    */
   deploymentContext?: DeploymentContext
   /**
-   * Kuva/Tenet progenitor bonus element. Adds +60% of the chosen element as a
-   * second innate element: per wiki, of the weapon's innate and the bonus,
-   * whichever comes first in Heat > Cold > Electricity > Toxin combines
-   * second-to-last, the other last (Tenet Glaxion Cold + bonus Electricity +
-   * Toxin mod → Viral + Electricity).
+   * Kuva/Tenet progenitor bonus. Adds 60% of the weapon's base damage to it as
+   * the chosen type, so every damage mod scales with it
+   * (wiki.warframe.com/w/Kuva_Weapons). As a second innate element: of the
+   * weapon's innate and the bonus, whichever comes first in Heat > Cold >
+   * Electricity > Toxin combines second-to-last, the other last (Tenet Glaxion
+   * Cold + bonus Electricity + Toxin mod → Viral + Electricity).
    */
   lichBonusElement?: LichBonusElement | null
   /** Picked Incarnon evolution perks (see `incarnonPerkStats`). */
   incarnonStats?: SourcedStat[]
 }
 
-const LICH_BONUS_PERCENT = 60
-
-function lichBonusStat(element: LichBonusElement): SourcedStat {
-  return {
-    type: element.toLowerCase() as SourcedStat["type"],
-    value: LICH_BONUS_PERCENT,
-    operation: "percent_add",
-    sourceName: "Bonus Element",
-    innate: true,
-  }
-}
+const LICH_BONUS_SHARE = 0.6
 
 export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
   const weapon = applyDeploymentContext(input.weapon, input.deploymentContext)
   const stats = collectSourcedStats(input.mods, input.arcanes, {
     showMaxStacks: input.showMaxStacks,
+    setMultiplierFor: setMultipliers(input.mods),
+  }).flatMap((s) => {
+    if (!isBow(weapon)) return s
+    // Bows shoot from their reserve, so magazine mods do nothing.
+    if (s.type === "magazine_size") return []
+    return s.doubledOnBows ? { ...s, value: s.value * 2 } : s
   })
-  if (input.lichBonusElement) {
-    stats.push(lichBonusStat(input.lichBonusElement))
-  }
   // Situational perks follow the same "Max stacks" toggle as mods/arcanes.
   for (const stat of input.incarnonStats ?? []) {
     const s = resolveConditional(stat, input.showMaxStacks ?? false)
@@ -90,7 +89,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
     return stats.filter((s) => !s.attackScope || s.attackScope === scope)
   }
 
-  const multishot = calcStat("multishot", 1, statsFor(NORMAL_ATTACK))
+  const physicalOrder = physicalModOrder(input.mods)
   const hasAttacks = Boolean(weapon.attacks && weapon.attacks.length > 0)
   const attackModes: AttackModeStats[] = []
 
@@ -105,9 +104,12 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
           critMult: weapon.criticalMultiplier,
           status: ratioToPercent(weapon.procChance),
           fireRate: weapon.fireRate,
+          pellets: (weapon as Gun).multishot,
         },
         weapon,
         statsFor(NORMAL_ATTACK),
+        physicalOrder,
+        input.lichBonusElement,
       ),
     )
   }
@@ -132,15 +134,18 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
             critMult: attack.crit_mult ?? weapon.criticalMultiplier,
             status: attack.status_chance ?? ratioToPercent(weapon.procChance),
             fireRate: attack.speed ?? weapon.fireRate,
+            pellets: attack.multishot,
           },
           weapon,
           statsFor(attack.name),
+          physicalOrder,
+          input.lichBonusElement,
         ),
       )
     }
   }
 
-  return { attackModes, multishot }
+  return { attackModes }
 }
 
 interface AttackSource {
@@ -151,12 +156,16 @@ interface AttackSource {
   critMult?: number
   status?: number
   fireRate?: number
+  /** Projectiles per shot before mods; `damage` is per projectile. */
+  pellets?: number
 }
 
 function buildAttackMode(
   src: AttackSource,
   weapon: Gun | Melee | Weapon,
   stats: SourcedStat[],
+  physicalOrder: PhysicalType[],
+  lichBonusElement: LichBonusElement | null | undefined,
 ): AttackModeStats {
   const baseAdd = (type: StatType) =>
     stats.reduce(
@@ -181,10 +190,15 @@ function buildAttackMode(
   const damage = Object.fromEntries(
     Object.entries(rawDamage).map(([t, v]) => [t, (v ?? 0) * damageScale]),
   ) as DamageTypes
-  const baseDamage =
-    (src.totalDamage ?? 0) + (damageScale !== 1 ? damageAdd : 0)
+  let baseDamage = (src.totalDamage ?? 0) + (damageScale !== 1 ? damageAdd : 0)
+  if (lichBonusElement) {
+    const type = lichBonusElement.toLowerCase() as keyof DamageTypes
+    const bonus = sumDamage(damage) * LICH_BONUS_SHARE
+    damage[type] = (damage[type] ?? 0) + bonus
+    if (baseDamage) baseDamage += bonus
+  }
 
-  const breakdown = calcDamageBreakdown(damage, stats)
+  const breakdown = calcDamageBreakdown(damage, stats, physicalOrder)
   const mode: AttackModeStats = {
     name: src.name,
     totalDamage: totalDamageFromBreakdown(baseDamage, damage, breakdown),
@@ -192,6 +206,7 @@ function buildAttackMode(
     criticalMultiplier: calcStat("critical_multiplier", baseCritMult, stats, 2),
     statusChance: calcStat("status_chance", baseStatusPct, stats),
     fireRate: calcStat("fire_rate", baseFireRate, stats, 2),
+    multishot: calcStat("multishot", src.pellets ?? 1, stats),
     damageBreakdown: breakdown,
   }
 
@@ -256,8 +271,8 @@ function totalDamageFromBreakdown(
   }
 
   return {
-    base: round(base, 1),
-    modified: round(modified, 1),
+    base: round4(base),
+    modified: round4(modified),
     contributions,
   }
 }
@@ -284,6 +299,7 @@ function calcReloadTime(base: number, stats: SourcedStat[]): StatValue {
 function calcDamageBreakdown(
   baseDamage: DamageTypes,
   stats: SourcedStat[],
+  physicalOrder: PhysicalType[],
 ): DamageBreakdown {
   // Base-damage (Serration-style) multiplier + its contributors.
   const damageMods = percentOnly("damage", stats).contributions
@@ -291,15 +307,12 @@ function calcDamageBreakdown(
   const baseDamageContribs = inGroup(damageMods, "Base Damage")
 
   const physical: DamageEntry[] = []
-  const makePhysical = (
-    type: "impact" | "puncture" | "slash",
-    base: number,
-  ) => {
+  const makePhysical = (type: PhysicalType, base: number) => {
     const { contributions } = percentOnly(type, stats)
     physical.push({
       type,
-      value: round1(base * baseMult * multiplierOf(contributions)),
-      base: round1(base),
+      value: round4(base * baseMult * multiplierOf(contributions)),
+      base: round4(base),
       contributions: [
         ...baseDamageContribs,
         ...inGroup(contributions, DAMAGE_TYPE_LABELS[type]),
@@ -311,28 +324,20 @@ function calcDamageBreakdown(
   if (baseDamage.slash) makePhysical("slash", baseDamage.slash)
 
   const innateBase: [DamageType, number][] = []
-  const innateCombined: [DamageType, number][] = []
+  const innateStandalone: [DamageType, number][] = []
   for (const [type, value] of Object.entries(baseDamage)) {
     if (!value) continue
     const t = type as DamageType
     if (BASE_ELEMENTS.includes(t)) innateBase.push([t, value])
-    else if (COMBINED_ELEMENTS.includes(t)) innateCombined.push([t, value])
+    else if (!isPhysicalType(t)) innateStandalone.push([t, value])
   }
 
-  // Innate elemental damage scales with base-damage mods (Serration etc.) and
-  // acts as the base for modded elementals on weapons with no physical damage
-  // (e.g. Balefire Charger's pure-electricity shots). Include it in
-  // totalModdedBase so elemental mod percentages have something to multiply.
-  // COMBINED elements count too: a mod's % is a share of the weapon's whole
-  // base damage, regardless of which types make it up — otherwise a
-  // pure-combined weapon (Nukor's 100% Radiation, Lizzie's Viral/Magnetic/
-  // Cold/Corrosive waves) has a zero base and every elemental mod adds nothing.
-  const innateElementalBase = [...innateBase, ...innateCombined].reduce(
-    (s, [, v]) => s + v,
-    0,
-  )
-  const totalModdedBase =
-    physical.reduce((s, e) => s + e.value, 0) + innateElementalBase * baseMult
+  // An elemental mod's % is a share of the weapon's whole base damage after
+  // base-damage mods (Serration etc.), whatever types make it up: a weapon with
+  // no physical damage (Nukor's 100% Radiation, Haalvu's Tau) still counts, and
+  // physical mods (+Slash etc.) don't raise it.
+  // https://wiki.warframe.com/w/Damage/Calculation
+  const totalModdedBase = sumDamage(baseDamage) * baseMult
 
   const elementalMods = elementSources(stats, BASE_ELEMENTS)
 
@@ -351,15 +356,6 @@ function calcDamageBreakdown(
       isInnate: true,
     })
   }
-  for (const s of stats) {
-    if (!s.innate || !BASE_ELEMENTS.includes(s.type as DamageType)) continue
-    elementalMods.push({
-      type: s.type as DamageType,
-      value: s.value,
-      sources: [{ name: s.sourceName, value: s.value }],
-      isInnate: true,
-    })
-  }
 
   const elemental = combineElements(
     elementalMods,
@@ -368,16 +364,17 @@ function calcDamageBreakdown(
   )
 
   // Combined-element stats from mods/rivens/arcanes (e.g. a Riven rolling
-  // +Magnetic Damage). These don't combine further, so emit them directly.
-  for (const source of elementSources(stats, COMBINED_ELEMENTS)) {
+  // +Magnetic Damage), and Tau. These don't combine with other elements, so
+  // emit them directly.
+  for (const source of elementSources(stats, [...COMBINED_ELEMENTS, "tau"])) {
     mergeElemental(
       elemental,
       makeEntry(source.type, [source], totalModdedBase, baseDamageContribs),
     )
   }
 
-  // Innate combined elementals (e.g. innate Blast on some weapons).
-  for (const [type, value] of innateCombined) {
+  // Innate combined elementals (e.g. innate Blast on some weapons), Tau, Void.
+  for (const [type, value] of innateStandalone) {
     const contribs: StatContribution[] = [...baseDamageContribs]
     contribs.unshift({
       name: "Innate",
@@ -387,13 +384,35 @@ function calcDamageBreakdown(
     })
     mergeElemental(elemental, {
       type,
-      value: round1(value * baseMult),
+      value: round4(value * baseMult),
       base: value,
       contributions: contribs,
     })
   }
 
+  if (stats.some((s) => s.type === "tau"))
+    combineTau(physical, elemental, physicalOrder)
+
   return { physical, elemental }
+}
+
+/** Fold modded Tau into the physical type it combines with, if any: Bind,
+ *  Marrow or Rend, which are physical damage themselves. Unlike elements, a
+ *  physical type needs a mod of its own to combine. */
+function combineTau(
+  physical: DamageEntry[],
+  elemental: DamageEntry[],
+  physicalOrder: PhysicalType[],
+): void {
+  const tauIndex = elemental.findIndex((e) => e.type === "tau")
+  const type = physicalOrder.find((t) =>
+    physical.some((e) => e.type === t && e.value > 0),
+  )
+  if (tauIndex === -1 || !type) return
+  const [tau] = elemental.splice(tauIndex, 1)
+  const entry = physical.find((e) => e.type === type)!
+  mergeEntry(entry, tau)
+  entry.type = TAU_COMBINATIONS[type]
 }
 
 const contributionKey = (c: StatContribution) =>
@@ -412,8 +431,13 @@ function mergeElemental(elemental: DamageEntry[], entry: DamageEntry): void {
     elemental.push(entry)
     return
   }
-  existing.value = round1(existing.value + entry.value)
-  existing.base = round1(existing.base + entry.base)
+  mergeEntry(existing, entry)
+}
+
+/** Add `entry`'s damage and contributors to `existing`. */
+function mergeEntry(existing: DamageEntry, entry: DamageEntry): void {
+  existing.value = round4(existing.value + entry.value)
+  existing.base = round4(existing.base + entry.base)
   // Both entries start from a copy of the base-damage contributors, so a naive
   // concat lists Serration twice in the row's tooltip.
   const seen = new Set(existing.contributions.map(contributionKey))
@@ -438,8 +462,7 @@ function elementSources(
   const byType = new Map<DamageType, ElementSource>()
   for (const s of stats) {
     const type = s.type as DamageType
-    if (s.operation !== "percent_add" || s.innate || !types.includes(type))
-      continue
+    if (s.operation !== "percent_add" || !types.includes(type)) continue
     let element = byType.get(type)
     if (!element) byType.set(type, (element = { type, value: 0, sources: [] }))
     element.value += s.value
@@ -533,7 +556,7 @@ function combineElements(
     const sharing = result.find((r) => r.sourceTypes.has(innate.type))
     if (sharing) {
       const added = (totalModdedBase * innate.value) / 100
-      sharing.entry.value = round1(sharing.entry.value + added)
+      sharing.entry.value = round4(sharing.entry.value + added)
       sharing.entry.contributions.push(...elementContributions(innate))
       continue
     }
@@ -555,7 +578,7 @@ function combineElements(
       result[partnerIdx] = {
         entry: {
           type: combinedType,
-          value: round1(partner.entry.value + added),
+          value: round4(partner.entry.value + added),
           base: 0,
           contributions: [
             ...partner.entry.contributions,
@@ -591,7 +614,7 @@ function makeEntry(
   const percent = parts.reduce((sum, p) => sum + p.value, 0)
   return {
     type,
-    value: round1((totalModdedBase * percent) / 100),
+    value: round4((totalModdedBase * percent) / 100),
     base: 0,
     contributions: [
       ...baseDamageContribs,
@@ -599,6 +622,10 @@ function makeEntry(
     ],
   }
 }
+
+/** Artemis Bow is an "Exalted Weapon" that takes bow mods. */
+const isBow = (weapon: Gun | Melee | Weapon) =>
+  weapon.modPools?.includes("Bow") ?? false
 
 export function sumDamage(d: DamageTypes): number {
   let sum = 0
@@ -634,4 +661,6 @@ function ratioToPercent(v: number | undefined): number {
   return (v ?? 0) * 100
 }
 
-const round1 = (v: number) => round(v, 1)
+/** Four decimals, not the one the panel shows: it multiplies these by the
+ *  weapon's pellets first. */
+const round4 = (v: number) => round(v, 4)

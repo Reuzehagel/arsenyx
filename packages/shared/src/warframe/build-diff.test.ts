@@ -445,6 +445,12 @@ describe("diffBuildData", () => {
   })
 })
 
+it("logs switching between one guide and one per variant", () => {
+  expect(diffBuildData(doc({}), doc({}, { guideScope: "build" }))).toEqual([
+    { op: "info", label: "Guide updated" },
+  ])
+})
+
 describe("mergeChanges", () => {
   it("cancels a mod added then removed across a burst", () => {
     expect(
@@ -468,13 +474,61 @@ describe("mergeChanges", () => {
     expect(mergeChanges([[toShared], [toPer], [toShared]])).toEqual([toShared])
   })
 
-  it("keeps the latest state of a repeatedly edited entry", () => {
+  // Each burst is saved step by step, the way the API stores it.
+  const NOTHING = [{ op: "info", label: "No loadout changes" }]
+  const slots = (...mods: unknown[]) =>
+    doc({
+      slots: Object.fromEntries(mods.map((m, i) => [`normal-${i}`, m])),
+    })
+  const burst = (...docs: unknown[]) =>
+    mergeChanges(docs.slice(1).map((d, i) => diffBuildData(docs[i], d))).map(
+      (c) => ({
+        op: c.op,
+        label: c.label,
+        ...(c.detail && { detail: c.detail }),
+      }),
+    )
+
+  it("adds up what happened to one mod", () => {
+    const add = slots(mod("Serration", 10))
+    const lower = slots(mod("Serration", 8))
+    expect(burst(slots(), add, lower)).toEqual([
+      { op: "add", label: "Serration", detail: "rank 8" },
+    ])
+    expect(burst(slots(), add, lower, slots())).toEqual(NOTHING)
+    expect(burst(add, lower, add)).toEqual(NOTHING)
+    expect(burst(add, lower, slots(mod("Serration", 5)))).toEqual([
+      { op: "modify", label: "Serration", detail: "rank 10 → 5" },
+    ])
+    expect(burst(add, lower, slots())).toEqual([
+      { op: "remove", label: "Serration", detail: "rank 10" },
+    ])
+    expect(burst(add, slots(), lower)).toEqual([
+      { op: "modify", label: "Serration", detail: "rank 10 → 8" },
+    ])
+  })
+
+  it("adds up a setting's changes", () => {
+    const school = (focusSchool: string) => doc({ focusSchool })
     expect(
-      mergeChanges([
-        [{ op: "modify", label: "Blind Rage", detail: "rank 5 → 6" }],
-        [{ op: "modify", label: "Blind Rage", detail: "rank 6 → 4" }],
-      ]),
-    ).toEqual([{ op: "modify", label: "Blind Rage", detail: "rank 6 → 4" }])
+      burst(school("zenurik"), school("naramon"), school("zenurik")),
+    ).toEqual(NOTHING)
+    expect(
+      burst(school("zenurik"), school("naramon"), school("unairu")),
+    ).toEqual([
+      { op: "modify", label: "Focus school", detail: "Zenurik → Unairu" },
+    ])
+  })
+
+  it("drops a variant that came and went, edits included", () => {
+    const two = (...mods: unknown[]) => ({
+      variants: [
+        { id: "v1", label: "Main" },
+        { id: "v2", label: "Extra", slots: { "normal-0": mods[0] } },
+      ],
+    })
+    const one = { variants: [{ id: "v1", label: "Main" }] }
+    expect(burst(one, two(), two(mod("Reach")), one)).toEqual(NOTHING)
   })
 
   it("drops no-op saves but keeps real ones alongside them", () => {

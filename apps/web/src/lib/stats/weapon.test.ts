@@ -1,6 +1,7 @@
 import type { Gun, Mod } from "@arsenyx/shared/warframe/types"
 import { describe, expect, it } from "vitest"
 
+import { DAMAGE_TYPE_LABELS } from "./types"
 import { calculateWeaponStats } from "./weapon"
 
 function makeWeapon(overrides: Partial<Gun> = {}): Gun {
@@ -196,6 +197,47 @@ describe("damage breakdown — progenitor bonus element", () => {
     expect([...map.keys()].sort()).toEqual(["cold", "corrosive"])
   })
 
+  it("is base damage, so elemental and damage mods scale with it", () => {
+    // Kuva Nukor: 21 base + 12.6 Heat. Deep Freeze adds 90% of that 33.6.
+    const weapon = makeWeapon({ damage: { radiation: 21 }, totalDamage: 21 })
+    const cold = elementMod("Deep Freeze", 90, "DT_FREEZE_COLOR", "Cold")
+    const damage = {
+      name: "Hornet Strike",
+      levelStats: [{ stats: ["+100% Damage"] }],
+    } as unknown as Mod
+    const total = (...mods: Mod[]) => {
+      const stats = calculateWeaponStats({
+        weapon,
+        mods: mods.map((mod) => ({ mod, rank: 0 })),
+        arcanes: [],
+        lichBonusElement: "Heat",
+      })
+      return { ...stats.attackModes[0]!.totalDamage, map: elemMap(stats) }
+    }
+    expect(total().base).toBeCloseTo(33.6)
+    expect(total(cold).map.get("blast")).toBeCloseTo(42.84)
+    expect(total(cold).map.get("radiation")).toBe(21)
+    expect(total(cold, damage).map.get("blast")).toBeCloseTo(85.68)
+  })
+
+  it("Impact joins the weapon's own Impact", () => {
+    const stats = calculateWeaponStats({
+      weapon: makeWeapon({ damage: { impact: 40, slash: 60 } }),
+      mods: [],
+      arcanes: [],
+      lichBonusElement: "Impact",
+    })
+    expect(
+      stats.attackModes[0]!.damageBreakdown.physical.map((e) => [
+        e.type,
+        e.value,
+      ]),
+    ).toEqual([
+      ["impact", 100],
+      ["slash", 60],
+    ])
+  })
+
   it("two innates with no mods combine (Cold + bonus Electricity → Magnetic)", () => {
     const weapon = makeWeapon({ damage: { cold: 10 }, totalDamage: 10 })
     const map = elemMap(
@@ -302,6 +344,100 @@ describe("damage breakdown — innate combined-element base", () => {
     const map = elemMap(stats)
     expect(map.get("blast")).toBe(10)
     expect(map.get("heat")).toBe(18)
+  })
+})
+
+describe("combo-scaled mods", () => {
+  it("count at 12x combo with max stacks on, and not otherwise", () => {
+    const bloodRush = {
+      name: "Blood Rush",
+      levelStats: [
+        { stats: ["+40% Critical Chance stacks with Combo Multiplier"] },
+      ],
+    } as unknown as Mod
+    const crit = (showMaxStacks: boolean) =>
+      calculateWeaponStats({
+        weapon: makeWeapon({ damage: { slash: 100 }, criticalChance: 0.2 }),
+        mods: [{ mod: bloodRush, rank: 0 }],
+        arcanes: [],
+        showMaxStacks,
+      }).attackModes[0]!.criticalChance.modified
+    expect(crit(false)).toBe(20)
+    expect(crit(true)).toBe(108)
+  })
+})
+
+it("labels the finisher damage of Shadow Clones", () => {
+  const entries = calculateWeaponStats({
+    weapon: makeWeapon({ damage: { finisher: 100 } }),
+    mods: [],
+    arcanes: [],
+  }).attackModes[0]!.damageBreakdown.elemental
+  expect(entries.map((e) => DAMAGE_TYPE_LABELS[e.type])).toEqual(["Finisher"])
+})
+
+describe("Tau damage", () => {
+  const TAU = elementMod("Sensate", 90, "DT_SENTIENT_COLOR", "Tau Damage")
+  const IMPACT = elementMod("Heavy Trauma", 150, "DT_IMPACT_COLOR", "Impact")
+  const SLASH = elementMod("Fanged", 120, "DT_SLASH_COLOR", "Slash")
+  const RENDING = {
+    name: "Rending Strike",
+    levelStats: [
+      {
+        stats: [
+          "+90% <DT_SLASH_COLOR>Slash",
+          "+110% <DT_PUNCTURE_COLOR>Puncture",
+        ],
+      },
+    ],
+  } as unknown as Mod
+  const ALL_PHYSICAL = { impact: 20, puncture: 20, slash: 60 }
+
+  const breakdown = (damage: Gun["damage"], ...mods: Mod[]) => {
+    const { physical, elemental } = calculateWeaponStats({
+      weapon: makeWeapon({ damage }),
+      mods: mods.map((mod) => ({ mod, rank: 0 })),
+      arcanes: [],
+    }).attackModes[0]!.damageBreakdown
+    return Object.fromEntries(
+      [...physical, ...elemental].map((e) => [e.type, e.value]),
+    )
+  }
+
+  it("counts innate Tau, also as the base of elemental mods", () => {
+    const cold = elementMod("Cryo Rounds", 90, "DT_FREEZE_COLOR", "Cold")
+    expect(breakdown({ tau: 30 }, cold)).toEqual({ tau: 30, cold: 27 })
+  })
+
+  it("stays Tau without a mod for a physical type the weapon has", () => {
+    expect(breakdown(ALL_PHYSICAL, TAU)).toEqual({ ...ALL_PHYSICAL, tau: 90 })
+    expect(breakdown({ slash: 100 }, TAU, IMPACT)).toEqual({
+      slash: 100,
+      tau: 90,
+    })
+  })
+
+  it("combines with the modded physical type", () => {
+    // Tau is 90% of the 100 base, which the Slash mod doesn't raise.
+    expect(breakdown(ALL_PHYSICAL, TAU, SLASH)).toEqual({
+      impact: 20,
+      puncture: 20,
+      rend: 222,
+    })
+  })
+
+  it("makes Marrow in the wiki's example of several physical mods", () => {
+    expect(breakdown(ALL_PHYSICAL, RENDING, TAU, IMPACT)).toEqual({
+      impact: 50,
+      marrow: 132,
+      slash: 114,
+    })
+  })
+
+  it("skips a modded type the weapon lacks", () => {
+    expect(breakdown({ slash: 100 }, IMPACT, SLASH, TAU)).toEqual({
+      rend: 310,
+    })
   })
 })
 
@@ -537,5 +673,81 @@ describe("incarnon perk stats", () => {
     expect(form!.criticalChance.modified).toBe(42)
     expect(form!.magazineSize!.modified).toBe(40)
     expect(form!.reloadTime!.modified).toBe(2)
+  })
+})
+
+const textMod = (name: string, ...stats: string[]): Mod =>
+  ({ name, levelStats: [{ stats }] }) as unknown as Mod
+
+const modeWith = (weapon: Partial<Gun>, ...mods: Mod[]) =>
+  calculateWeaponStats({
+    weapon: makeWeapon(weapon),
+    mods: mods.map((mod) => ({ mod, rank: 0 })),
+    arcanes: [],
+  }).attackModes[0]!
+
+describe("pellets", () => {
+  // Hek: 7 pellets of 75 damage. The wiki's arsenal total is 525, and
+  // Hell's Chamber makes 15.4 pellets (wiki.warframe.com/w/Multishot).
+  const HEK: Partial<Gun> = {
+    attacks: [
+      {
+        name: "Normal Attack",
+        multishot: 7,
+        damage: { impact: 11.25, puncture: 48.75, slash: 15 },
+      },
+    ],
+  }
+
+  it("counts an attack's own pellets", () => {
+    const { multishot, totalDamage } = modeWith(HEK)
+    expect(multishot.modified * totalDamage.modified).toBe(525)
+  })
+
+  it("multiplies them by the multishot bonus", () => {
+    const hells = textMod("Hell's Chamber", "+120% Multishot")
+    expect(modeWith(HEK, hells).multishot.modified).toBe(15.4)
+  })
+})
+
+describe("bows", () => {
+  const SPEED_TRIGGER = textMod("Speed Trigger", "+60% Fire Rate (x2 for Bows)")
+  const RIVEN = {
+    name: "Riven Mod",
+    rivenStats: {
+      positives: [{ stat: "Fire Rate", value: 50 }],
+      negatives: [],
+    },
+  } as unknown as Mod
+
+  it("doubles mods and rivens marked (x2 for Bows)", () => {
+    const bow = { fireRate: 1, modPools: ["Rifle", "Bow"] }
+    expect(modeWith(bow, SPEED_TRIGGER).fireRate.modified).toBe(2.2)
+    expect(modeWith(bow, RIVEN).fireRate.modified).toBe(2)
+  })
+
+  it("ignores magazine mods", () => {
+    const bow = { magazineSize: 1, modPools: ["Rifle", "Bow"] }
+    const mod = textMod("Tainted Mag", "+66% Magazine Capacity")
+    expect(modeWith(bow, mod).magazineSize!.modified).toBe(1)
+  })
+
+  it("leaves other weapons alone", () => {
+    const rifle = { fireRate: 1, modPools: ["Rifle"] }
+    expect(modeWith(rifle, SPEED_TRIGGER).fireRate.modified).toBe(1.6)
+  })
+})
+
+// wiki.warframe.com/w/Set_Mods: both equipped, +275% crit and +137.5% damage.
+describe("Sacrificial set bonus", () => {
+  const STEEL = textMod("Sacrificial Steel", "+220% Critical Chance")
+  const PRESSURE = textMod("Sacrificial Pressure", "+110% Melee Damage")
+  const MELEE = { criticalChance: 0.2, damage: { slash: 100 } }
+
+  it("applies only with both mods", () => {
+    expect(modeWith(MELEE, STEEL).criticalChance.modified).toBe(64)
+    const both = modeWith(MELEE, STEEL, PRESSURE)
+    expect(both.criticalChance.modified).toBe(75)
+    expect(both.totalDamage.modified).toBe(237.5)
   })
 })

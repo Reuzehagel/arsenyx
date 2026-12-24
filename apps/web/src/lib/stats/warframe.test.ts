@@ -1,4 +1,4 @@
-import type { Mod, Warframe } from "@arsenyx/shared/warframe/types"
+import type { Arcane, Mod, Warframe } from "@arsenyx/shared/warframe/types"
 import { describe, expect, it } from "vitest"
 
 import { calculateWarframeStats } from "./warframe"
@@ -66,6 +66,42 @@ describe("Umbral set bonuses", () => {
   })
 })
 
+describe("shield-dependent bonuses", () => {
+  const catalyzing = umbralMod(
+    "Catalyzing Shields",
+    "x0.20 Max Shield Capacity",
+  )
+  const redirection = umbralMod("Redirection", "+100% Shield Capacity")
+  const moltEfficiency = {
+    ...umbralMod("Molt Efficiency", ""),
+    levelStats: [
+      {
+        stats: [
+          "While Shields are Active: Gain 6% Ability Duration per second, up to a maximum of 36%   ",
+        ],
+      },
+    ],
+  } as unknown as Arcane
+
+  it("Catalyzing Shields multiplies the modded shields", () => {
+    expect(calc([catalyzing, redirection]).shield.modified).toBe(40)
+  })
+
+  it("Molt Efficiency reaches its maximum, only on frames with shields", () => {
+    const duration = (shield: number) =>
+      calculateWarframeStats({
+        warframe: { ...FRAME, shield },
+        mods: [],
+        arcanes: [{ arcane: moltEfficiency, rank: 0 }],
+        shards: [],
+        skipRankUpBonus: true,
+        showMaxStacks: true,
+      }).abilityDuration.modified
+    expect(duration(100)).toBe(136)
+    expect(duration(0)).toBe(100)
+  })
+})
+
 describe("Archon shards", () => {
   it("adds flat stats, percent stats, and ignores display-only shard stats", () => {
     const stats = calculateWarframeStats({
@@ -82,7 +118,7 @@ describe("Archon shards", () => {
     })
     expect(stats.health.modified).toBe(250) // 100 + 150 flat
     expect(stats.abilityStrength.modified).toBe(115) // +15% tauforged
-    expect(stats.sprintSpeed.modified).toBe(1.15) // +15%
+    expect(stats.sprintSpeed.modified).toBe(1) // parkour speed isn't sprint speed
     expect(stats.shield.modified).toBe(100)
   })
 })

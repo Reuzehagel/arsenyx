@@ -2,7 +2,13 @@ import { clamp } from "@arsenyx/shared/util/math"
 import { isFlatRivenStat } from "@arsenyx/shared/warframe/rivens"
 import type { Arcane, Mod, RivenStats } from "@arsenyx/shared/warframe/types"
 
-import { type ParsedStat, type StatType, DAMAGE_TYPE_COLORS } from "./types"
+import {
+  type ParsedStat,
+  type PhysicalType,
+  type StatType,
+  DAMAGE_TYPE_COLORS,
+  isPhysicalType,
+} from "./types"
 
 type ConditionInfo =
   | { isConditional?: undefined }
@@ -11,9 +17,11 @@ type ConditionInfo =
 const COLOR_TAG_PATTERN = /([+-]?\d+(?:\.\d+)?)\s*%\s*<([A-Z_]+)>([A-Za-z]+)/g
 // A parenthetical note ends the stat name: "+220% Critical Chance (x2 for
 // Heavy Attacks)" is Critical Chance, not an unparseable string. So do a
-// duration ("+30% Multishot for 20s", Galvanized on-kill stacks) and a joined
-// second stat ("+3% Critical Damage and +2.25% Multishot").
-const STAT_NAME_END = String.raw`\s+for\s+\d+(?:\.\d+)?s\b|\s+and\s+(?=[+-]?\d)`
+// duration ("+30% Multishot for 20s", Galvanized on-kill stacks), a state
+// ("+135% Critical Chance when Aiming for 9s"), a combo or time scaling
+// ("+40% Status Chance per Combo Multiplier") and a joined second stat ("+3%
+// Critical Damage and +2.25% Multishot").
+const STAT_NAME_END = String.raw`\s+for\s+\d+(?:\.\d+)?s\b|\s+when\s|\s+(?:stacks with|per) Combo Multiplier|\s+per second, up to|\s+and\s+(?=[+-]?\d)`
 const PERCENT_PATTERN = new RegExp(
   String.raw`([+-]?\d+(?:\.\d+)?)\s*%\s+([A-Za-z][A-Za-z\s]*?)\s*(?:\.|$|\n|,|<|\(|${STAT_NAME_END})`,
   "g",
@@ -26,6 +34,7 @@ const FLAT_PATTERN = new RegExp(
 const STAT_NAME_MAP: Record<string, StatType> = {
   health: "health",
   "maximum health": "health",
+  "max health": "health",
   shield: "shield",
   "shield capacity": "shield",
   shields: "shield",
@@ -110,7 +119,7 @@ const STAT_NAME_MAP: Record<string, StatType> = {
 const CONDITIONAL_PATTERNS = [
   /on kill/i,
   /on hit/i,
-  /when damaged/i,
+  /\bwhen\b/i,
   /stacks up to/i,
   /for \d+(?:\.\d+)?\s*s\b/i,
   /after (?:a )?(?:reload|headshot|kill)/i,
@@ -119,10 +128,20 @@ const CONDITIONAL_PATTERNS = [
   /\bagainst\b/i,
 ]
 
-const STACK_PATTERN = /stacks? up to (\d+(?:\.\d+)?)(%)?/i
+// Blood Rush and Weeping Wounds add their bonus once per combo level above 1x,
+// and combo tops out at 12x (wiki.warframe.com/w/Blood_Rush).
+const COMBO_PATTERN = /(?:stacks with|per) Combo Multiplier/i
+const COMBO_MAX_STACKS = 11
+const SHIELD_FACTOR_PATTERN = /^x(\d+(?:\.\d+)?) Max Shield Capacity/i
+
+const BOW_DOUBLED_PATTERN = /\(x2 for Bows\)/i
+const STACK_PATTERN =
+  /(?:stacks? up to|per second, up to a maximum of) (\d+(?:\.\d+)?)(%)?/i
 const FIRST_PERCENT_PATTERN = /(\d+(?:\.\d+)?)\s*%/
 
 function detectCondition(statString: string): ConditionInfo {
+  if (COMBO_PATTERN.test(statString))
+    return { isConditional: true, maxStacks: COMBO_MAX_STACKS }
   if (!CONDITIONAL_PATTERNS.some((p) => p.test(statString))) return {}
   const stackMatch = statString.match(STACK_PATTERN)
   let maxStacks = stackMatch ? parseFloat(stackMatch[1]) : undefined
@@ -174,6 +193,28 @@ export function parseModStats({ mod, rank }: PlacedModInput): ParsedStat[] {
     : parseLevelStats(mod, rank)
 }
 
+/**
+ * The physical types `mods` (in slot order) add, in the order they compete
+ * for Tau: the first one the weapon has is the one that combines.
+ *
+ * UNCONFIRMED in-game. The wiki only says the type must be "in the correct
+ * position", with one example: Rending Strike (Slash, Puncture), Sensate
+ * Strike, Heavy Trauma (Impact) makes Marrow. This reads that as the first mod
+ * winning, with a mod's own stats applied bottom to top as on rivens.
+ * https://wiki.warframe.com/w/Damage/Tau_Damage
+ */
+export function physicalModOrder(mods: PlacedModInput[]): PhysicalType[] {
+  const order = mods.flatMap((placed) => {
+    const types = parseModStats(placed)
+      .filter((s) => s.operation === "percent_add")
+      .map((s) => s.type)
+      .filter(isPhysicalType)
+    // parseRivenStats already reads rivens bottom to top.
+    return placed.mod.rivenStats ? types : types.reverse()
+  })
+  return [...new Set(order)]
+}
+
 /** Parse stat effects from a placed arcane (same levelStats shape as mods). */
 export function parseArcaneStats({
   arcane,
@@ -184,8 +225,14 @@ export function parseArcaneStats({
 
 /** Range, Punch Through, Combo Duration and Initial Combo roll as flat
  *  additions (+1.2 Range = +1.2 m), not percentages of base. */
-function rivenOp(stat: string): ParsedStat["operation"] {
-  return isFlatRivenStat(stat) ? "flat_add" : "percent_add"
+function rivenStatTraits(
+  stat: string,
+): Pick<ParsedStat, "operation" | "doubledOnBows"> {
+  return {
+    operation: isFlatRivenStat(stat) ? "flat_add" : "percent_add",
+    // The game's riven text reads "Fire Rate (x2 for Bows)".
+    ...(stat === "Fire Rate" && { doubledOnBows: true }),
+  }
 }
 
 /** Spliced riven stats (Update 44.1) the engine models. Kept riven-only rather
@@ -217,12 +264,12 @@ function parseRivenStats(rivenStats: RivenStats): ParsedStat[] {
     const p = rivenStats.positives[i]!
     const mapped = mapRivenStat(p.stat)
     if (!mapped) continue
-    out.push({ type: mapped, value: p.value, operation: rivenOp(p.stat) })
+    out.push({ type: mapped, value: p.value, ...rivenStatTraits(p.stat) })
   }
   for (const n of rivenStats.negatives) {
     const mapped = mapRivenStat(n.stat)
     if (!mapped) continue
-    out.push({ type: mapped, value: n.value, operation: rivenOp(n.stat) })
+    out.push({ type: mapped, value: n.value, ...rivenStatTraits(n.stat) })
   }
   return out
 }
@@ -250,14 +297,26 @@ export function parseStatString(statString: string): ParsedStat[] {
   if (lower.includes("pickups give")) return results
   if (lower.includes("lethal damage")) return results
 
-  const cond = detectCondition(statString)
-
   // Trade-off auras (Power Donation, Combat Discipline, Melee Guidance) pack
   // two clauses on separate lines: a wearer penalty ("You lose X") and a
   // squad buff ("Squadmates gain X"). Parse line-by-line so each clause is
   // judged on its own: the squadmates buff doesn't touch the equipped frame,
   // and the wearer's loss subtracts despite the number being written positive.
-  for (const clause of statString.split(/\r?\n/)) {
+  //
+  // A second trigger header starts its own condition: Galvanized Scope's
+  // "Stacks up to 5x" covers its on-kill bonus, not the on-hit one above it.
+  const lines = statString.split(/\r?\n(?=on [^:\n]+:)/i).flatMap((block) => {
+    const cond = detectCondition(block)
+    return block.split(/\r?\n/).map((line) => ({ line, cond }))
+  })
+  for (const { line, cond } of lines) {
+    const clause = line
+      .replace(/(\d),(?=\d{3}\b)/g, "$1") // "+1,200 Armor"
+      // Critical Focus: one number, two stats.
+      .replace(
+        /(\S+%) Critical Chance and Damage/,
+        "$1 Critical Chance and $1 Critical Damage",
+      )
     const clauseLower = clause.toLowerCase()
     if (clauseLower.includes("squadmates")) continue
     if (clauseLower.includes("squad's companions")) continue
@@ -286,6 +345,12 @@ function parseClauseInto(
 ): void {
   let match: RegExpMatchArray
 
+  const shieldFactor = clause.match(SHIELD_FACTOR_PATTERN)
+  if (shieldFactor) {
+    const value = parseFloat(shieldFactor[1])
+    results.push({ type: "shield", value, operation: "multiply", ...cond })
+  }
+
   for (match of clause.matchAll(COLOR_TAG_PATTERN)) {
     const value = parseFloat(match[1]) * sign
     const colorTag = match[2]
@@ -306,7 +371,15 @@ function parseClauseInto(
     if (DAMAGE_TYPE_COLORS[`DT_${statName.toUpperCase()}_COLOR`]) continue
     const statType = STAT_NAME_MAP[statName]
     if (statType) {
-      results.push({ type: statType, value, operation: "percent_add", ...cond })
+      results.push({
+        type: statType,
+        value,
+        operation: "percent_add",
+        ...cond,
+        ...(statType === "fire_rate" &&
+          BOW_DOUBLED_PATTERN.test(clause) && { doubledOnBows: true }),
+        ...(/while shields are active/i.test(clause) && { needsShields: true }),
+      })
     }
   }
 
@@ -334,9 +407,6 @@ export interface SourcedStat extends ParsedStat {
   /** Limits the stat to the normal attacks or to the Incarnon Form ones;
    *  absent means every attack mode. */
   attackScope?: "normal" | "incarnon"
-  /** Combines like the weapon's innate element, not in mod slot order
-   *  (the Kuva/Tenet progenitor bonus). */
-  innate?: boolean
 }
 
 interface CollectOptions {

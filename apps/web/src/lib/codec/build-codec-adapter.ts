@@ -51,7 +51,6 @@ type ShareBase = {
   category: BrowseCategory
   buildName?: string
   hasReactor: boolean
-  helminth: Record<number, HelminthAbility>
   normalSlotCount: number
   auraSlotCount: number
   showStance: boolean
@@ -67,23 +66,18 @@ function toLinkMod({ mod, rank }: PlacedMod): LinkMod {
 
 /**
  * The editor's variants as share-link content. `base` carries the build-wide
- * fields, Helminth included, and the item's slot layout; everything else comes
- * from each variant alone, so a link decodes to what `selectVariant` shows for
- * the saved build. Guides and Alternate mods aren't carried.
+ * fields and the item's slot layout; everything else comes from each variant
+ * alone, so a link decodes to what `selectVariant` shows for the saved build.
+ * Guides and Alternate mods aren't carried.
  */
 export function buildDocFromVariants(
   base: ShareBase,
   variants: SavedVariant[],
 ): BuildDoc {
-  const [helminth] = Object.entries(base.helminth)
   return {
     itemUniqueName: base.item.uniqueName,
     itemCategory: base.category,
     hasReactor: base.hasReactor,
-    helminthAbility: helminth && {
-      slotIndex: Number(helminth[0]),
-      ability: helminth[1],
-    },
     zawComponents: base.zawComponents,
     kitgunComponents: base.kitgunComponents,
     lichBonusElement: base.lichBonusElement,
@@ -96,7 +90,8 @@ export function buildDocFromVariants(
           mod: placed && toLinkMod(placed),
         }
       }
-      const { helminth: _buildWide, ...own } = pickPerVariantData(v)
+      const { helminth, ...own } = pickPerVariantData(v)
+      const [subsumed] = Object.entries(helminth ?? {})
       return {
         id: v.id,
         label: v.label,
@@ -112,6 +107,10 @@ export function buildDocFromVariants(
           (a) => a && { uniqueName: a.arcane.uniqueName, rank: a.rank },
         ),
         shardSlots: v.shards ?? [],
+        helminthAbility: subsumed && {
+          slotIndex: Number(subsumed[0]),
+          ability: subsumed[1],
+        },
         ...own,
       }
     }),
@@ -184,8 +183,8 @@ function makeLoadoutReader(mods: Mod[], arcanes: Arcane[]) {
     v.normalSlots?.forEach((s, i) => read(normalSlotId(i), s))
 
     const helminth: Record<number, HelminthAbility> = {}
-    if (doc.helminthAbility) {
-      const { slotIndex, ability } = doc.helminthAbility
+    if (v.helminthAbility) {
+      const { slotIndex, ability } = v.helminthAbility
       helminth[slotIndex] = {
         ...ability,
         description: ability.description ?? "",

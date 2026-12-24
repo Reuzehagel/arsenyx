@@ -105,6 +105,36 @@ describe("Overframe re-sync links", () => {
     })
   })
 
+  // Seven weapons are two items under one uniqueName, told apart by category.
+  it("lists only builds of the item's category when given one", async () => {
+    const saved = [
+      { id: "b1", slug: "a", name: "A", itemCategory: "primary" },
+      { id: "b2", slug: "b", name: "B", itemCategory: "melee" },
+    ]
+    db.findMany.mockImplementation(async ({ where }) =>
+      saved.filter(
+        (b) => (where.itemCategory ?? b.itemCategory) === b.itemCategory,
+      ),
+    )
+    db.linkFind.mockResolvedValue(null)
+    const slugs = async (query: string) => {
+      const res = await imports.request(
+        `/overframe/42/targets?item=%2FV${query}`,
+      )
+      const { builds } = (await res.json()) as { builds: { slug: string }[] }
+      return builds.map((b) => b.slug)
+    }
+    expect(await slugs("&category=melee")).toEqual(["b"])
+    expect(await slugs("")).toEqual(["a", "b"])
+  })
+
+  it("rejects an unknown category", async () => {
+    const res = await imports.request(
+      "/overframe/42/targets?item=a&category=bogus",
+    )
+    expect(res.status).toBe(400)
+  })
+
   it("rejects a non-numeric Overframe id", async () => {
     const res = await imports.request("/overframe/x1/targets?item=a")
     expect(res.status).toBe(400)

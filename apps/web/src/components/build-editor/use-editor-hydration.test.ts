@@ -48,8 +48,27 @@ describe("what the editor starts from", () => {
     expect(result.buildData.focusSchool).toBe("import")
     expect(result).toMatchObject({
       buildName: "Imported",
-      guideSummary: "",
       guideDescription: "imported guide",
+    })
+  })
+
+  it("an import into a saved build keeps the name and guide it doesn't carry", () => {
+    const result = start({
+      importDraft: { data: build(false, { focusSchool: "import" }) },
+      savedBuild: {
+        ...saved(build(true)),
+        guide: {
+          summary: "saved summary",
+          description: "saved guide",
+          updatedAt: "",
+        },
+      },
+    })
+    expect(result.buildData.focusSchool).toBe("import")
+    expect(result).toMatchObject({
+      buildName: "Saved",
+      guideSummary: "saved summary",
+      guideDescription: "saved guide",
     })
   })
 

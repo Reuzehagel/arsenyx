@@ -100,7 +100,7 @@ export function WarframeStatsPanel({ stats }: { stats: WarframeStats }) {
 }
 
 export function WeaponStatsPanel({ stats }: { stats: WeaponStats }) {
-  const { attackModes, multishot } = stats
+  const { attackModes } = stats
   const showMultiple = attackModes.length > 1
   const primary = attackModes[0]
 
@@ -143,8 +143,13 @@ export function WeaponStatsPanel({ stats }: { stats: WeaponStats }) {
               inverted
             />
           )}
-          {multishot.modified > 1.001 && (
-            <StatLine label="Multishot" value={multishot} unit="x" digits={2} />
+          {primary.multishot.modified > 1.001 && (
+            <StatLine
+              label="Multishot"
+              value={primary.multishot}
+              unit="x"
+              digits={2}
+            />
           )}
           {primary.range && (
             <StatLine label="Range" value={primary.range} unit="m" digits={2} />
@@ -156,7 +161,6 @@ export function WeaponStatsPanel({ stats }: { stats: WeaponStats }) {
         <AttackModeBlock
           key={`${mode.name}-${i}`}
           mode={mode}
-          multishot={multishot.modified}
           showHeader={showMultiple}
         />
       ))}
@@ -166,13 +170,12 @@ export function WeaponStatsPanel({ stats }: { stats: WeaponStats }) {
 
 function AttackModeBlock({
   mode,
-  multishot,
   showHeader,
 }: {
   mode: AttackModeStats
-  multishot: number
   showHeader: boolean
 }) {
+  const multishot = mode.multishot.modified
   const scaledTotal: StatValue = {
     base: mode.totalDamage.base * multishot,
     modified: mode.totalDamage.modified * multishot,

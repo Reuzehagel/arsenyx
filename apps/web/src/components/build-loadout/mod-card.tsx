@@ -18,7 +18,7 @@ import {
   getSetIconUrl,
   normalizeRarity,
 } from "@/lib/mod-card-config"
-import { umbralSetMultiplier } from "@/lib/stats/warframe"
+import { setBonusMultiplier } from "@/lib/stats/set-bonus"
 import { formatStat } from "@/lib/util/format"
 import { cn } from "@/lib/util/utils"
 
@@ -49,7 +49,7 @@ function resolveBadge(
   }
 }
 
-const NUMBER_PATTERN = /(\d+(\.\d+)?)/g
+const PERCENTAGE_PATTERN = /\d+(?:\.\d+)?(?=%)/g
 
 // Frame PNGs (FrameTop/Bottom + the expanded-only Background/LowerTab) get
 // fetched cold the first time a card of a given rarity renders, which shows
@@ -138,14 +138,11 @@ function getModStats(mod: Mod, rank: number, setCount: number = 0): StatLine[] {
   const levelIndex = Math.min(rank, mod.levelStats.length - 1)
   const baseStats = mod.levelStats[levelIndex]?.stats ?? []
 
-  if (
-    mod.modSet === "/Lotus/Upgrades/Mods/Sets/Umbra/UmbraSetMod" &&
-    setCount > 1
-  ) {
-    const multiplier = umbralSetMultiplier(mod.name, setCount)
+  const multiplier = setCount > 1 ? setBonusMultiplier(mod.name, setCount) : 1
+  if (multiplier !== 1) {
     return baseStats.map((stat) => ({
       kind: "plain" as const,
-      text: stat.replace(NUMBER_PATTERN, (match) => {
+      text: stat.replace(PERCENTAGE_PATTERN, (match) => {
         const value = parseFloat(match)
         return parseFloat((value * multiplier).toFixed(1)).toString()
       }),
