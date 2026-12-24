@@ -22,6 +22,9 @@ export const DAMAGE_TYPE_STYLE: Record<
   corrosive: { text: "text-wf-corrosive", bg: "bg-wf-corrosive" },
   void: { text: "text-wf-void", bg: "bg-wf-void" },
   tau: { text: "text-wf-tau", bg: "bg-wf-tau" },
+  bind: { text: "text-wf-bind", bg: "bg-wf-bind" },
+  marrow: { text: "text-wf-marrow", bg: "bg-wf-marrow" },
+  rend: { text: "text-wf-rend", bg: "bg-wf-rend" },
 }
 
 export const DAMAGE_TYPE_ICON: Partial<Record<DamageType, string>> = {
@@ -38,4 +41,5 @@ export const DAMAGE_TYPE_ICON: Partial<Record<DamageType, string>> = {
   magnetic: "/icons/damage/MagneticSymbol.png",
   viral: "/icons/damage/ViralSymbol.png",
   corrosive: "/icons/damage/CorrosiveSymbol.png",
+  tau: "/icons/damage/SentientSymbol.png",
 }

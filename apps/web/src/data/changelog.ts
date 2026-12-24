@@ -11,6 +11,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-24",
+    changes: [
+      {
+        type: "feat",
+        description:
+          "Weapon stats now count Tau damage, from the Sensate mods and from Haalvu, which used to show 0 damage. Tau combines with a modded physical type into Bind, Marrow or Rend. If you mod for several physical types, the first one in slot order combines; that order is our best reading of the wiki, so tell us if the game disagrees.",
+      },
+      {
+        type: "fix",
+        description:
+          "Elemental damage is no longer too high on weapons that also have an Impact, Puncture or Slash mod.",
+      },
+    ],
+  },
+  {
     date: "2026-12-23",
     changes: [
       {

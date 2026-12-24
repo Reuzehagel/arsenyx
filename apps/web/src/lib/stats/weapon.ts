@@ -12,6 +12,7 @@ import type {
 import { accumulate, applyStat, round } from "./helpers"
 import {
   collectSourcedStats,
+  physicalModOrder,
   resolveConditional,
   type PlacedArcaneInput,
   type PlacedModInput,
@@ -22,10 +23,13 @@ import {
   COMBINED_ELEMENTS,
   DAMAGE_TYPE_LABELS,
   ELEMENTAL_COMBINATIONS,
+  isPhysicalType,
+  TAU_COMBINATIONS,
   type AttackModeStats,
   type DamageBreakdown,
   type DamageEntry,
   type DamageType,
+  type PhysicalType,
   type StatContribution,
   type StatType,
   type StatValue,
@@ -90,6 +94,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
     return stats.filter((s) => !s.attackScope || s.attackScope === scope)
   }
 
+  const physicalOrder = physicalModOrder(input.mods)
   const multishot = calcStat("multishot", 1, statsFor(NORMAL_ATTACK))
   const hasAttacks = Boolean(weapon.attacks && weapon.attacks.length > 0)
   const attackModes: AttackModeStats[] = []
@@ -108,6 +113,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
         },
         weapon,
         statsFor(NORMAL_ATTACK),
+        physicalOrder,
       ),
     )
   }
@@ -135,6 +141,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
           },
           weapon,
           statsFor(attack.name),
+          physicalOrder,
         ),
       )
     }
@@ -157,6 +164,7 @@ function buildAttackMode(
   src: AttackSource,
   weapon: Gun | Melee | Weapon,
   stats: SourcedStat[],
+  physicalOrder: PhysicalType[],
 ): AttackModeStats {
   const baseAdd = (type: StatType) =>
     stats.reduce(
@@ -184,7 +192,7 @@ function buildAttackMode(
   const baseDamage =
     (src.totalDamage ?? 0) + (damageScale !== 1 ? damageAdd : 0)
 
-  const breakdown = calcDamageBreakdown(damage, stats)
+  const breakdown = calcDamageBreakdown(damage, stats, physicalOrder)
   const mode: AttackModeStats = {
     name: src.name,
     totalDamage: totalDamageFromBreakdown(baseDamage, damage, breakdown),
@@ -284,6 +292,7 @@ function calcReloadTime(base: number, stats: SourcedStat[]): StatValue {
 function calcDamageBreakdown(
   baseDamage: DamageTypes,
   stats: SourcedStat[],
+  physicalOrder: PhysicalType[],
 ): DamageBreakdown {
   // Base-damage (Serration-style) multiplier + its contributors.
   const damageMods = percentOnly("damage", stats).contributions
@@ -291,10 +300,7 @@ function calcDamageBreakdown(
   const baseDamageContribs = inGroup(damageMods, "Base Damage")
 
   const physical: DamageEntry[] = []
-  const makePhysical = (
-    type: "impact" | "puncture" | "slash",
-    base: number,
-  ) => {
+  const makePhysical = (type: PhysicalType, base: number) => {
     const { contributions } = percentOnly(type, stats)
     physical.push({
       type,
@@ -311,28 +317,20 @@ function calcDamageBreakdown(
   if (baseDamage.slash) makePhysical("slash", baseDamage.slash)
 
   const innateBase: [DamageType, number][] = []
-  const innateCombined: [DamageType, number][] = []
+  const innateStandalone: [DamageType, number][] = []
   for (const [type, value] of Object.entries(baseDamage)) {
     if (!value) continue
     const t = type as DamageType
     if (BASE_ELEMENTS.includes(t)) innateBase.push([t, value])
-    else if (COMBINED_ELEMENTS.includes(t)) innateCombined.push([t, value])
+    else if (!isPhysicalType(t)) innateStandalone.push([t, value])
   }
 
-  // Innate elemental damage scales with base-damage mods (Serration etc.) and
-  // acts as the base for modded elementals on weapons with no physical damage
-  // (e.g. Balefire Charger's pure-electricity shots). Include it in
-  // totalModdedBase so elemental mod percentages have something to multiply.
-  // COMBINED elements count too: a mod's % is a share of the weapon's whole
-  // base damage, regardless of which types make it up — otherwise a
-  // pure-combined weapon (Nukor's 100% Radiation, Lizzie's Viral/Magnetic/
-  // Cold/Corrosive waves) has a zero base and every elemental mod adds nothing.
-  const innateElementalBase = [...innateBase, ...innateCombined].reduce(
-    (s, [, v]) => s + v,
-    0,
-  )
-  const totalModdedBase =
-    physical.reduce((s, e) => s + e.value, 0) + innateElementalBase * baseMult
+  // An elemental mod's % is a share of the weapon's whole base damage after
+  // base-damage mods (Serration etc.), whatever types make it up: a weapon with
+  // no physical damage (Nukor's 100% Radiation, Haalvu's Tau) still counts, and
+  // physical mods (+Slash etc.) don't raise it.
+  // https://wiki.warframe.com/w/Damage/Calculation
+  const totalModdedBase = sumDamage(baseDamage) * baseMult
 
   const elementalMods = elementSources(stats, BASE_ELEMENTS)
 
@@ -368,16 +366,17 @@ function calcDamageBreakdown(
   )
 
   // Combined-element stats from mods/rivens/arcanes (e.g. a Riven rolling
-  // +Magnetic Damage). These don't combine further, so emit them directly.
-  for (const source of elementSources(stats, COMBINED_ELEMENTS)) {
+  // +Magnetic Damage), and Tau. These don't combine with other elements, so
+  // emit them directly.
+  for (const source of elementSources(stats, [...COMBINED_ELEMENTS, "tau"])) {
     mergeElemental(
       elemental,
       makeEntry(source.type, [source], totalModdedBase, baseDamageContribs),
     )
   }
 
-  // Innate combined elementals (e.g. innate Blast on some weapons).
-  for (const [type, value] of innateCombined) {
+  // Innate combined elementals (e.g. innate Blast on some weapons), Tau, Void.
+  for (const [type, value] of innateStandalone) {
     const contribs: StatContribution[] = [...baseDamageContribs]
     contribs.unshift({
       name: "Innate",
@@ -393,7 +392,29 @@ function calcDamageBreakdown(
     })
   }
 
+  if (stats.some((s) => s.type === "tau"))
+    combineTau(physical, elemental, physicalOrder)
+
   return { physical, elemental }
+}
+
+/** Fold modded Tau into the physical type it combines with, if any: Bind,
+ *  Marrow or Rend, which are physical damage themselves. Unlike elements, a
+ *  physical type needs a mod of its own to combine. */
+function combineTau(
+  physical: DamageEntry[],
+  elemental: DamageEntry[],
+  physicalOrder: PhysicalType[],
+): void {
+  const tauIndex = elemental.findIndex((e) => e.type === "tau")
+  const type = physicalOrder.find((t) =>
+    physical.some((e) => e.type === t && e.value > 0),
+  )
+  if (tauIndex === -1 || !type) return
+  const [tau] = elemental.splice(tauIndex, 1)
+  const entry = physical.find((e) => e.type === type)!
+  mergeEntry(entry, tau)
+  entry.type = TAU_COMBINATIONS[type]
 }
 
 const contributionKey = (c: StatContribution) =>
@@ -412,6 +433,11 @@ function mergeElemental(elemental: DamageEntry[], entry: DamageEntry): void {
     elemental.push(entry)
     return
   }
+  mergeEntry(existing, entry)
+}
+
+/** Add `entry`'s damage and contributors to `existing`. */
+function mergeEntry(existing: DamageEntry, entry: DamageEntry): void {
   existing.value = round1(existing.value + entry.value)
   existing.base = round1(existing.base + entry.base)
   // Both entries start from a copy of the base-damage contributors, so a naive

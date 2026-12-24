@@ -305,6 +305,71 @@ describe("damage breakdown — innate combined-element base", () => {
   })
 })
 
+describe("Tau damage", () => {
+  const TAU = elementMod("Sensate", 90, "DT_SENTIENT_COLOR", "Tau Damage")
+  const IMPACT = elementMod("Heavy Trauma", 150, "DT_IMPACT_COLOR", "Impact")
+  const SLASH = elementMod("Fanged", 120, "DT_SLASH_COLOR", "Slash")
+  const RENDING = {
+    name: "Rending Strike",
+    levelStats: [
+      {
+        stats: [
+          "+90% <DT_SLASH_COLOR>Slash",
+          "+110% <DT_PUNCTURE_COLOR>Puncture",
+        ],
+      },
+    ],
+  } as unknown as Mod
+  const ALL_PHYSICAL = { impact: 20, puncture: 20, slash: 60 }
+
+  const breakdown = (damage: Gun["damage"], ...mods: Mod[]) => {
+    const { physical, elemental } = calculateWeaponStats({
+      weapon: makeWeapon({ damage }),
+      mods: mods.map((mod) => ({ mod, rank: 0 })),
+      arcanes: [],
+    }).attackModes[0]!.damageBreakdown
+    return Object.fromEntries(
+      [...physical, ...elemental].map((e) => [e.type, e.value]),
+    )
+  }
+
+  it("counts innate Tau, also as the base of elemental mods", () => {
+    const cold = elementMod("Cryo Rounds", 90, "DT_FREEZE_COLOR", "Cold")
+    expect(breakdown({ tau: 30 }, cold)).toEqual({ tau: 30, cold: 27 })
+  })
+
+  it("stays Tau without a mod for a physical type the weapon has", () => {
+    expect(breakdown(ALL_PHYSICAL, TAU)).toEqual({ ...ALL_PHYSICAL, tau: 90 })
+    expect(breakdown({ slash: 100 }, TAU, IMPACT)).toEqual({
+      slash: 100,
+      tau: 90,
+    })
+  })
+
+  it("combines with the modded physical type", () => {
+    // Tau is 90% of the 100 base, which the Slash mod doesn't raise.
+    expect(breakdown(ALL_PHYSICAL, TAU, SLASH)).toEqual({
+      impact: 20,
+      puncture: 20,
+      rend: 222,
+    })
+  })
+
+  it("makes Marrow in the wiki's example of several physical mods", () => {
+    expect(breakdown(ALL_PHYSICAL, RENDING, TAU, IMPACT)).toEqual({
+      impact: 50,
+      marrow: 132,
+      slash: 114,
+    })
+  })
+
+  it("skips a modded type the weapon lacks", () => {
+    expect(breakdown({ slash: 100 }, IMPACT, SLASH, TAU)).toEqual({
+      rend: 310,
+    })
+  })
+})
+
 describe("crit / status percent scaling", () => {
   // Regression: Pox/Sporothrix have a 1% base crit. The wiki per-attack
   // crit_chance is stored as a percentage (1 = 1%), so it must be used as-is.

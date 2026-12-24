@@ -2,7 +2,13 @@ import { clamp } from "@arsenyx/shared/util/math"
 import { isFlatRivenStat } from "@arsenyx/shared/warframe/rivens"
 import type { Arcane, Mod, RivenStats } from "@arsenyx/shared/warframe/types"
 
-import { type ParsedStat, type StatType, DAMAGE_TYPE_COLORS } from "./types"
+import {
+  type ParsedStat,
+  type PhysicalType,
+  type StatType,
+  DAMAGE_TYPE_COLORS,
+  isPhysicalType,
+} from "./types"
 
 type ConditionInfo =
   | { isConditional?: undefined }
@@ -172,6 +178,28 @@ export function parseModStats({ mod, rank }: PlacedModInput): ParsedStat[] {
   return mod.rivenStats
     ? parseRivenStats(mod.rivenStats)
     : parseLevelStats(mod, rank)
+}
+
+/**
+ * The physical types `mods` (in slot order) add, in the order they compete
+ * for Tau: the first one the weapon has is the one that combines.
+ *
+ * UNCONFIRMED in-game. The wiki only says the type must be "in the correct
+ * position", with one example: Rending Strike (Slash, Puncture), Sensate
+ * Strike, Heavy Trauma (Impact) makes Marrow. This reads that as the first mod
+ * winning, with a mod's own stats applied bottom to top as on rivens.
+ * https://wiki.warframe.com/w/Damage/Tau_Damage
+ */
+export function physicalModOrder(mods: PlacedModInput[]): PhysicalType[] {
+  const order = mods.flatMap((placed) => {
+    const types = parseModStats(placed)
+      .filter((s) => s.operation === "percent_add")
+      .map((s) => s.type)
+      .filter(isPhysicalType)
+    // parseRivenStats already reads rivens bottom to top.
+    return placed.mod.rivenStats ? types : types.reverse()
+  })
+  return [...new Set(order)]
 }
 
 /** Parse stat effects from a placed arcane (same levelStats shape as mods). */

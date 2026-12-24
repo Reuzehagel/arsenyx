@@ -82,6 +82,9 @@ body {
   --color-wf-corrosive: #93c203;
   --color-wf-void: #15c8ab;
   --color-wf-tau: #f06666;
+  --color-wf-bind: #d5d5d5;
+  --color-wf-marrow: #d5d5d5;
+  --color-wf-rend: #d5d5d5;
 
   /* Warframe mod rarity border colors */
   --color-wf-rarity-common: oklch(0.555 0.163 67.059);

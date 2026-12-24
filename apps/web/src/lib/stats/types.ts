@@ -34,6 +34,7 @@ export type StatType =
   | "magnetic"
   | "viral"
   | "corrosive"
+  | "tau"
   | "tau_resistance"
   | "status_duration"
   | "damage_vs_grineer"
@@ -49,7 +50,12 @@ export type StatType =
   | "slide_attack"
   | "channeling"
 
-export type DamageType = keyof DamageTypes
+export type PhysicalType = "impact" | "puncture" | "slash"
+
+/** Tau + a physical type. No weapon has these innately. */
+type TauCombination = "bind" | "marrow" | "rend"
+
+export type DamageType = keyof DamageTypes | TauCombination
 
 /** `base_add` raises the weapon's base value before mods multiply it
  *  (Incarnon "+X Base …" perks). */
@@ -164,6 +170,15 @@ export const ELEMENTAL_COMBINATIONS: Record<string, DamageType> = {
   "toxin+electricity": "corrosive",
 }
 
+export const TAU_COMBINATIONS: Record<PhysicalType, TauCombination> = {
+  impact: "bind",
+  puncture: "marrow",
+  slash: "rend",
+}
+
+export const isPhysicalType = (type: string): type is PhysicalType =>
+  Object.hasOwn(TAU_COMBINATIONS, type)
+
 export const BASE_ELEMENTS: DamageType[] = [
   "heat",
   "cold",
@@ -196,4 +211,7 @@ export const DAMAGE_TYPE_LABELS: Record<DamageType, string> = {
   corrosive: "Corrosive",
   void: "Void",
   tau: "Tau",
+  bind: "Bind",
+  marrow: "Marrow",
+  rend: "Rend",
 }
