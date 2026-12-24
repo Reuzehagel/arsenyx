@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
 import { LogIn } from "lucide-react"
-import { lazy, Suspense, useState } from "react"
+import { useState } from "react"
 
 import { Link } from "@/components/link"
 import { openReportDialog } from "@/components/report-dialog"
+import type { SettingsDialog as SettingsDialogType } from "@/components/settings-dialog"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -18,19 +19,21 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { UserAvatar } from "@/components/user-avatar"
 import { authClient } from "@/lib/auth-client"
+import { showAppUpdateToast } from "@/lib/hooks/use-app-update"
 import { myOrgsQuery } from "@/lib/queries/org-query"
-
-const loadSettingsDialog = () => import("@/components/settings-dialog")
-const SettingsDialog = lazy(() =>
-  loadSettingsDialog().then((m) => ({ default: m.SettingsDialog })),
-)
 
 export function UserMenu() {
   const { data: session, isPending } = authClient.useSession()
   const navigate = useNavigate()
   const [settingsOpen, setSettingsOpen] = useState(false)
-  // Stays true after the first open, so closing still animates.
-  const [settingsLoaded, setSettingsLoaded] = useState(false)
+  // Not `lazy()`: a failed load there replaces the whole page with an error.
+  const [SettingsDialog, setSettingsDialog] = useState<
+    typeof SettingsDialogType | null
+  >(null)
+  const loadSettings = () =>
+    import("@/components/settings-dialog").then((m) =>
+      setSettingsDialog(() => m.SettingsDialog),
+    )
 
   if (isPending) {
     return <Skeleton className="size-8 rounded-full" />
@@ -64,13 +67,8 @@ export function UserMenu() {
     <>
       <DropdownMenu
         onOpenChange={(open) => {
-          if (!open) return
-          // Mounted (closed) before the click, or React holds back the lazy
-          // dialog's first render for 300 ms. A failed load waits for the click.
-          loadSettingsDialog().then(
-            () => setSettingsLoaded(true),
-            () => {},
-          )
+          // A head start on the click, which retries and reports a failure.
+          if (open) loadSettings().catch(() => {})
         }}
       >
         <DropdownMenuTrigger
@@ -105,10 +103,13 @@ export function UserMenu() {
             My Bookmarks
           </DropdownMenuItem>
           <DropdownMenuItem
-            onClick={() => {
-              setSettingsLoaded(true)
-              setSettingsOpen(true)
-            }}
+            // The file is gone when a deploy replaced it after this tab loaded.
+            onClick={() =>
+              loadSettings().then(
+                () => setSettingsOpen(true),
+                showAppUpdateToast,
+              )
+            }
           >
             Settings
           </DropdownMenuItem>
@@ -128,14 +129,12 @@ export function UserMenu() {
           <DropdownMenuItem onClick={onSignOut}>Sign out</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {settingsLoaded ? (
-        <Suspense fallback={null}>
-          <SettingsDialog
-            user={user}
-            open={settingsOpen}
-            onOpenChange={setSettingsOpen}
-          />
-        </Suspense>
+      {SettingsDialog ? (
+        <SettingsDialog
+          user={user}
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+        />
       ) : null}
     </>
   )
