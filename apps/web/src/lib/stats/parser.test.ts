@@ -55,7 +55,12 @@ describe("parseStatString parenthetical notes", () => {
   it("Vigilante Fervor parses +45% Fire Rate", () => {
     const stats = parseStatString("+45% Fire Rate (x2 for Bows)")
     expect(stats).toEqual([
-      { type: "fire_rate", value: 45, operation: "percent_add" },
+      {
+        type: "fire_rate",
+        value: 45,
+        operation: "percent_add",
+        doubledOnBows: true,
+      },
     ])
   })
 })

@@ -118,6 +118,7 @@ export interface Weapon extends BaseItem {
   disposition?: number
   noise?: "Alarming" | "Silent"
   trigger?: string
+  modPools?: string[]
   attacks?: Attack[]
   polarities?: string[]
   // Atmospheric (Archgun Deployer) damage profile, set only when it differs

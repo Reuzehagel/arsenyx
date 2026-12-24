@@ -121,6 +121,7 @@ const CONDITIONAL_PATTERNS = [
   /\bagainst\b/i,
 ]
 
+const BOW_DOUBLED_PATTERN = /\(x2 for Bows\)/i
 const STACK_PATTERN = /stacks? up to (\d+(?:\.\d+)?)(%)?/i
 const FIRST_PERCENT_PATTERN = /(\d+(?:\.\d+)?)\s*%/
 
@@ -186,8 +187,14 @@ export function parseArcaneStats({
 
 /** Range, Punch Through, Combo Duration and Initial Combo roll as flat
  *  additions (+1.2 Range = +1.2 m), not percentages of base. */
-function rivenOp(stat: string): ParsedStat["operation"] {
-  return isFlatRivenStat(stat) ? "flat_add" : "percent_add"
+function rivenStatTraits(
+  stat: string,
+): Pick<ParsedStat, "operation" | "doubledOnBows"> {
+  return {
+    operation: isFlatRivenStat(stat) ? "flat_add" : "percent_add",
+    // The game's riven text reads "Fire Rate (x2 for Bows)".
+    ...(stat === "Fire Rate" && { doubledOnBows: true }),
+  }
 }
 
 /** Spliced riven stats (Update 44.1) the engine models. Kept riven-only rather
@@ -219,12 +226,12 @@ function parseRivenStats(rivenStats: RivenStats): ParsedStat[] {
     const p = rivenStats.positives[i]!
     const mapped = mapRivenStat(p.stat)
     if (!mapped) continue
-    out.push({ type: mapped, value: p.value, operation: rivenOp(p.stat) })
+    out.push({ type: mapped, value: p.value, ...rivenStatTraits(p.stat) })
   }
   for (const n of rivenStats.negatives) {
     const mapped = mapRivenStat(n.stat)
     if (!mapped) continue
-    out.push({ type: mapped, value: n.value, operation: rivenOp(n.stat) })
+    out.push({ type: mapped, value: n.value, ...rivenStatTraits(n.stat) })
   }
   return out
 }
@@ -314,7 +321,14 @@ function parseClauseInto(
     if (DAMAGE_TYPE_COLORS[`DT_${statName.toUpperCase()}_COLOR`]) continue
     const statType = STAT_NAME_MAP[statName]
     if (statType) {
-      results.push({ type: statType, value, operation: "percent_add", ...cond })
+      results.push({
+        type: statType,
+        value,
+        operation: "percent_add",
+        ...cond,
+        ...(statType === "fire_rate" &&
+          BOW_DOUBLED_PATTERN.test(clause) && { doubledOnBows: true }),
+      })
     }
   }
 

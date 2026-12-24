@@ -23,6 +23,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Mods that only work when aiming, like Argon Scope, Bladed Rounds and Galvanized Scope, now count when Max stacks is on. So do Arcane Blessing, Arcane Tanker and Arcane Ultimatum.",
       },
+      {
+        type: "fix",
+        description:
+          "Fire rate mods and Rivens count double on bows, as their text says, and magazine mods no longer change a bow's magazine.",
+      },
     ],
   },
   {

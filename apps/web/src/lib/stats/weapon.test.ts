@@ -573,3 +573,31 @@ describe("pellets", () => {
     expect(modeWith(HEK, hells).multishot.modified).toBe(15.4)
   })
 })
+
+describe("bows", () => {
+  const SPEED_TRIGGER = textMod("Speed Trigger", "+60% Fire Rate (x2 for Bows)")
+  const RIVEN = {
+    name: "Riven Mod",
+    rivenStats: {
+      positives: [{ stat: "Fire Rate", value: 50 }],
+      negatives: [],
+    },
+  } as unknown as Mod
+
+  it("doubles mods and rivens marked (x2 for Bows)", () => {
+    const bow = { fireRate: 1, modPools: ["Rifle", "Bow"] }
+    expect(modeWith(bow, SPEED_TRIGGER).fireRate.modified).toBe(2.2)
+    expect(modeWith(bow, RIVEN).fireRate.modified).toBe(2)
+  })
+
+  it("ignores magazine mods", () => {
+    const bow = { magazineSize: 1, modPools: ["Rifle", "Bow"] }
+    const mod = textMod("Tainted Mag", "+66% Magazine Capacity")
+    expect(modeWith(bow, mod).magazineSize!.modified).toBe(1)
+  })
+
+  it("leaves other weapons alone", () => {
+    const rifle = { fireRate: 1, modPools: ["Rifle"] }
+    expect(modeWith(rifle, SPEED_TRIGGER).fireRate.modified).toBe(1.6)
+  })
+})

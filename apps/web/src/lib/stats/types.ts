@@ -61,6 +61,8 @@ export interface ParsedStat {
   operation: StatOperation
   isConditional?: boolean
   maxStacks?: number
+  /** The mod text says "(x2 for Bows)". */
+  doubledOnBows?: boolean
 }
 
 export interface StatContribution {

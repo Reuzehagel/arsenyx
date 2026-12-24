@@ -76,6 +76,11 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
   const weapon = applyDeploymentContext(input.weapon, input.deploymentContext)
   const stats = collectSourcedStats(input.mods, input.arcanes, {
     showMaxStacks: input.showMaxStacks,
+  }).flatMap((s) => {
+    if (!isBow(weapon)) return s
+    // Bows shoot from their reserve, so magazine mods do nothing.
+    if (s.type === "magazine_size") return []
+    return s.doubledOnBows ? { ...s, value: s.value * 2 } : s
   })
   if (input.lichBonusElement) {
     stats.push(lichBonusStat(input.lichBonusElement))
@@ -603,6 +608,10 @@ function makeEntry(
     ],
   }
 }
+
+/** Artemis Bow is an "Exalted Weapon" that takes bow mods. */
+const isBow = (weapon: Gun | Melee | Weapon) =>
+  weapon.modPools?.includes("Bow") ?? false
 
 export function sumDamage(d: DamageTypes): number {
   let sum = 0
