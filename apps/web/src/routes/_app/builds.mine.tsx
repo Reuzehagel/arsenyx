@@ -13,7 +13,7 @@ const list = buildsListRoute("updated")
 
 export const Route = createFileRoute("/_app/builds/mine")({
   head: () => pageSeo("/builds/mine"),
-  beforeLoad: () => requireUser(),
+  beforeLoad: ({ location }) => requireUser(location.href),
   ...list.routeOptions,
   loader: ({ context, deps }) =>
     context.queryClient.ensureQueryData(myBuildsQuery(deps)),

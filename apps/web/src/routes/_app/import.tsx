@@ -56,7 +56,7 @@ export const Route = createFileRoute("/_app/import")({
     search.paste === 1 || search.paste === "1" ? { paste: true } : {},
   // Import feeds the sign-in-only editor/save flow, and the API endpoints are
   // auth-gated — bounce anon users to sign-in instead of letting them hit a 401.
-  beforeLoad: () => requireUser(),
+  beforeLoad: ({ location }) => requireUser(location.href),
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(itemsIndexQuery),
