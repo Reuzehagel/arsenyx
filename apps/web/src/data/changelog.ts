@@ -57,6 +57,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Dragging the Riven card onto a slot asks for its stats, and dropping a mod on the slot you're picking an Alternate for sets the Alternate.",
       },
+      {
+        type: "fix",
+        description:
+          "Search in the command palette puts an exact item name first, and Enter opens what you typed even if you type fast.",
+      },
     ],
   },
   {

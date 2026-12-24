@@ -40,6 +40,8 @@ import { itemsIndexQuery } from "@/lib/queries/items-index-query"
 
 type ItemEntry = BrowseItem & { categoryLabel: string }
 
+const MAX_ITEMS = 10
+
 export function CommandPalette({
   open,
   onOpenChange,
@@ -80,22 +82,22 @@ export function CommandPalette({
     [items],
   )
 
-  // Searchable text per item, aligned by index with `entries`. Folding in
-  // displayClass lets a class term ("excalibur umbra") match alongside the name.
-  const haystack = useMemo(
-    () =>
-      entries.map((it) =>
-        it.displayClass ? `${it.name} ${it.displayClass}` : it.name,
-      ),
-    [entries],
-  )
+  // Names rank on their own: with the class in the text, "Rhino" finds Rhino
+  // Prime first. Matches that need the class ("shotgun") follow.
+  const searchItems = useMemo(() => {
+    const names = entries.map((it) => it.name)
+    const withClass = entries.map((it) =>
+      it.displayClass ? `${it.name} ${it.displayClass}` : it.name,
+    )
+    return (q: string): ItemEntry[] =>
+      [...new Set([...fuzzyRank(names, q), ...fuzzyRank(withClass, q)])]
+        .slice(0, MAX_ITEMS)
+        .map((i) => entries[i])
+  }, [entries])
 
-  const filteredItems = useMemo<ItemEntry[]>(
-    () =>
-      fuzzyRank(haystack, debouncedQuery)
-        .slice(0, 10)
-        .map((i) => entries[i]),
-    [entries, haystack, debouncedQuery],
+  const filteredItems = useMemo(
+    () => searchItems(debouncedQuery),
+    [searchItems, debouncedQuery],
   )
 
   useEffect(() => {
@@ -113,6 +115,15 @@ export function CommandPalette({
     onOpenChange(false)
     fn()
   }
+  const openItem = (item: ItemEntry) =>
+    go(() =>
+      navigate({
+        to: "/browse/$category/$slug",
+        params: { category: item.category, slug: item.slug },
+      }),
+    )
+  const searchBuilds = (q: string) =>
+    go(() => navigate({ to: "/builds", search: { q } }))
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -137,6 +148,22 @@ export function CommandPalette({
             placeholder="Search items or pages…"
             value={query}
             onValueChange={setQuery}
+            onKeyDown={(e) => {
+              // Enter inside the debounce would open a row of the old list, so
+              // it acts on what's typed instead.
+              const live = query.trim()
+              if (
+                e.key !== "Enter" ||
+                e.nativeEvent.isComposing ||
+                live === debouncedQuery
+              )
+                return
+              e.preventDefault()
+              if (!live) return
+              const first = searchItems(live)[0]
+              if (first) openItem(first)
+              else searchBuilds(live)
+            }}
           />
           <CommandList>
             <CommandEmpty>No results.</CommandEmpty>
@@ -194,14 +221,7 @@ export function CommandPalette({
                   <ItemRow
                     key={item.slug}
                     item={item}
-                    onSelect={() =>
-                      go(() =>
-                        navigate({
-                          to: "/browse/$category/$slug",
-                          params: { category: item.category, slug: item.slug },
-                        }),
-                      )
-                    }
+                    onSelect={() => openItem(item)}
                   />
                 ))}
               </CommandGroup>
@@ -213,14 +233,7 @@ export function CommandPalette({
                 <CommandGroup heading="Actions">
                   <CommandItem
                     value="action:builds"
-                    onSelect={() =>
-                      go(() =>
-                        navigate({
-                          to: "/builds",
-                          search: { q: debouncedQuery },
-                        }),
-                      )
-                    }
+                    onSelect={() => searchBuilds(debouncedQuery)}
                   >
                     <Hammer />
                     <span>Search all builds for "{debouncedQuery}"</span>
