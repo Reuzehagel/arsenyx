@@ -332,7 +332,7 @@ export function foldRevisions(
   const revertFor = (newest: RevisionRow) => {
     if (newest.kind !== "EDITED") return undefined
     const snap = rows
-      .slice(next - group.length)
+      .slice(next - 1)
       .find((r) => r.kind === "EDITED" && snapshotIds.has(r.id))
     return snap && { id: snap.id, at: snap.createdAt.toISOString() }
   }
