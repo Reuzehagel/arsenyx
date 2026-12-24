@@ -66,7 +66,7 @@ admin.get("/users", adminSearchLimit, async (c) => {
   const [rows, total] = await Promise.all([
     prisma.user.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       skip: dir.skip,
       take: dir.limit,
       select: {
@@ -201,7 +201,7 @@ admin.get("/orgs", adminSearchLimit, async (c) => {
   const [rows, total] = await Promise.all([
     prisma.organization.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       skip: dir.skip,
       take: dir.limit,
       select: orgDirectorySelect(true),

@@ -238,7 +238,7 @@ orgs.get("/public", async (c) => {
       where,
       // Verified (trusted) orgs lead the directory; within each group, newest
       // first.
-      orderBy: [{ verified: "desc" }, { createdAt: "desc" }],
+      orderBy: [{ verified: "desc" }, { createdAt: "desc" }, { id: "asc" }],
       skip: dir.skip,
       take: dir.limit,
       select: orgDirectorySelect({ where: ORG_PUBLIC_BUILD }),
