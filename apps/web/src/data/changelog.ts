@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          '"Reduce forma" is up to three times faster, so the page freezes for less time.',
+      },
+      {
+        type: "fix",
+        description:
           "Filtering, sorting, searching, and paging on My Builds and Bookmarks responds faster: the list no longer waits for a sign-in check first.",
       },
       {
