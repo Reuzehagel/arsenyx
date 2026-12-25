@@ -21,6 +21,21 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Pages show up a little sooner on slow connections: they no longer wait for the Settings window and the Browse filters to download.",
+      },
+      {
+        type: "fix",
+        description:
+          "The home page, the builds list and build pages open faster, most of all on a first visit.",
+      },
+      {
+        type: "fix",
+        description:
+          "Opening the site just after an update could leave it blank on every later visit. It now loads again on the next visit.",
+      },
+      {
+        type: "fix",
+        description:
           "Embedded builds load faster: the game data they need now downloads alongside the build instead of after it.",
       },
       {
