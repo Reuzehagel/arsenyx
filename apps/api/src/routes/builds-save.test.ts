@@ -291,16 +291,14 @@ describe("savedBuild", () => {
     const sent = { ...edit, ...changes }
     db.findBuild.mockResolvedValue(row)
     expect((await send("PATCH", "/abc", sent)).status).toBe(200)
-    const { buildGuide, ...columns } = saved().columns
+    const { columns, guide: written } = saved()
     const updatedAt = new Date()
     const before = read(row)
     const after = read({
       ...row,
       ...columns,
       updatedAt,
-      ...(buildGuide && {
-        buildGuide: { ...buildGuide.upsert.update, updatedAt },
-      }),
+      ...(written && { buildGuide: { ...written.update, updatedAt } }),
     })
     return { before, after, shown: savedBuild(before, sent) }
   }
