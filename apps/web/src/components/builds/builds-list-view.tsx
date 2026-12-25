@@ -121,6 +121,8 @@ export function BuildsListView({
         }
       />
 
+      {/* The cards are h3s. Without a title, the caller has its own h2. */}
+      {title ? <h2 className="sr-only">Results</h2> : null}
       <Results
         query={query}
         page={page}

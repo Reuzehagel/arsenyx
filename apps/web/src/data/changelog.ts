@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-25",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Screen readers announce the sort menu's name on Builds and Browse, and the lists have a heading to jump to.",
+      },
+    ],
+  },
+  {
     date: "2026-12-24",
     changes: [
       {
