@@ -1,7 +1,11 @@
 import { getItemUrl } from "@arsenyx/shared/seo/site"
 import type { BrowseItem } from "@arsenyx/shared/warframe/types"
 import { useQuery } from "@tanstack/react-query"
-import { createFileRoute, Link as RouterLink } from "@tanstack/react-router"
+import {
+  ClientOnly,
+  createFileRoute,
+  Link as RouterLink,
+} from "@tanstack/react-router"
 import { ArrowRight, Search } from "lucide-react"
 import type { ReactNode } from "react"
 
@@ -47,8 +51,10 @@ function Home() {
     <>
       <Masthead />
       <div className="wrap flex flex-col gap-14 pt-10 pb-20 md:gap-16">
-        <MostViewedBuilds />
-        <RecentItems />
+        <ClientOnly>
+          <MostViewedBuilds />
+          <RecentItems />
+        </ClientOnly>
       </div>
     </>
   )
@@ -117,6 +123,8 @@ function Masthead() {
             <img
               src={getImageUrl(frame.imageName)}
               alt=""
+              // Hidden on phones, where only a lazy image isn't downloaded.
+              loading="lazy"
               fetchPriority="high"
               draggable={false}
               className="size-56 object-contain"

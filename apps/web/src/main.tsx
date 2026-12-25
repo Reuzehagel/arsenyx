@@ -13,6 +13,7 @@ import { apiErrorMessage } from "@/lib/util/api-client"
 import { dropEarlyResponseOnLeave } from "@/lib/util/early-api"
 import { STORAGE_KEYS, storageGet, storageSet } from "@/lib/util/storage"
 
+import { PAGE_FRAME_ATTR } from "./page-frames"
 import { routeTree } from "./routeTree.gen"
 import "@/styles/globals.css"
 
@@ -98,12 +99,24 @@ declare module "@tanstack/react-query" {
   }
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    <ThemeProvider>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    </ThemeProvider>
-  </React.StrictMode>,
-)
+const container = document.getElementById("root")!
+
+function render() {
+  ReactDOM.createRoot(container).render(
+    <React.StrictMode>
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </ThemeProvider>
+    </React.StrictMode>,
+  )
+}
+
+// React's first commit empties the container, and the router renders nothing
+// until the page's loader is done. So with a page frame on screen, load first:
+// the finished page then replaces it in one step. Not a top-level `await`: with
+// one, the bundler splits the app into three times as many files.
+if (container.querySelector(`[${PAGE_FRAME_ATTR}]`))
+  void router.load().catch(console.error).then(render)
+else render()
