@@ -52,7 +52,11 @@ import {
   trimToMax,
   type Unchecked,
 } from "../lib/validate"
-import { enforceAnonSearchLimit, rateLimitUser } from "../middleware/rate-limit"
+import {
+  enforceAnonSearchLimit,
+  enforceUserLimit,
+  rateLimitUser,
+} from "../middleware/rate-limit"
 import { deleteBuild } from "./_build-deletions"
 import {
   DETAIL_INCLUDE,
@@ -198,12 +202,19 @@ async function createBuild(
   throw httpError(500, "slug_collision")
 }
 
-/** Writes an accepted edit with its EDITED log entry in the same statement, so
- *  a save can never land without one, then refreshes every snapshot showing the
- *  build. */
+/** Prisma's default 2 s to begin and 5 s in total fail a save on a slow link,
+ *  or one waiting for a locked row. */
+const SAVE_TX_LIMITS = { maxWait: 15_000, timeout: 15_000 }
+
+/** Writes an accepted edit and its EDITED log entry in one transaction, so a
+ *  save can never land without one, then refreshes every snapshot showing the
+ *  build. As separate operations: nested in the update, Prisma would add a
+ *  read-back and a guide lookup, each a round trip the author waits for. */
 async function saveEdit(
   c: Context,
-  id: string,
+  // Read with AFFECTED_SELECT before the write: a read after the commit could
+  // fail and 500 a save that already landed.
+  build: { id: string; slug: string; partnerBuilds: { slug: string }[] },
   patch: BuildPatch,
   revision: {
     editorId: string
@@ -212,26 +223,42 @@ async function saveEdit(
     snapshot?: BuildSnapshot
   },
 ) {
-  const { partnerBuilds, ...result } = await prisma.build.update({
-    where: { id },
-    data: {
-      ...toBuildUpdate(patch),
-      revisions: {
-        create: {
+  const { id, slug } = build
+  const { guide } = patch
+  await prisma.$transaction(
+    [
+      // First: it locks the row, and a build deleted since the read is a 404.
+      prisma.build.update({
+        where: { id },
+        data: toBuildUpdate(patch),
+        select: { id: true },
+      }),
+      ...(guide
+        ? [
+            prisma.buildGuide.upsert({
+              where: { buildId: id },
+              create: { ...guide, buildId: id },
+              update: guide,
+              select: { id: true },
+            }),
+          ]
+        : []),
+      prisma.buildRevision.create({
+        data: {
           ...revision,
+          buildId: id,
           kind: "EDITED",
           changes: revision.changes as unknown as InputJsonValue,
           snapshot: revision.snapshot as InputJsonValue | undefined,
         },
-      },
-    },
-    // Partner slugs come back from the update itself: a separate read after
-    // the commit could fail and 500 a save that already landed.
-    select: { id: true, ...AFFECTED_SELECT },
-  })
+        select: { id: true },
+      }),
+    ],
+    SAVE_TX_LIMITS,
+  )
   pruneRevisions(id)
-  invalidateBuilds(c, affectedSlugs({ ...result, partnerBuilds }))
-  return result
+  invalidateBuilds(c, affectedSlugs(build))
+  return { id, slug }
 }
 
 builds.post("/", rateLimitUser("mutate"), async (c) => {
@@ -301,26 +328,33 @@ builds.post("/", rateLimitUser("mutate"), async (c) => {
   return c.json(created, 201)
 })
 
-builds.patch("/:slug", rateLimitUser("mutate"), async (c) => {
+builds.patch("/:slug", async (c) => {
   const user = await requireUser(c)
 
-  const found = await prisma.build.findUnique({
-    where: { slug: c.req.param("slug") },
-    // buildData is pulled (5-80 KB) so the revision written below can diff
-    // against it. PATCH is rare next to reads, and there is no other way to
-    // know what changed — the client sends the whole document, not a patch.
-    select: {
-      id: true,
-      userId: true,
-      organizationId: true,
-      organizationSince: true,
-      // Everything a snapshot keeps (org builds store one per editing
-      // session), which includes the guide: the editor sends `guide` on
-      // every save whether or not it changed, so "was the guide edited" is
-      // answered by comparing content.
-      ...SNAPSHOT_SELECT,
-    },
-  })
+  // Side by side to save the author a round trip; a refusal still wins over
+  // whatever the read finds.
+  const [limited, found] = await Promise.all([
+    enforceUserLimit(c, "mutate", user.id),
+    prisma.build.findUnique({
+      where: { slug: c.req.param("slug") },
+      // buildData is pulled (5-80 KB) so the revision written below can diff
+      // against it. PATCH is rare next to reads, and there is no other way to
+      // know what changed — the client sends the whole document, not a patch.
+      select: {
+        id: true,
+        userId: true,
+        organizationId: true,
+        organizationSince: true,
+        ...AFFECTED_SELECT,
+        // Everything a snapshot keeps (org builds store one per editing
+        // session), which includes the guide: the editor sends `guide` on
+        // every save whether or not it changed, so "was the guide edited" is
+        // answered by comparing content.
+        ...SNAPSHOT_SELECT,
+      },
+    }),
+  ])
+  if (limited) return limited
   const existing = await requireMutable(found, user.id)
 
   const b: Unchecked<BuildUpdateRequest> = await parseJsonBody(c)
@@ -391,11 +425,11 @@ builds.patch("/:slug", rateLimitUser("mutate"), async (c) => {
     patch.itemImageName = b.itemImageName
   }
   const guide = parseGuide(b.guide)
-  // Writing the guide costs two more round trips inside the save, and the
+  // Writing the guide costs one more round trip inside the save, and the
   // editor sends it whether or not it changed.
   if (guide && guideChanged(existing.buildGuide, guide)) patch.guide = guide
 
-  const result = await saveEdit(c, existing.id, patch, {
+  const result = await saveEdit(c, existing, patch, {
     editorId: user.id,
     note: trimToMax(b.revisionNote, MAX_REVISION_NOTE),
     changes: describeEdit(existing, patch),
@@ -437,6 +471,7 @@ builds.post(
         userId: true,
         organizationId: true,
         organizationSince: true,
+        ...AFFECTED_SELECT,
         ...SNAPSHOT_SELECT,
       },
     })
@@ -460,7 +495,7 @@ builds.post(
         (ch) => ch.label !== NO_CHANGES_LABEL && ch.label !== UPDATED_LABEL,
       ),
     ]
-    const result = await saveEdit(c, existing.id, patch, {
+    const result = await saveEdit(c, existing, patch, {
       editorId: user.id,
       changes,
       snapshot: snapshotOf(existing),

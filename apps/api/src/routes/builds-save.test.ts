@@ -8,7 +8,8 @@ import { builds } from "./builds"
 
 const db = vi.hoisted(() => ({
   findBuild: vi.fn(),
-  updateBuild: vi.fn(),
+  transaction: vi.fn(),
+  limit: vi.fn(),
   lastRevision: vi.fn(),
   role: vi.fn(),
 }))
@@ -17,11 +18,21 @@ vi.mock("../auth", () => ({
 }))
 vi.mock("../middleware/rate-limit", () => ({
   rateLimitUser: () => async (_c: unknown, next: () => Promise<void>) => next(),
+  enforceUserLimit: db.limit,
 }))
+// A write outside $transaction does nothing, as with Prisma's lazy promises.
 vi.mock("../db", () => ({
   prisma: {
-    build: { findUnique: db.findBuild, update: db.updateBuild },
-    buildRevision: { findFirst: db.lastRevision },
+    $transaction: db.transaction,
+    build: {
+      findUnique: db.findBuild,
+      update: (args: unknown) => ({ build: args }),
+    },
+    buildGuide: { upsert: (args: unknown) => ({ guide: args }) },
+    buildRevision: {
+      findFirst: db.lastRevision,
+      create: (args: unknown) => ({ revision: args }),
+    },
     organizationMember: { findUnique: db.role },
   },
   sometimesInBackground: () => {},
@@ -33,6 +44,8 @@ vi.mock("./_build-snapshot", async (orig) => ({
 
 const orgBuild = {
   id: "b1",
+  slug: "abc",
+  partnerBuilds: [{ slug: "partner" }],
   userId: "author",
   organizationId: "org1",
   organizationSince: null,
@@ -55,20 +68,26 @@ const send = (method: string, path: string, body: unknown = {}) =>
     body: JSON.stringify(body),
   })
 
-/** The data the save wrote, with its revision pulled out. */
+/** What the save wrote, in its one transaction. */
 function saved() {
-  const { revisions, ...columns } = db.updateBuild.mock.calls[0][0].data
-  return { columns, revision: revisions.create }
+  expect(db.transaction).toHaveBeenCalledTimes(1)
+  const writes = db.transaction.mock.calls[0][0]
+  // First, so a build deleted since the read is a 404, not a broken reference.
+  expect(writes[0]).toHaveProperty("build")
+  const ops = Object.assign({}, ...writes)
+  expect(ops.build.where).toEqual({ id: "b1" })
+  expect(ops.revision.data.buildId).toBe("b1")
+  return {
+    columns: ops.build.data,
+    guide: ops.guide,
+    revision: ops.revision.data,
+  }
 }
 
 beforeEach(() => {
   vi.resetAllMocks()
   db.findBuild.mockResolvedValue(orgBuild)
-  db.updateBuild.mockResolvedValue({
-    id: "b1",
-    slug: "abc",
-    partnerBuilds: [{ slug: "partner" }],
-  })
+  db.limit.mockResolvedValue(null)
   db.role.mockResolvedValue({ role: "ADMIN" })
 })
 
@@ -102,7 +121,17 @@ describe("PATCH /builds/:slug", () => {
     const res = await send("PATCH", "/abc", { name: "New name" })
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: "forbidden" })
-    expect(db.updateBuild).not.toHaveBeenCalled()
+    expect(db.transaction).not.toHaveBeenCalled()
+  })
+
+  it("refuses a rate-limited author before saying whether the build exists", async () => {
+    db.limit.mockResolvedValue(
+      Response.json({ error: "rate_limited" }, { status: 429 }),
+    )
+    db.findBuild.mockResolvedValue(null)
+    const res = await send("PATCH", "/abc", { name: "New name" })
+    expect(res.status).toBe(429)
+    expect(db.transaction).not.toHaveBeenCalled()
   })
 
   // The editor sends `guide` on every save, changed or not.
@@ -123,8 +152,9 @@ describe("PATCH /builds/:slug", () => {
     db.findBuild.mockResolvedValue({ ...orgBuild, buildGuide })
     const res = await send("PATCH", "/abc", { name: "New name", guide })
     expect(res.status).toBe(200)
-    const { columns, revision } = saved()
+    const { columns, guide: written, revision } = saved()
     expect(columns).toEqual({ name: "New name" })
+    expect(written).toBeUndefined()
     expect(revision.changes).toMatchObject([{ label: "Renamed" }])
   })
 
@@ -147,14 +177,16 @@ describe("PATCH /builds/:slug", () => {
     ["clear", stored, { summary: "", description: " " }, empty, false],
   ])(
     "writes and logs a changed guide: %s",
-    async (_name, buildGuide, guide, written, hasGuide) => {
+    async (_name, buildGuide, sent, written, hasGuide) => {
       db.findBuild.mockResolvedValue({ ...orgBuild, buildGuide })
-      const res = await send("PATCH", "/abc", { guide })
+      const res = await send("PATCH", "/abc", { guide: sent })
       expect(res.status).toBe(200)
-      const { columns, revision } = saved()
-      expect(columns).toEqual({
-        hasGuide,
-        buildGuide: { upsert: { create: written, update: written } },
+      const { columns, guide, revision } = saved()
+      expect(columns).toEqual({ hasGuide })
+      expect(guide).toMatchObject({
+        where: { buildId: "b1" },
+        create: { ...written, buildId: "b1" },
+        update: written,
       })
       expect(revision.changes).toEqual([{ op: "info", label: "Guide updated" }])
     },
@@ -191,6 +223,6 @@ describe("POST /builds/:slug/revisions/:id/revert", () => {
     const res = await send("POST", "/abc/revisions/r1/revert")
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: "org_admin_only" })
-    expect(db.updateBuild).not.toHaveBeenCalled()
+    expect(db.transaction).not.toHaveBeenCalled()
   })
 })
