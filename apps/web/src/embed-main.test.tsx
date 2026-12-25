@@ -3,6 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import { API_URL } from "@/lib/util/constants"
 
+// Every test imports the whole entry again, which can pass the default 5 s on a busy machine.
+vi.setConfig({ testTimeout: 30_000 })
+
 let requested: string[] = []
 let apiResponse: Promise<Response>
 

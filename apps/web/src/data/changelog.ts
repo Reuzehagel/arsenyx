@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "The home page, the builds list and build pages open faster, most of all on a first visit.",
+      },
+      {
+        type: "fix",
+        description:
           "Opening the site just after an update could leave it blank on every later visit. It now loads again on the next visit.",
       },
       {

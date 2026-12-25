@@ -22,6 +22,8 @@ import react from "@vitejs/plugin-react"
 import { defineConfig, type Plugin, type Rollup } from "vite"
 
 import {
+  apiBaseUrl,
+  earlyApiScript,
   routePreloadScript,
   themeInitScript,
   versionedDataUrl,
@@ -236,6 +238,13 @@ function embedRewrite(): Plugin {
   }
 }
 
+// Other routes under /builds/*, e.g. /builds/mine.
+const RESERVED_BUILD_PATHS = [...RESERVED_BUILD_SUBPATHS].map(
+  (s) => `/builds/${s}`,
+)
+
+let apiUrl: string
+
 export default defineConfig({
   define: {
     __DATA_VERSION__: JSON.stringify(dataVersion()),
@@ -249,6 +258,10 @@ export default defineConfig({
     embedRewrite(),
     {
       name: "arsenyx:head-scripts",
+      // The same env the bundle's import.meta.env gets, .env files included.
+      configResolved: (config) => {
+        apiUrl = apiBaseUrl(config.env.VITE_API_URL)
+      },
       transformIndexHtml: (html, ctx) => ({
         html,
         tags: [
@@ -273,10 +286,16 @@ export default defineConfig({
                   : []),
                 {
                   tag: "script",
+                  children: earlyApiScript(apiUrl, RESERVED_BUILD_PATHS),
+                  // Before the stylesheet: an inline script waits for the
+                  // stylesheets above it.
+                  injectTo: "head-prepend" as const,
+                },
+                {
+                  tag: "script",
                   children: routePreloadScript(
                     withRouteChunks(dataPreloads(), ctx.bundle),
-                    // Other routes under /builds/*, e.g. /builds/mine.
-                    [...RESERVED_BUILD_SUBPATHS].map((s) => `/builds/${s}`),
+                    RESERVED_BUILD_PATHS,
                   ),
                   injectTo: "head" as const,
                 },
