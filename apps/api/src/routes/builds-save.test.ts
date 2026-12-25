@@ -1,5 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { BuildDetailResponse } from "@arsenyx/shared/api/build-dto"
+import {
+  GUIDE_DESCRIPTION_MAX,
+  GUIDE_SUMMARY_MAX,
+} from "@arsenyx/shared/api/limits"
+import { savedBuild, type BuildEdit } from "@arsenyx/shared/api/saved-build"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { serializeBuildDetail, type DetailRow } from "./_build-list"
 import { invalidateBuilds } from "./_build-snapshot"
 import { builds } from "./builds"
 
@@ -8,20 +15,38 @@ import { builds } from "./builds"
 
 const db = vi.hoisted(() => ({
   findBuild: vi.fn(),
-  updateBuild: vi.fn(),
+  transaction: vi.fn(),
+  limit: vi.fn(),
   lastRevision: vi.fn(),
   role: vi.fn(),
 }))
 vi.mock("../auth", () => ({
-  auth: { api: { getSession: async () => ({ user: { id: "author" } }) } },
+  auth: {
+    api: {
+      getSession: async () => ({
+        response: { user: { id: "author" } },
+        headers: new Headers(),
+      }),
+    },
+  },
 }))
 vi.mock("../middleware/rate-limit", () => ({
   rateLimitUser: () => async (_c: unknown, next: () => Promise<void>) => next(),
+  enforceUserLimit: db.limit,
 }))
+// A write outside $transaction does nothing, as with Prisma's lazy promises.
 vi.mock("../db", () => ({
   prisma: {
-    build: { findUnique: db.findBuild, update: db.updateBuild },
-    buildRevision: { findFirst: db.lastRevision },
+    $transaction: db.transaction,
+    build: {
+      findUnique: db.findBuild,
+      update: (args: unknown) => ({ build: args }),
+    },
+    buildGuide: { upsert: (args: unknown) => ({ guide: args }) },
+    buildRevision: {
+      findFirst: db.lastRevision,
+      create: (args: unknown) => ({ revision: args }),
+    },
     organizationMember: { findUnique: db.role },
   },
   sometimesInBackground: () => {},
@@ -33,6 +58,8 @@ vi.mock("./_build-snapshot", async (orig) => ({
 
 const orgBuild = {
   id: "b1",
+  slug: "abc",
+  partnerBuilds: [{ slug: "partner" }],
   userId: "author",
   organizationId: "org1",
   organizationSince: null,
@@ -55,20 +82,26 @@ const send = (method: string, path: string, body: unknown = {}) =>
     body: JSON.stringify(body),
   })
 
-/** The data the save wrote, with its revision pulled out. */
+/** What the save wrote, in its one transaction. */
 function saved() {
-  const { revisions, ...columns } = db.updateBuild.mock.calls[0][0].data
-  return { columns, revision: revisions.create }
+  expect(db.transaction).toHaveBeenCalledTimes(1)
+  const writes = db.transaction.mock.calls[0][0]
+  // First, so a build deleted since the read is a 404, not a broken reference.
+  expect(writes[0]).toHaveProperty("build")
+  const ops = Object.assign({}, ...writes)
+  expect(ops.build.where).toEqual({ id: "b1" })
+  expect(ops.revision.data.buildId).toBe("b1")
+  return {
+    columns: ops.build.data,
+    guide: ops.guide,
+    revision: ops.revision.data,
+  }
 }
 
 beforeEach(() => {
   vi.resetAllMocks()
   db.findBuild.mockResolvedValue(orgBuild)
-  db.updateBuild.mockResolvedValue({
-    id: "b1",
-    slug: "abc",
-    partnerBuilds: [{ slug: "partner" }],
-  })
+  db.limit.mockResolvedValue(null)
   db.role.mockResolvedValue({ role: "ADMIN" })
 })
 
@@ -102,7 +135,278 @@ describe("PATCH /builds/:slug", () => {
     const res = await send("PATCH", "/abc", { name: "New name" })
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: "forbidden" })
-    expect(db.updateBuild).not.toHaveBeenCalled()
+    expect(db.transaction).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["is missing", () => Promise.resolve(null)],
+    ["can't be read", () => Promise.reject(new Error("read failed"))],
+  ])("refuses a rate-limited author when the build %s", async (_name, read) => {
+    db.limit.mockResolvedValue(
+      Response.json({ error: "rate_limited" }, { status: 429 }),
+    )
+    db.findBuild.mockImplementation(read)
+    const res = await send("PATCH", "/abc", { name: "New name" })
+    expect(res.status).toBe(429)
+    expect(db.transaction).not.toHaveBeenCalled()
+  })
+
+  it("fails when the build can't be read, writing nothing", async () => {
+    db.findBuild.mockRejectedValue(new Error("read failed"))
+    const res = await send("PATCH", "/abc", { name: "New name" })
+    expect(res.status).toBe(500)
+    expect(db.transaction).not.toHaveBeenCalled()
+  })
+
+  // The editor sends `guide` on every save, changed or not.
+  const stored = { summary: "Sum", description: "Text" }
+  const empty = { summary: null, description: null }
+
+  it.each([
+    ["no guide, none sent", null, empty],
+    ["no guide, only whitespace sent", null, { summary: " ", description: "" }],
+    ["unchanged", stored, stored],
+    [
+      "whitespace-only difference",
+      stored,
+      { summary: " Sum ", description: "Text\n" },
+    ],
+    ["PATCH without a guide", stored, undefined],
+  ])("leaves the guide alone: %s", async (_name, buildGuide, guide) => {
+    db.findBuild.mockResolvedValue({ ...orgBuild, buildGuide })
+    const res = await send("PATCH", "/abc", { name: "New name", guide })
+    expect(res.status).toBe(200)
+    const { columns, guide: written, revision } = saved()
+    expect(columns).toEqual({ name: "New name" })
+    expect(written).toBeUndefined()
+    expect(revision.changes).toMatchObject([{ label: "Renamed" }])
+  })
+
+  it.each([
+    ["add", null, stored, stored, true],
+    [
+      "summary only",
+      stored,
+      { ...stored, summary: "New" },
+      { ...stored, summary: "New" },
+      true,
+    ],
+    [
+      "half clear",
+      stored,
+      { ...stored, summary: "" },
+      { ...stored, summary: null },
+      true,
+    ],
+    ["clear", stored, { summary: "", description: " " }, empty, false],
+  ])(
+    "writes and logs a changed guide: %s",
+    async (_name, buildGuide, sent, written, hasGuide) => {
+      db.findBuild.mockResolvedValue({ ...orgBuild, buildGuide })
+      const res = await send("PATCH", "/abc", { guide: sent })
+      expect(res.status).toBe(200)
+      const { columns, guide, revision } = saved()
+      expect(columns).toEqual({ hasGuide })
+      expect(guide).toMatchObject({
+        where: { buildId: "b1" },
+        create: { ...written, buildId: "b1" },
+        update: written,
+      })
+      expect(revision.changes).toEqual([{ op: "info", label: "Guide updated" }])
+    },
+  )
+})
+
+// The editor shows savedBuild() until its refetch lands, so the two must agree.
+describe("savedBuild", () => {
+  afterEach(() => vi.useRealTimers())
+
+  const OLD = new Date("2026-01-01T00:00:00Z")
+  const shard = { name: "Crimson", tauforged: false }
+  const org = {
+    id: "org1",
+    name: "Org",
+    slug: "org",
+    image: null,
+    verified: true,
+  }
+  const guide = { summary: "Sum", description: "Text", updatedAt: OLD }
+  const stored = {
+    ...orgBuild,
+    slug: "abc",
+    itemUniqueName: "/Lotus/Excalibur",
+    itemCategory: "warframes",
+    itemName: "Excalibur",
+    itemImageName: "old.png",
+    hasGuide: false,
+    hideAuthor: false,
+    likeCount: 3,
+    dislikeCount: 1,
+    bookmarkCount: 2,
+    viewCount: 40,
+    createdAt: OLD,
+    updatedAt: OLD,
+    user: {
+      id: "author",
+      name: "A",
+      username: "a",
+      displayUsername: "A",
+      image: null,
+    },
+    organization: org,
+  }
+  const edit: BuildEdit = {
+    name: "Old name",
+    visibility: "PUBLIC",
+    organizationId: "org1",
+    hideAuthor: false,
+    buildData: { slots: {} },
+    formaCount: 2,
+    catalogVersion: "c1",
+    guide: { summary: null, description: null },
+    itemImageName: "old.png",
+  }
+
+  const read = (row: object): BuildDetailResponse =>
+    JSON.parse(
+      JSON.stringify(
+        serializeBuildDetail(
+          row as DetailRow,
+          {
+            isOwner: true,
+            canDelete: true,
+            hasLiked: false,
+            hasDisliked: false,
+            hasBookmarked: true,
+          },
+          true,
+        ),
+      ),
+    )
+
+  /** The build as the API returns it before and after PATCHing `changes`, and
+   *  what savedBuild made of the same edit. */
+  async function saveBoth(row: object, changes: Partial<BuildEdit>) {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-02-02") })
+    const sent = { ...edit, ...changes }
+    db.findBuild.mockResolvedValue(row)
+    expect((await send("PATCH", "/abc", sent)).status).toBe(200)
+    const { columns, guide: written } = saved()
+    const updatedAt = new Date()
+    const before = read(row)
+    const after = read({
+      ...row,
+      ...columns,
+      updatedAt,
+      ...(written && { buildGuide: { ...written.update, updatedAt } }),
+    })
+    return { before, after, shown: savedBuild(before, sent) }
+  }
+
+  const solo = { organizationId: null, organization: null }
+  it.each<[string, object, Partial<BuildEdit>]>([
+    ["nothing changed", {}, {}],
+    ["renamed, not public", {}, { name: "New", visibility: "UNLISTED" }],
+    ["author hidden in an org", {}, { hideAuthor: true }],
+    [
+      "author hidden without an org",
+      solo,
+      { hideAuthor: true, organizationId: null },
+    ],
+    [
+      "shards in a variant",
+      {},
+      { buildData: { variants: [{}, { shards: [null, shard] }] } },
+    ],
+    [
+      "shards removed",
+      { hasShards: true, buildData: { shards: [shard] } },
+      { buildData: { shards: [null] } },
+    ],
+    [
+      "undefined fields in the loadout",
+      {},
+      { buildData: { slots: {}, formIndex: undefined } },
+    ],
+    ["thumbnail cleared", {}, { itemImageName: null }],
+    ["guide added", {}, { guide: { summary: "New", description: null } }],
+    [
+      "guide unchanged",
+      { hasGuide: true, buildGuide: guide },
+      { guide: { summary: "Sum", description: "Text" } },
+    ],
+    ["guide cleared", { hasGuide: true, buildGuide: guide }, {}],
+    [
+      "guide over the limits",
+      {},
+      {
+        guide: {
+          summary: "s".repeat(GUIDE_SUMMARY_MAX + 1),
+          description: "d".repeat(GUIDE_DESCRIPTION_MAX + 1),
+        },
+      },
+    ],
+  ])("equals the API's answer: %s", async (_name, row, changes) => {
+    const { after, shown } = await saveBoth({ ...stored, ...row }, changes)
+    expect(shown).toStrictEqual(after)
+  })
+
+  it("covers every field of the answer", async () => {
+    // A new field fails here (and in the type check) until it is sorted: a
+    // "saved" one must be set by savedBuild and changed by the edit below.
+    const fields: Record<
+      keyof BuildDetailResponse,
+      "saved" | "kept" | "added by the editor"
+    > = {
+      id: "kept",
+      slug: "kept",
+      name: "saved",
+      description: "kept",
+      visibility: "saved",
+      item: "saved",
+      buildData: "saved",
+      hasShards: "saved",
+      hasGuide: "saved",
+      hideAuthor: "saved",
+      likeCount: "kept",
+      dislikeCount: "kept",
+      bookmarkCount: "kept",
+      viewCount: "kept",
+      formaCount: "saved",
+      createdAt: "kept",
+      updatedAt: "saved",
+      user: "kept",
+      organization: "kept",
+      guide: "saved",
+      isOwner: "kept",
+      canDelete: "kept",
+      viewerHasLiked: "kept",
+      viewerHasDisliked: "kept",
+      viewerHasBookmarked: "kept",
+      partners: "added by the editor",
+    }
+    const { before, after, shown } = await saveBoth(stored, {
+      name: "New",
+      visibility: "PRIVATE",
+      hideAuthor: true,
+      buildData: { slots: { a: 1 }, shards: [shard] },
+      formaCount: 5,
+      guide: { summary: "S", description: "D" },
+      itemImageName: "new.png",
+    })
+    expect(shown).toStrictEqual(after)
+    const { partners: _, ...expected } = fields
+    const key = (k: string) => k as keyof BuildDetailResponse
+    expect(
+      Object.fromEntries(
+        Object.keys(after).map((k) => [
+          k,
+          JSON.stringify(before[key(k)]) === JSON.stringify(after[key(k)])
+            ? "kept"
+            : "saved",
+        ]),
+      ),
+    ).toEqual(expected)
   })
 })
 
@@ -136,6 +440,6 @@ describe("POST /builds/:slug/revisions/:id/revert", () => {
     const res = await send("POST", "/abc/revisions/r1/revert")
     expect(res.status).toBe(403)
     expect(await res.json()).toEqual({ error: "org_admin_only" })
-    expect(db.updateBuild).not.toHaveBeenCalled()
+    expect(db.transaction).not.toHaveBeenCalled()
   })
 })

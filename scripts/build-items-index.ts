@@ -751,7 +751,7 @@ async function main() {
   }
 
   // Per-item detail files (items/<cat>/<slug>.json).
-  await writeItemDetails({
+  writeItemDetails({
     detailDir: DETAIL_DIR,
     details,
     imageByUniqueName,
