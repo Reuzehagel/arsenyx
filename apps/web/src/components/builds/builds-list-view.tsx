@@ -1,5 +1,6 @@
 import { LIST_LIMIT } from "@arsenyx/shared/api/build-list"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { ClientOnly } from "@tanstack/react-router"
 import { SearchX } from "lucide-react"
 import { useRef, type ReactNode } from "react"
 
@@ -121,13 +122,15 @@ export function BuildsListView({
         }
       />
 
-      <Results
-        query={query}
-        page={page}
-        q={q}
-        isFiltered={isFiltered}
-        emptyState={emptyState}
-      />
+      <ClientOnly>
+        <Results
+          query={query}
+          page={page}
+          q={q}
+          isFiltered={isFiltered}
+          emptyState={emptyState}
+        />
+      </ClientOnly>
     </div>
   )
 }

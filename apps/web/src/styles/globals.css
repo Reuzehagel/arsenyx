@@ -8,9 +8,32 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Arial stretched to Geist's measurements, so a page frame drawn before Geist
+   arrives keeps its line breaks and heights when it does. The ascent and
+   descent are Geist's (100.5% and 29.5%) divided by size-adjust. */
+@font-face {
+  font-family: "Geist Fallback";
+  font-weight: 100 500;
+  src: local("Arial");
+  size-adjust: 104%;
+  ascent-override: 96.6%;
+  descent-override: 28.4%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Fallback";
+  font-weight: 600 900;
+  src: local("Arial Bold"), local("Arial-BoldMT");
+  size-adjust: 102%;
+  ascent-override: 98.5%;
+  descent-override: 28.9%;
+  line-gap-override: 0%;
+}
+
 :root {
   --font-geist-sans:
-    "Geist Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+    "Geist Variable", "Geist Fallback", ui-sans-serif, system-ui, -apple-system,
+    sans-serif;
   --font-geist-mono:
     "Geist Mono Variable", ui-monospace, SFMono-Regular, monospace;
 }

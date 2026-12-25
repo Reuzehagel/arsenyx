@@ -46,6 +46,9 @@ import {
   isValidCategory,
 } from "@arsenyx/shared/warframe/categories"
 
+import { MAC_USER_AGENT } from "../src/lib/util/platform"
+import { pageFrameFile } from "../src/page-frames"
+
 interface Env {
   ASSETS: { fetch: (request: Request) => Promise<Response> }
   // Per-deploy version metadata (wrangler [version_metadata] binding). Its `id`
@@ -448,9 +451,39 @@ async function handleGenericPage(
   env: Env,
   url: URL,
 ): Promise<Response> {
-  const shellRes = await fetchShell(request, env, url)
+  const [shellRes, frame] = await Promise.all([
+    fetchShell(request, env, url),
+    fetchPageFrame(env, url),
+  ])
   if (!isHtml(shellRes)) return shellRes
-  return rewriteMeta(shellRes, genericPageHead(url))
+  const isMac = MAC_USER_AGENT.test(request.headers.get("user-agent") ?? "")
+  return rewriteMeta(
+    shellRes,
+    genericPageHead(url),
+    // The build renders every shortcut hint for Windows (lib/util/platform.ts).
+    isMac ? frame?.replaceAll(">Ctrl K<", ">⌘ K<") : frame,
+  )
+}
+
+// Memoized per isolate, like the image map below: a deploy starts fresh ones.
+const pageFrameCache = new Map<string, string>()
+
+/** The page's header, heading and controls, to show until the app starts (see
+ *  src/page-frames.ts). Without one, the shell keeps its own placeholder. */
+async function fetchPageFrame(env: Env, url: URL): Promise<string | undefined> {
+  const file = pageFrameFile(url)
+  if (!file) return undefined
+  const cached = pageFrameCache.get(file)
+  if (cached) return cached
+  try {
+    const res = await env.ASSETS.fetch(new Request(new URL(file, url)))
+    if (!res.ok) return undefined
+    const frame = await res.text()
+    pageFrameCache.set(file, frame)
+    return frame
+  } catch {
+    return undefined
+  }
 }
 
 // Head for every page that isn't a build or item detail. Exported for tests.

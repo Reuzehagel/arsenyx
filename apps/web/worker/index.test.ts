@@ -334,3 +334,67 @@ describe("itemFallbackHtml", () => {
     expect(html).not.toContain("<h2>Abilities")
   })
 })
+
+describe("page frames", () => {
+  const FRAME = "<h1>Frame</h1><kbd>Ctrl K</kbd>"
+  /** The body put into #root, and the files asked for. */
+  const send = async (path: string, userAgent = "Windows") => {
+    let body: string | undefined
+    const asked: string[] = []
+    vi.stubGlobal(
+      "HTMLRewriter",
+      class {
+        on(selector: string, handlers: { element(el: unknown): void }) {
+          if (selector === "#root")
+            handlers.element({
+              setInnerContent: (html: string) => (body = html),
+            })
+          return this
+        }
+        transform(res: Response) {
+          return res
+        }
+      },
+    )
+    // A fresh module: frames are memoized per isolate.
+    vi.resetModules()
+    const { default: fresh } = await import("./index")
+    const env = {
+      ASSETS: {
+        fetch: async (request: Request) => {
+          const { pathname } = new URL(request.url)
+          asked.push(pathname)
+          return pathname === "/"
+            ? new Response("", { headers: { "content-type": "text/html" } })
+            : new Response(FRAME)
+        },
+      },
+    }
+    await fresh.fetch(
+      new Request(new URL(path, SITE_URL), {
+        headers: { "user-agent": userAgent },
+      }),
+      env as never,
+      { waitUntil() {} } as never,
+    )
+    vi.unstubAllGlobals()
+    return { body, asked }
+  }
+
+  it("fills #root on the framed pages", async () => {
+    for (const path of ["/", "/?utm_source=x", "/builds"])
+      expect([path, (await send(path)).body]).toEqual([path, FRAME])
+  })
+
+  it("leaves the placeholder where the controls could differ", async () => {
+    for (const path of ["/builds?sort=top", "/builds/mine", "/browse"]) {
+      const { body, asked } = await send(path)
+      expect([path, body, asked]).toEqual([path, undefined, ["/"]])
+    }
+  })
+
+  it("shows the Mac shortcut on a Mac", async () => {
+    const { body } = await send("/", "Mozilla/5.0 (Macintosh; Intel Mac OS X)")
+    expect(body).toContain("<kbd>⌘ K</kbd>")
+  })
+})
