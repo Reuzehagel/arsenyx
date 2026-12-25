@@ -6,7 +6,7 @@
  * surface an editable slot for a locked-in-game weapon.
  */
 
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdirSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 
 import {
@@ -17,25 +17,23 @@ import type { DetailEntry } from "./browse-index"
 import type { FrameAbility } from "./merge-frames"
 import { exaltedStanceImageKey } from "./resolve-images"
 
-export async function writeItemDetails(opts: {
+export function writeItemDetails(opts: {
   detailDir: string
   details: readonly DetailEntry[]
   imageByUniqueName: Map<string, string>
   pePlusWeaponTags: ReadonlyMap<string, unknown>
-}): Promise<void> {
+}): void {
   const { detailDir, details, imageByUniqueName, pePlusWeaponTags } = opts
 
-  await mkdir(detailDir, { recursive: true })
+  mkdirSync(detailDir, { recursive: true })
+  for (const cat of new Set(details.map((d) => d.cat)))
+    mkdirSync(resolve(detailDir, cat), { recursive: true })
   let detailCount = 0
   let detailBytes = 0
-  async function writeDetail(
-    cat: string,
-    slug: string,
-    payload: unknown,
-  ): Promise<void> {
-    await mkdir(resolve(detailDir, cat), { recursive: true })
+  // Sync: awaiting ~900 small writes one by one costs twice the CPU.
+  function writeDetail(cat: string, slug: string, payload: unknown): void {
     const body = JSON.stringify(payload)
-    await writeFile(resolve(detailDir, cat, `${slug}.json`), body, "utf8")
+    writeFileSync(resolve(detailDir, cat, `${slug}.json`), body, "utf8")
     detailCount++
     detailBytes += Buffer.byteLength(body, "utf8")
   }
@@ -70,7 +68,7 @@ export async function writeItemDetails(opts: {
         ) {
           exaltedMeleeMissingStance.push(w.name)
         }
-        await writeDetail(d.cat, d.slug, {
+        writeDetail(d.cat, d.slug, {
           ...w,
           imageName: imageByUniqueName.get(w.uniqueName),
           compatTags: pePlusWeaponTags.get(w.uniqueName),
@@ -87,7 +85,7 @@ export async function writeItemDetails(opts: {
       }
       case "frame": {
         const f = d.record
-        await writeDetail(d.cat, d.slug, {
+        writeDetail(d.cat, d.slug, {
           ...f,
           imageName: imageByUniqueName.get(f.uniqueName),
           abilities: f.abilities.map(resolveAbilityImage),
@@ -103,13 +101,13 @@ export async function writeItemDetails(opts: {
         break
       }
       case "companion":
-        await writeDetail(d.cat, d.slug, {
+        writeDetail(d.cat, d.slug, {
           ...d.record,
           imageName: imageByUniqueName.get(d.record.uniqueName),
         })
         break
       case "plexus":
-        await writeDetail(d.cat, d.slug, d.record)
+        writeDetail(d.cat, d.slug, d.record)
         break
     }
   }

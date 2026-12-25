@@ -73,6 +73,7 @@ import {
 } from "./_build-partners"
 import {
   describeEdit,
+  guideChanged,
   MAX_REVISION_NOTE,
   pruneRevisions,
   needsSnapshot,
@@ -392,7 +393,9 @@ builds.patch("/:slug", rateLimitUser("mutate"), async (c) => {
     patch.itemImageName = b.itemImageName
   }
   const guide = parseGuide(b.guide)
-  if (guide) patch.guide = guide
+  // Writing the guide costs two more round trips inside the save, and the
+  // editor sends it whether or not it changed.
+  if (guide && guideChanged(existing.buildGuide, guide)) patch.guide = guide
 
   const result = await saveEdit(c, existing.id, patch, {
     editorId: user.id,

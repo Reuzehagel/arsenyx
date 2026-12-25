@@ -1,7 +1,8 @@
+import type { BuildListItemResponse } from "@arsenyx/shared/api/build-dto"
 import { buildHead, resolveBuildImage } from "@arsenyx/shared/seo/build-meta"
 import { isValidCategory } from "@arsenyx/shared/warframe/categories"
 import { slugify } from "@arsenyx/shared/warframe/slugs"
-import { useSuspenseQuery } from "@tanstack/react-query"
+import { type QueryClient, useSuspenseQuery } from "@tanstack/react-query"
 import { createFileRoute, useNavigate } from "@tanstack/react-router"
 import { Suspense } from "react"
 
@@ -10,6 +11,7 @@ import {
   BuildViewerBody,
   ViewerHeaderSkeleton,
 } from "@/components/build-viewer"
+import { buildKeys } from "@/lib/queries/build-keys"
 import { buildQuery, catalogQueriesFor } from "@/lib/queries/build-query"
 import { imageMapQuery } from "@/lib/queries/image-map-query"
 import { itemQuery } from "@/lib/queries/item-query"
@@ -35,6 +37,7 @@ export const Route = createFileRoute("/_app/builds/$slug")({
       qc.prefetchQuery(imageMapQuery),
       qc.prefetchQuery(modConflictsQuery),
     ]
+    prefetchListedItem(qc, params.slug)
     const build = await qc.ensureQueryData(buildQuery(params.slug))
     // Warm what BuildViewerBodyInner suspends on so the loadout paints complete
     // instead of swapping a "Loading item…" placeholder for the full grid — the
@@ -82,6 +85,23 @@ export const Route = createFileRoute("/_app/builds/$slug")({
   component: BuildPage,
   notFoundComponent: BuildNotFound,
 })
+
+/** Starts the item's file before the build arrives when a list the visitor
+ *  already loaded names the item. Only a head start: the list can be stale, so
+ *  the loader still prefetches the item the build itself names. */
+function prefetchListedItem(qc: QueryClient, slug: string) {
+  // Not every query under this key holds whole list rows.
+  const lists = qc.getQueriesData<{
+    builds?: Partial<BuildListItemResponse>[]
+  }>({ queryKey: buildKeys.lists })
+  for (const [, list] of lists) {
+    const item = list?.builds?.find((b) => b.slug === slug)?.item
+    if (item && isValidCategory(item.category)) {
+      void qc.prefetchQuery(itemQuery(item.category, slugify(item.name)))
+      return
+    }
+  }
+}
 
 function BuildPage() {
   return (

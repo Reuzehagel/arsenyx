@@ -1,4 +1,13 @@
 #!/bin/sh
 # $3 = 1 for a branch checkout, 0 for a file checkout.
 [ "$3" = 1 ] || exit 0
+# `git worktree add` passes an all-zero old commit. A full install there costs
+# minutes on a busy machine, and many worktrees are only read.
+case "$1" in
+  *[!0]*) ;;
+  *)
+    [ -d node_modules ] || echo "New checkout: run \`just deps\` before any plain \`bun run\` script."
+    exit 0
+    ;;
+esac
 exec "$(dirname "$0")/sync-deps" "$1" "$2"

@@ -5,7 +5,7 @@ import { BuildsEmptyState } from "@/components/builds/builds-empty-state"
 import { buildsListRoute } from "@/components/builds/builds-list-route"
 import { BuildsListView } from "@/components/builds/builds-list-view"
 import { Button } from "@/components/ui/button"
-import { requireUser } from "@/lib/auth-guards"
+import { requireUserOnEntry, signInOn401 } from "@/lib/auth-guards"
 import { myBuildsQuery } from "@/lib/queries/builds-list-query"
 import { pageSeo } from "@/lib/seo"
 
@@ -13,10 +13,10 @@ const list = buildsListRoute("updated")
 
 export const Route = createFileRoute("/_app/builds/mine")({
   head: () => pageSeo("/builds/mine"),
-  beforeLoad: () => requireUser(),
+  beforeLoad: requireUserOnEntry,
   ...list.routeOptions,
   loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(myBuildsQuery(deps)),
+    context.queryClient.ensureQueryData(myBuildsQuery(deps)).catch(signInOn401),
   component: MineBuildsPage,
 })
 

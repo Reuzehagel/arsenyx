@@ -5,28 +5,33 @@ import type {
 import type { Context } from "hono"
 
 import type { Bindings } from "../bindings"
-import { prisma, registerBackgroundWork } from "../db"
-import type { Prisma } from "../generated/prisma/client"
+import { prisma, registerBackgroundWork, sql } from "../db"
+import { Prisma } from "../generated/prisma/client"
 import type { BuildVisibility } from "../generated/prisma/enums"
 import { purgeEdge } from "../lib/edge-cache"
 import { DETAIL_MARKERS } from "../lib/measure"
 import {
   ANON_VIEWER,
+  BUILD_ORG_SELECT,
+  BUILD_USER_SELECT,
   DETAIL_INCLUDE,
+  type DetailRow,
+  type ListRow,
   serializeBuildDetail,
 } from "./_build-list"
 import { partnerSelect, serializePartners } from "./_build-partners"
-import { isAnonVisible } from "./_build-visibility"
+import { ANON_VISIBLE_SQL, isAnonVisible } from "./_build-visibility"
+import { columnsSql, jsonObjectSql } from "./_query"
 
 // Anonymous build-detail snapshots in Workers KV (binding BUILD_SNAPSHOTS),
 // and everything that keeps them — and the edge cache in front of them —
 // fresh.
 //
-// An edge-cache miss on GET /builds/:slug used to construct a PrismaClient and
-// open a pg connection (~26-29 ms CPU locally) even though the anonymous answer
-// only changes when the build is edited. The anonymous full payload (partner
-// strip included) is stored here once per build, globally, and every anonymous
-// miss in any colo is a KV get instead. Signed-in viewers stay on the live path.
+// An edge-cache miss on GET /builds/:slug would otherwise open a pg connection
+// and query Postgres, even though the anonymous answer only changes when the
+// build is edited. The anonymous full payload (partner strip included) is
+// stored here once per build, globally, and every anonymous miss in any colo is
+// a KV get instead. Signed-in viewers stay on the live path.
 //
 // Writers: read-through on a missing key (readAnonSnapshot), and a
 // write-through refresh on every mutation that changes what an anonymous
@@ -43,9 +48,8 @@ import { isAnonVisible } from "./_build-visibility"
 // the API are covered (snapshotSlugs + invalidateBuilds in admin.ts, orgs.ts
 // and index.ts).
 //
-// It is long because every miss rebuilds through a PrismaClient, ~140 ms CPU
-// in prod (Nov 2026 Workers Logs), and long-tail builds viewed less often than
-// the TTL miss on every view. At 10 min, misses were ~80% of this route's CPU.
+// It is long because every miss rebuilds from Postgres while the visitor waits,
+// and long-tail builds viewed less often than the TTL miss on every view.
 export const SNAPSHOT_TTL = 24 * 60 * 60
 
 export type SnapshotMeta = { id: string; visibility: BuildVisibility }
@@ -93,19 +97,70 @@ export function detailCachePaths(slug: string): string[] {
 // Read path
 // ---------------------------------------------------------------------------
 
+/** Every Build column Prisma's `include` reads, as a select. */
+const BUILD_SELECT = Object.fromEntries(
+  Object.keys(Prisma.BuildScalarFieldEnum).map((column) => [column, true]),
+)
+
+const STRIP = partnerSelect(undefined).partnerBuilds
+
+/** The author and org of the build aliased `b`, as json objects. */
+const bylineSql = (b: "b" | "p") => Prisma.sql`
+  (SELECT ${jsonObjectSql(BUILD_USER_SELECT, "u")}
+   FROM users u WHERE u.id = ${Prisma.raw(b)}."userId") AS "user",
+  (SELECT ${jsonObjectSql(BUILD_ORG_SELECT, "o")}
+   FROM organizations o WHERE o.id = ${Prisma.raw(b)}."organizationId") AS organization
+`
+
+// `ORDER BY p.id` decides which partners make the cap and how those missing
+// from `partnerOrder` sort; Prisma orders the live path's strip the same way.
+const SNAPSHOT_COLUMNS_SQL = Prisma.sql`
+  ${columnsSql(BUILD_SELECT, "b")},
+  ${bylineSql("b")},
+  (SELECT ${jsonObjectSql(DETAIL_INCLUDE.buildGuide.select, "g")}
+   FROM build_guides g WHERE g."buildId" = b.id) AS "buildGuide",
+  (SELECT COALESCE(json_agg(row_to_json(partner)), '[]'::json) FROM (
+     SELECT ${columnsSql(STRIP.select, "p")}, ${bylineSql("p")}
+     FROM "_PartnerBuilds" link JOIN builds p ON p.id = link."B"
+     WHERE link."A" = b.id AND p.visibility IN (${ANON_VISIBLE_SQL})
+     ORDER BY p.id
+     LIMIT ${STRIP.take}
+   ) partner) AS "partnerBuilds"
+`
+
+/** A row whose dates came back inside JSON, so as text. */
+type JsonDates<T> = { [K in keyof T]: T[K] extends Date ? string : T[K] }
+
+type SnapshotRow = Omit<DetailRow, "buildGuide"> & {
+  buildGuide: JsonDates<NonNullable<DetailRow["buildGuide"]>> | null
+  partnerBuilds: JsonDates<ListRow>[]
+}
+
+/** The columns hold UTC but Postgres writes them to JSON without a zone, which
+ *  `Date` would read as local time. */
+const utcDate = (text: string) => new Date(`${text}Z`)
+
 /** The anonymous GET /:slug body, partner strip included, in one query. null
  *  when the build is missing or not anonymously visible, so a PRIVATE build
- *  can never become a snapshot. */
+ *  can never become a snapshot. Plain SQL, because a visitor waits on this and
+ *  starting a PrismaClient is most of a cold isolate's miss. */
 async function loadAnonSnapshot(slug: string): Promise<Snapshot | null> {
-  const build = await prisma.build.findUnique({
-    where: { slug },
-    relationLoadStrategy: "join",
-    include: {
-      ...DETAIL_INCLUDE,
-      partnerBuilds: partnerSelect(undefined).partnerBuilds,
+  const [row] = await sql<SnapshotRow>(Prisma.sql`
+    SELECT ${SNAPSHOT_COLUMNS_SQL} FROM builds b WHERE b.slug = ${slug}
+  `)
+  if (!row || !isAnonVisible(row.visibility)) return null
+  const build = {
+    ...row,
+    buildGuide: row.buildGuide && {
+      ...row.buildGuide,
+      updatedAt: utcDate(row.buildGuide.updatedAt),
     },
-  })
-  if (!build || !isAnonVisible(build.visibility)) return null
+    partnerBuilds: row.partnerBuilds.map((p) => ({
+      ...p,
+      createdAt: utcDate(p.createdAt),
+      updatedAt: utcDate(p.updatedAt),
+    })),
+  }
   return {
     body: {
       ...serializeBuildDetail(build, ANON_VIEWER),
