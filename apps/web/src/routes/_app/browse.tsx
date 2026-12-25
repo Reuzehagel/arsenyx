@@ -13,10 +13,7 @@ import {
 } from "@tanstack/react-router"
 import { useDeferredValue, useMemo, useRef } from "react"
 
-import {
-  FilterDropdown,
-  MASTERY_MAX,
-} from "@/components/browse/filter-dropdown"
+import { FilterDropdown } from "@/components/browse/filter-dropdown"
 import { ItemCard, ItemCardSkeleton } from "@/components/browse/item-card"
 import { SortDropdown } from "@/components/browse/sort-dropdown"
 import { CategoryTabs } from "@/components/category-tabs"
@@ -30,6 +27,7 @@ import { Kbd } from "@/components/ui/kbd"
 import { HOTKEYS, useSearchHotkey } from "@/lib/hooks/hotkeys"
 import {
   allItems,
+  MASTERY_MAX,
   SORT_VALUES,
   type SortOption,
   sortItems,

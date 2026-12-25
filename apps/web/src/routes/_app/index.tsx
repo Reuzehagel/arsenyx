@@ -115,7 +115,7 @@ function Masthead() {
               alt=""
               fetchPriority="high"
               draggable={false}
-              className="h-56 w-auto object-contain"
+              className="size-56 object-contain"
             />
           </Link>
         )}

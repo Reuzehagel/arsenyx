@@ -5,7 +5,7 @@ import { useState } from "react"
 
 import { Link } from "@/components/link"
 import { openReportDialog } from "@/components/report-dialog"
-import { SettingsDialog } from "@/components/settings-dialog"
+import type { SettingsDialog as SettingsDialogType } from "@/components/settings-dialog"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -19,12 +19,21 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { UserAvatar } from "@/components/user-avatar"
 import { authClient } from "@/lib/auth-client"
+import { showAppUpdateToast } from "@/lib/hooks/use-app-update"
 import { myOrgsQuery } from "@/lib/queries/org-query"
 
 export function UserMenu() {
   const { data: session, isPending } = authClient.useSession()
   const navigate = useNavigate()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  // Not `lazy()`: a failed load there replaces the whole page with an error.
+  const [SettingsDialog, setSettingsDialog] = useState<
+    typeof SettingsDialogType | null
+  >(null)
+  const loadSettings = () =>
+    import("@/components/settings-dialog").then((m) =>
+      setSettingsDialog(() => m.SettingsDialog),
+    )
 
   if (isPending) {
     return <Skeleton className="size-8 rounded-full" />
@@ -56,7 +65,12 @@ export function UserMenu() {
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          // A head start on the click, which retries and reports a failure.
+          if (open) loadSettings().catch(() => {})
+        }}
+      >
         <DropdownMenuTrigger
           render={
             <Button
@@ -88,7 +102,15 @@ export function UserMenu() {
           <DropdownMenuItem render={<Link href="/bookmarks" />}>
             My Bookmarks
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
+          <DropdownMenuItem
+            // The file is gone when a deploy replaced it after this tab loaded.
+            onClick={() =>
+              loadSettings().then(
+                () => setSettingsOpen(true),
+                showAppUpdateToast,
+              )
+            }
+          >
             Settings
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => openReportDialog()}>
@@ -107,11 +129,13 @@ export function UserMenu() {
           <DropdownMenuItem onClick={onSignOut}>Sign out</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <SettingsDialog
-        user={user}
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-      />
+      {SettingsDialog ? (
+        <SettingsDialog
+          user={user}
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+        />
+      ) : null}
     </>
   )
 }

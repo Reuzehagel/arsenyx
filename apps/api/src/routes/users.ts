@@ -140,45 +140,58 @@ users.get("/:username", async (c) => {
   }
 
   // Plain SQL rather than Prisma: no PrismaClient is built for a profile read.
-  const [user] = await sql<ProfileRow & { isBanned: boolean }>(Prisma.sql`
-    SELECT ${columnsSql(PROFILE_SELECT)}, "isBanned" FROM users WHERE username = ${username}
+  // One statement, because the profile page waits for this request and every
+  // statement in a row is another round trip to the database. A banned user is
+  // no row, so nothing of theirs is ever read.
+  const [row] = await sql<
+    ProfileRow & { stats: ProfileStats; orgs: ProfileOrg[] }
+  >(Prisma.sql`
+    SELECT ${columnsSql(PROFILE_SELECT, "u")},
+      (SELECT row_to_json(totals) FROM (
+         SELECT COUNT(*)::int AS "buildCount",
+           COALESCE(SUM("likeCount"), 0)::int AS "totalLikes",
+           COALESCE(SUM("bookmarkCount"), 0)::int AS "totalBookmarks",
+           COALESCE(SUM("viewCount"), 0)::int AS "totalViews"
+         FROM builds WHERE ${userPublicScope(Prisma.sql`u.id`).baseFilter}
+       ) totals) AS stats,
+      (SELECT COALESCE(json_agg(row_to_json(org)), '[]'::json) FROM (
+         SELECT ${columnsSql(BUILD_ORG_SELECT, "o")}, m.role
+         FROM organization_members m
+         JOIN organizations o ON o.id = m."organizationId"
+         WHERE m."userId" = u.id
+         ORDER BY m."joinedAt" ASC
+       ) org) AS orgs
+    FROM users u WHERE u.username = ${username} AND NOT u."isBanned"
   `)
-  if (!user || user.isBanned) return c.json({ error: "not_found" }, 404)
-
-  // Sequential, not Promise.all: one connection beats a second connect.
-  const [agg] = await sql<ProfileStats>(Prisma.sql`
-    SELECT COUNT(*)::int AS "buildCount",
-      COALESCE(SUM("likeCount"), 0)::int AS "totalLikes",
-      COALESCE(SUM("bookmarkCount"), 0)::int AS "totalBookmarks",
-      COALESCE(SUM("viewCount"), 0)::int AS "totalViews"
-    FROM builds WHERE ${userPublicScope(user.id).baseFilter}
-  `)
-  const orgs = await sql<ProfileOrg>(Prisma.sql`
-    SELECT ${columnsSql(BUILD_ORG_SELECT, "o")}, m.role
-    FROM organization_members m
-    JOIN organizations o ON o.id = m."organizationId"
-    WHERE m."userId" = ${user.id}
-    ORDER BY m."joinedAt" ASC
-  `)
+  if (!row) return c.json({ error: "not_found" }, 404)
 
   return c.json({
-    ...toProfileCard(user),
-    stats: agg,
-    orgs,
+    ...toProfileCard(row),
+    stats: row.stats,
+    orgs: row.orgs,
   } satisfies Profile)
 })
 
 users.get("/:username/builds", async (c) => {
   const username = c.req.param("username").toLowerCase()
-  const [user] = await sql<{ id: string; isBanned: boolean }>(Prisma.sql`
-    SELECT id, "isBanned" FROM users WHERE username = ${username}
+  // Side by side, not in a row: a second connection costs far less time than a
+  // round trip to a distant database. The list finds the user itself and does
+  // not check the ban, so nothing of it may go out before the lookup says so.
+  const list = runList({
+    filters: parseListQuery(c),
+    ...userPublicScope(
+      Prisma.sql`(SELECT id FROM users WHERE username = ${username})`,
+    ),
+    defaultSort: LIST_DEFAULT_SORTS.user,
+  })
+  // A 404 discards the list, whose failure would then be an unhandled
+  // rejection. Not Promise.all: that would turn the 404 into a 500.
+  list.catch(() => {})
+
+  const [user] = await sql<{ isBanned: boolean }>(Prisma.sql`
+    SELECT "isBanned" FROM users WHERE username = ${username}
   `)
   if (!user || user.isBanned) return c.json({ error: "not_found" }, 404)
 
-  const result = await runList({
-    filters: parseListQuery(c),
-    ...userPublicScope(user.id),
-    defaultSort: LIST_DEFAULT_SORTS.user,
-  })
-  return c.json(result)
+  return c.json(await list)
 })

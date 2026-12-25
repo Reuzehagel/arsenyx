@@ -27,7 +27,7 @@ export function isAnonVisible(visibility: string): boolean {
 }
 
 /** SQL list form, as literals: the values are enum constants, not input. */
-const ANON_VISIBLE_SQL = Prisma.raw(
+export const ANON_VISIBLE_SQL = Prisma.raw(
   ANON_VISIBLE.map((v) => `'${v}'`).join(", "),
 )
 
@@ -385,8 +385,11 @@ export function bookmarkedScope(userId: string): ListScope {
  *  an Organization nulled `organizationId` (schema `onDelete: SetNull`) and
  *  left `hideAuthor = true` behind, and those rows still exist. A Build with
  *  no org has no org to hide behind — it belongs on its author's profile
- *  regardless of the flag. */
-export function userPublicScope(userId: string): ListScope {
+ *  regardless of the flag.
+ *
+ *  `userId` may be SQL for the id, for a statement that finds the user itself.
+ *  The scope does not check the ban: that stays with the caller. */
+export function userPublicScope(userId: string | Prisma.Sql): ListScope {
   return {
     baseFilter: Prisma.sql`"userId" = ${userId} AND visibility = 'PUBLIC' AND ("organizationId" IS NULL OR "hideAuthor" = false)`,
   }
