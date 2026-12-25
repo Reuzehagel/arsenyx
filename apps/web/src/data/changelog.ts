@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "You stay signed in as long as you visit at least once a week. Before, you could be signed out after seven days even if you came back every day.",
+      },
+      {
+        type: "fix",
+        description:
           "Saving a build opens its page sooner. If the page can't reload the build right after a save, it shows what you saved instead of the old version.",
       },
       {
