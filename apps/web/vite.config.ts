@@ -382,7 +382,7 @@ export default defineConfig({
   server: { port: Number(process.env.PORT) || 5173 },
   build: {
     // Main app-shell chunk is ~650KB; per-route code is already split out
-    // via autoCodeSplitting. Only react-dom gets its own vendor chunk (see
+    // via autoCodeSplitting. Only react-dom and Base UI get vendor chunks (see
     // codeSplitting below): grouping @tanstack too pulls the router into the
     // embed entry (+22KB brotli).
     chunkSizeWarningLimit: 700,
@@ -409,6 +409,15 @@ export default defineConfig({
               // react-dom again (~54KB brotli).
               name: "react-dom",
               test: /node_modules[\\/](react-dom|scheduler)[\\/]/,
+            },
+            {
+              // Same for Base UI (~31KB brotli). Only what the two entries load
+              // up front, split per entry, so neither page downloads the
+              // other's components.
+              name: "ui",
+              test: /node_modules[\\/](@base-ui|@floating-ui)[\\/]/,
+              tags: ["$initial"],
+              entriesAware: true,
             },
           ],
         },
