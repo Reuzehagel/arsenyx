@@ -342,6 +342,10 @@ export const auth = betterAuth({
     cookieCache: { enabled: true, maxAge: 60 },
   },
   advanced: {
+    // Reads a session and its user in one statement. Needs the `relationJoins`
+    // preview flag in prisma/schema.prisma: without it, Prisma silently sends
+    // one SELECT per relation.
+    database: { joins: true },
     // On Cloudflare Workers the trusted client IP is `cf-connecting-ip` (set
     // at the edge, overwrites any client-supplied value). Better Auth defaults
     // to `x-forwarded-for`, which isn't reliably populated here — so it
