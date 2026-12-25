@@ -9,6 +9,7 @@ export const CATALOG_FILES = {
   arcanes: "arcanes-all.json",
   helminthAbilities: "helminth-abilities.json",
   imageMap: "image-map.json",
+  itemImages: "item-images.json",
   incarnonEvolutions: "incarnon-evolutions.json",
   modular: "modular.json",
   zawImages: "zaw-images.json",

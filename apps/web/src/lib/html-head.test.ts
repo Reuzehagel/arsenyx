@@ -41,6 +41,13 @@ describe("routePreloadScript", () => {
     expect(preloadsFor("/builds")).toEqual([])
   })
 
+  it("fills a * in the URL with the rest of the path", () => {
+    const byPath = { "/browse/*": ["/data/items/*.json?v=1"] }
+    expect(
+      linksFor("/browse/warframes/ash", byPath).map((l) => l.href),
+    ).toEqual(["/data/items/warframes/ash.json?v=1"])
+  })
+
   it("never matches a skipped path", () => {
     const byPath = { "/builds/*": ["image-map.json"] }
     expect(linksFor("/builds/mine", byPath, ["/builds/mine"])).toEqual([])

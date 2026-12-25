@@ -633,6 +633,12 @@ async function main() {
   for (const list of Object.values(byCategory)) {
     for (const it of list) addImage(it.uniqueName, it.imageName)
   }
+  // Just the items: all a list of builds shows, at a third of the size.
+  await emit(
+    CATALOG_FILES.itemImages,
+    imageMap,
+    `${Object.keys(imageMap).length} entries`,
+  )
   for (const m of mergedMods) addImage(m.uniqueName, m.imageName)
   for (const a of arcanesWithImages) addImage(a.uniqueName, a.imageName)
   for (const h of helminth) addImage(h.uniqueName, h.imageName)
