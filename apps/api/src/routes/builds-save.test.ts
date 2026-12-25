@@ -104,6 +104,61 @@ describe("PATCH /builds/:slug", () => {
     expect(await res.json()).toEqual({ error: "forbidden" })
     expect(db.updateBuild).not.toHaveBeenCalled()
   })
+
+  // The editor sends `guide` on every save, changed or not.
+  const stored = { summary: "Sum", description: "Text" }
+  const empty = { summary: null, description: null }
+
+  it.each([
+    ["no guide, none sent", null, empty],
+    ["no guide, only whitespace sent", null, { summary: " ", description: "" }],
+    ["unchanged", stored, stored],
+    [
+      "whitespace-only difference",
+      stored,
+      { summary: " Sum ", description: "Text\n" },
+    ],
+    ["PATCH without a guide", stored, undefined],
+  ])("leaves the guide alone: %s", async (_name, buildGuide, guide) => {
+    db.findBuild.mockResolvedValue({ ...orgBuild, buildGuide })
+    const res = await send("PATCH", "/abc", { name: "New name", guide })
+    expect(res.status).toBe(200)
+    const { columns, revision } = saved()
+    expect(columns).toEqual({ name: "New name" })
+    expect(revision.changes).toMatchObject([{ label: "Renamed" }])
+  })
+
+  it.each([
+    ["add", null, stored, stored, true],
+    [
+      "summary only",
+      stored,
+      { ...stored, summary: "New" },
+      { ...stored, summary: "New" },
+      true,
+    ],
+    [
+      "half clear",
+      stored,
+      { ...stored, summary: "" },
+      { ...stored, summary: null },
+      true,
+    ],
+    ["clear", stored, { summary: "", description: " " }, empty, false],
+  ])(
+    "writes and logs a changed guide: %s",
+    async (_name, buildGuide, guide, written, hasGuide) => {
+      db.findBuild.mockResolvedValue({ ...orgBuild, buildGuide })
+      const res = await send("PATCH", "/abc", { guide })
+      expect(res.status).toBe(200)
+      const { columns, revision } = saved()
+      expect(columns).toEqual({
+        hasGuide,
+        buildGuide: { upsert: { create: written, update: written } },
+      })
+      expect(revision.changes).toEqual([{ op: "info", label: "Guide updated" }])
+    },
+  )
 })
 
 describe("POST /builds/:slug/revisions/:id/revert", () => {
