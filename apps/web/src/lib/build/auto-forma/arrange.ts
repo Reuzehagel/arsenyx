@@ -206,41 +206,66 @@ function assign(
   const slotCount = slotCosts.length
   budget.count += Math.ceil((slotCount << modCount) / 256)
   const size = 1 << modCount
-  let costs = new Float64Array(size).fill(Infinity)
+  const masks = masksByModCount(modCount)
+  const costs = new Float64Array(size).fill(Infinity)
   costs[0] = 0
-  // choices[slot][mask]: the mod put in `slot` to reach `mask`, -1 for none.
-  const choices: Int8Array[] = []
+  // choices[slot * size + mask]: the mod put in `slot` to reach `mask`, -1 for
+  // none.
+  const choices = new Int8Array(slotCount * size).fill(-1)
   for (let slot = 0; slot < slotCount; slot++) {
     const slotCost = slotCosts[slot]
-    const next = costs.slice()
-    const choice = new Int8Array(size).fill(-1)
-    for (let mask = 0; mask < size; mask++) {
-      const soFar = costs[mask]
-      if (soFar === Infinity) continue
-      const allowed = rule ? rule[mask] : size - 1
-      for (let m = 0; m < modCount; m++) {
-        const bit = 1 << m
-        if (mask & bit || !(allowed & bit)) continue
-        const after = mask | bit
-        const total = soFar + slotCost[m]
-        if (total >= next[after]) continue
-        next[after] = total
-        choice[after] = m
+    const row = slot * size
+    // Skip sets too small for the slots after this one to complete.
+    const fewest = Math.max(1, modCount - (slotCount - slot - 1))
+    // Largest sets first: each reads sets one mod smaller, which must still
+    // hold their cost from before this slot.
+    for (let n = Math.min(modCount, slot + 1); n >= fewest; n--) {
+      for (const mask of masks[n]) {
+        let best = costs[mask]
+        let choice = -1
+        // High to low, so ties go to the last mod.
+        for (let m = modCount - 1; m >= 0; m--) {
+          const bit = 1 << m
+          if (!(mask & bit)) continue
+          const before = mask ^ bit
+          if (rule && !(rule[before] & bit)) continue
+          const total = costs[before] + slotCost[m]
+          if (total >= best) continue
+          best = total
+          choice = m
+        }
+        costs[mask] = best
+        choices[row + mask] = choice
       }
     }
-    choices.push(choice)
-    costs = next
   }
   let mask = size - 1
   if (costs[mask] === Infinity) return null
   const out = new Array<number>(modCount)
   for (let slot = slotCount - 1; slot >= 0; slot--) {
-    const m = choices[slot][mask]
+    const m = choices[slot * size + mask]
     if (m < 0) continue
     out[m] = slot
     mask ^= 1 << m
   }
   return out
+}
+
+const masksCache: number[][][] = []
+
+/** Every set of `modCount` mods as a bitmask, grouped by how many it holds. */
+function masksByModCount(modCount: number): number[][] {
+  let masks = masksCache[modCount]
+  if (!masks) {
+    masks = Array.from({ length: modCount + 1 }, () => [])
+    for (let mask = 0; mask < 1 << modCount; mask++) {
+      let n = 0
+      for (let rest = mask; rest; rest &= rest - 1) n++
+      masks[n].push(mask)
+    }
+    masksCache[modCount] = masks
+  }
+  return masks
 }
 
 /** Lazy, so the caller can stop at the first hit without materializing the

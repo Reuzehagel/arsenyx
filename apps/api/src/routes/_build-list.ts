@@ -12,7 +12,7 @@ import {
 import { BUILD_SEARCH_Q_MAX } from "@arsenyx/shared/api/limits"
 import { isValidCategory } from "@arsenyx/shared/warframe/categories"
 
-import { prisma, sql } from "../db"
+import { sql } from "../db"
 import { Prisma } from "../generated/prisma/client"
 import {
   columnsSql,
@@ -148,7 +148,15 @@ export function serializeBuildDetail(
     createdAt: b.createdAt.toISOString(),
     updatedAt: b.updatedAt.toISOString(),
     user: visibleAuthor(b, revealAuthor),
-    organization: b.organization,
+    // Named one by one: the signed-in read also selects the org's access
+    // columns (orgAccessSelect), which must not reach the client.
+    organization: b.organization && {
+      id: b.organization.id,
+      name: b.organization.name,
+      slug: b.organization.slug,
+      image: b.organization.image,
+      verified: b.organization.verified,
+    },
     guide: b.buildGuide && {
       ...b.buildGuide,
       updatedAt: b.buildGuide.updatedAt.toISOString(),
@@ -277,89 +285,19 @@ function listFiltersSql(f: ListFilters) {
   `
 }
 
-/**
- * Search path: tsvector match ordered by ts_rank (with sort as tiebreaker).
- * Returns the paginated ID list + total match count.
- */
-async function searchBuildIds(
-  q: string,
-  filters: ListFilters,
-  baseFilter: Prisma.Sql,
-  sort: ListSort,
-): Promise<{ ids: string[]; total: number }> {
-  const take = filters.limit
-  const skip = (filters.page - 1) * take
+/** `q` as a prefix-match tsquery, or null when it holds nothing to search for.
+ *  `searchVector` is filled by a trigger that lives outside Prisma
+ *  (scripts/migrations/2026-08-04_build_search_vector.sql): a database without
+ *  that migration finds nothing. */
+function searchQuerySql(q: string): Prisma.Sql | null {
   // Cap at 8 tokens × 64 chars to bound query work on pathological input.
   // `[a-z0-9]+` already strips punctuation that would break to_tsquery syntax.
   const tokens = (q.toLowerCase().match(/[a-z0-9]+/g) ?? [])
     .slice(0, 8)
     .map((t) => t.slice(0, 64))
-  if (tokens.length === 0) {
-    return { ids: [], total: 0 }
-  }
-  const tsqueryStr = tokens.map((t) => `${t}:*`).join(" & ")
-  const query = Prisma.sql`to_tsquery('english', ${tsqueryStr})`
-  // The column is filled by a trigger that lives outside Prisma
-  // (scripts/migrations/2026-08-04_build_search_vector.sql): a database without
-  // that migration finds nothing here.
-  const matchFilter = Prisma.sql`"searchVector" @@ ${query}`
-  const filtersSql = listFiltersSql(filters)
-  const tiebreaker = tiebreakerSql(sort)
-  // The trending tiebreaker references `tv.s`; only join the window when used.
-  const trendingJoin = sort === "trending" ? TRENDING_JOIN : Prisma.empty
-
-  const [rows, totalRows] = await Promise.all([
-    prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
-      SELECT id
-      FROM builds
-      ${trendingJoin}
-      WHERE ${matchFilter}
-        AND ${baseFilter}
-        ${filtersSql}
-      ORDER BY ts_rank("searchVector", ${query}) DESC, ${tiebreaker}
-      LIMIT ${take} OFFSET ${skip}
-    `),
-    prisma.$queryRaw<{ n: number }[]>(Prisma.sql`
-      SELECT COUNT(*)::int AS n
-      FROM builds
-      WHERE ${matchFilter}
-        AND ${baseFilter}
-        ${filtersSql}
-    `),
-  ])
-  return { ids: rows.map((r) => r.id), total: totalRows[0]?.n ?? 0 }
-}
-
-// The search path returns IDs in rank order. Prisma's
-// `id: { in: [...] }` doesn't preserve that order, so we re-sort the hydrated
-// rows to match.
-async function fetchOrdered(
-  ids: string[],
-  total: number,
-  page: number,
-  limit: number,
-  revealAuthor: boolean,
-): Promise<BuildListResponse> {
-  if (ids.length === 0) return { builds: [], total, page, limit }
-  const rows = await prisma.build.findMany({
-    where: { id: { in: ids } },
-    // `join` (default is `query`) folds the user + organization relations into a
-    // single LATERAL-join SELECT instead of issuing one extra query per relation
-    // per page. Prisma's per-relation queries were a large share of total DB
-    // query volume (see PlanetScale query insights) even though each is sub-ms.
-    relationLoadStrategy: "join",
-    select: LIST_SELECT,
-  })
-  const byId = new Map(rows.map((r) => [r.id, r]))
-  const ordered = ids
-    .map((id) => byId.get(id))
-    .filter((r): r is ListRow => r != null)
-  return {
-    builds: ordered.map((r) => serializeListRow(r, revealAuthor)),
-    total,
-    page,
-    limit,
-  }
+  if (tokens.length === 0) return null
+  const prefixes = tokens.map((t) => `${t}:*`).join(" & ")
+  return Prisma.sql`to_tsquery('english', ${prefixes})`
 }
 
 export async function runList({
@@ -378,27 +316,30 @@ export async function runList({
   const sort: ListSort = filters.sort ?? defaultSort
   const skip = (page - 1) * limit
 
-  if (q) {
-    const { ids, total } = await searchBuildIds(q, filters, baseFilter, sort)
-    return fetchOrdered(ids, total, page, limit, revealAuthor)
-  }
+  const search = q ? searchQuerySql(q) : undefined
+  if (search === null) return { builds: [], total: 0, page, limit }
 
   // Plain SQL rather than Prisma: no PrismaClient is built for a list request
   // (client construction + query compile dominate a cache miss's CPU).
   // The total is a scalar subquery on purpose. A second statement costs a round
   // trip, or in parallel a second connection, whose setup costs more CPU than
   // that trip. COUNT(*) OVER() reads every matching row in full.
-  const filtersSql = listFiltersSql(filters)
+  const whereSql = Prisma.sql`
+    WHERE ${search ? Prisma.sql`"searchVector" @@ ${search} AND` : Prisma.empty}
+      ${baseFilter}
+      ${listFiltersSql(filters)}
+  `
   const countSql = Prisma.sql`
-    SELECT COUNT(*)::int AS total FROM builds WHERE ${baseFilter} ${filtersSql}
+    SELECT COUNT(*)::int AS total FROM builds ${whereSql}
   `
   const rows = await sql<ListRow & { total: number }>(Prisma.sql`
     SELECT ${LIST_COLUMNS_SQL}, (${countSql}) AS total
     FROM builds
     ${sort === "trending" ? TRENDING_JOIN : Prisma.empty}
-    WHERE ${baseFilter}
-      ${filtersSql}
-    ORDER BY ${tiebreakerSql(sort)}
+    ${whereSql}
+    ORDER BY
+      ${search ? Prisma.sql`ts_rank("searchVector", ${search}) DESC,` : Prisma.empty}
+      ${tiebreakerSql(sort)}
     LIMIT ${limit} OFFSET ${skip}
   `)
   // An empty page carries no total: on page 1 it is 0, a later page may just be
