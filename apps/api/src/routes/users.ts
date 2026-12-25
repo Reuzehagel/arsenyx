@@ -145,25 +145,27 @@ users.get("/:username", async (c) => {
   `)
   if (!user || user.isBanned) return c.json({ error: "not_found" }, 404)
 
-  // Sequential, not Promise.all: one connection beats a second connect.
-  const [agg] = await sql<ProfileStats>(Prisma.sql`
+  // One statement, because the profile page waits for this request and every
+  // statement is another round trip to the database.
+  const [row] = await sql<ProfileStats & { orgs: ProfileOrg[] }>(Prisma.sql`
     SELECT COUNT(*)::int AS "buildCount",
       COALESCE(SUM("likeCount"), 0)::int AS "totalLikes",
       COALESCE(SUM("bookmarkCount"), 0)::int AS "totalBookmarks",
-      COALESCE(SUM("viewCount"), 0)::int AS "totalViews"
+      COALESCE(SUM("viewCount"), 0)::int AS "totalViews",
+      (SELECT COALESCE(json_agg(row_to_json(org)), '[]'::json) FROM (
+         SELECT ${columnsSql(BUILD_ORG_SELECT, "o")}, m.role
+         FROM organization_members m
+         JOIN organizations o ON o.id = m."organizationId"
+         WHERE m."userId" = ${user.id}
+         ORDER BY m."joinedAt" ASC
+       ) org) AS orgs
     FROM builds WHERE ${userPublicScope(user.id).baseFilter}
   `)
-  const orgs = await sql<ProfileOrg>(Prisma.sql`
-    SELECT ${columnsSql(BUILD_ORG_SELECT, "o")}, m.role
-    FROM organization_members m
-    JOIN organizations o ON o.id = m."organizationId"
-    WHERE m."userId" = ${user.id}
-    ORDER BY m."joinedAt" ASC
-  `)
+  const { orgs, ...stats } = row
 
   return c.json({
     ...toProfileCard(user),
-    stats: agg,
+    stats,
     orgs,
   } satisfies Profile)
 })
