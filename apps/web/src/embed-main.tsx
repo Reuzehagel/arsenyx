@@ -6,7 +6,12 @@ import {
   QueryClientProvider,
   useSuspenseQuery,
 } from "@tanstack/react-query"
-import React, { Component, Suspense, useState, type ReactNode } from "react"
+import React, {
+  Component,
+  useDeferredValue,
+  useState,
+  type ReactNode,
+} from "react"
 import ReactDOM from "react-dom/client"
 
 // Not the `@/components/build-viewer` barrel: it brings the page's chrome, and
@@ -91,19 +96,21 @@ function EmbedApp({
   const [activeIndex, setActiveIndex] = useState<number | undefined>(
     initialVariant,
   )
+  // Not a Suspense fallback: React keeps one on screen for at least 300 ms,
+  // even when the build arrives sooner. A deferred render replaces the text as
+  // soon as nothing in the viewer suspends any more.
+  const showBuild = useDeferredValue(true, false)
   return (
     <EmbedShell scale={scale} bg={bg}>
-      <Suspense
-        fallback={
-          <p className="text-muted-foreground p-4 text-sm">Loading build…</p>
-        }
-      >
+      {showBuild ? (
         <EmbeddedBuild
           slug={slug}
           activeIndex={activeIndex}
           onSelectVariant={setActiveIndex}
         />
-      </Suspense>
+      ) : (
+        <p className="text-muted-foreground p-4 text-sm">Loading build…</p>
+      )}
     </EmbedShell>
   )
 }
@@ -137,11 +144,13 @@ const queryClient = new QueryClient({
 
 const { slug, scale, bg, v } = parseParams()
 
-// useBuildView suspends on these one at a time, after the build. Neither
-// depends on the build, so they download alongside it.
+// Rendering would request these one at a time: the build after the loading text
+// is on screen, the static files after the build. None depends on another, so
+// all three start now.
 if (slug) {
   void queryClient.prefetchQuery(imageMapQuery)
   void queryClient.prefetchQuery(modConflictsQuery)
+  void queryClient.prefetchQuery(buildQuery(slug, { countView: false }))
 }
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

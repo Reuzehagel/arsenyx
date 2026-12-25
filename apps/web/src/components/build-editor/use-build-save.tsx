@@ -5,6 +5,7 @@ import type {
   BuildWriteResponse,
 } from "@arsenyx/shared/api/build-dto"
 import { BUILD_NAME_MAX } from "@arsenyx/shared/api/limits"
+import { savedBuild } from "@arsenyx/shared/api/saved-build"
 import { encodeBuildDoc } from "@arsenyx/shared/warframe/build-codec"
 import { MAX_VARIANTS } from "@arsenyx/shared/warframe/build-doc"
 import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
@@ -19,6 +20,8 @@ import type { DetailItem } from "@/lib/catalog"
 import { buildDocFromVariants } from "@/lib/codec/build-codec-adapter"
 import { HOTKEYS, useHotkey } from "@/lib/hooks/hotkeys"
 import { buildKeys } from "@/lib/queries/build-keys"
+import { buildQuery } from "@/lib/queries/build-query"
+import { partnerBuildsQuery } from "@/lib/queries/partner-builds-query"
 import { apiErrorInfo, apiFetch } from "@/lib/util/api-client"
 import { copyToClipboard } from "@/lib/util/clipboard"
 import { EXTERNAL_LINKS } from "@/lib/util/constants"
@@ -137,7 +140,27 @@ export function useBuildSave({
         method: isUpdate ? "PATCH" : "POST",
         json: body,
       })
-      await queryClient.invalidateQueries({ queryKey: buildKeys.detail(slug) })
+      // An update knows what the API would answer, so the page can open on that
+      // while the refetch runs. Not when the organization changed (see
+      // savedBuild), nor without the live partners: linking happens outside the
+      // save, so the cached build's own list may be old.
+      const detailKey = buildQuery(slug).queryKey
+      const cached = isUpdate ? queryClient.getQueryData(detailKey) : undefined
+      const partners = queryClient.getQueryData(
+        partnerBuildsQuery(slug).queryKey,
+      )
+      const canFill =
+        cached !== undefined &&
+        partners !== undefined &&
+        (cached.organization?.id ?? null) === settings.organizationId
+      if (canFill) {
+        queryClient.setQueryData(detailKey, {
+          ...savedBuild(cached, body),
+          partners,
+        })
+      }
+      const refetch = queryClient.invalidateQueries({ queryKey: detailKey })
+      if (!canFill) await refetch
       // Every list that can surface this build — browse, my builds,
       // bookmarks, profile — is keyed under `buildKeys.lists` and inherits
       // the default 30s staleTime. Without this, saving a rename
