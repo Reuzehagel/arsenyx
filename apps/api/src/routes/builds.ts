@@ -103,12 +103,14 @@ import {
   canMutateBuild,
   isOrgMember,
   mutableScope,
+  orgAccessSelect,
   ownerScope,
   publicScope,
   requireDeletable,
   requireMutable,
   searchScope,
   viewerAccess,
+  viewerAccessFromRow,
 } from "./_build-visibility"
 
 export const builds = new Hono()
@@ -917,40 +919,39 @@ builds.get("/:slug", edgeCache({ maxAge: DETAIL_TTL }), async (c) => {
   }
 
   console.log(DETAIL_MARKERS.live)
+  const viewerId = session.user.id
+  const withPartners = variant !== "noView"
+  // One query for the build, the viewer's own rows and the partner strip:
+  // each further one costs a round trip to the database, and in parallel a
+  // connection too. The embed viewer never renders the strip, so it skips it.
   const build = await prisma.build.findUnique({
     where: { slug },
     relationLoadStrategy: "join",
-    include: DETAIL_INCLUDE,
+    include: {
+      ...DETAIL_INCLUDE,
+      organization: {
+        select: {
+          ...DETAIL_INCLUDE.organization.select,
+          ...orgAccessSelect(viewerId),
+        },
+      },
+      likes: { where: { userId: viewerId }, select: { value: true } },
+      bookmarks: { where: { userId: viewerId }, select: { id: true } },
+      // `never` keeps the row typed as if the strip was read (Prisma can't
+      // type a conditional relation), so only read it under withPartners.
+      partnerBuilds: withPartners
+        ? partnerSelect(viewerId).partnerBuilds
+        : (false as never),
+    },
   })
   if (!build) return c.json({ error: "not_found" }, 404)
 
-  const viewerId = session.user.id
-  const access = await viewerAccess(c, build, viewerId)
+  const access = await viewerAccessFromRow(c, build, viewerId)
   if (!access.canView) return c.json({ error: "not_found" }, 404)
 
   maybeIncrementView(c, build.id, build.slug, build.userId === viewerId)
 
-  // Partner strip rides along so a page view is one cache miss instead of two
-  // (each miss pays per-request Prisma client + connection setup). The embed
-  // viewer never renders it, so it skips the query.
-  const [like, bookmark, partners] = await Promise.all([
-    prisma.buildLike.findUnique({
-      where: { userId_buildId: { userId: viewerId, buildId: build.id } },
-      select: { value: true },
-    }),
-    prisma.buildBookmark.findUnique({
-      where: { userId_buildId: { userId: viewerId, buildId: build.id } },
-      select: { id: true },
-    }),
-    variant === "noView"
-      ? null
-      : prisma.build.findUnique({
-          where: { id: build.id },
-          relationLoadStrategy: "join",
-          select: partnerSelect(viewerId),
-        }),
-  ])
-
+  const like = build.likes[0]
   return c.json({
     ...serializeBuildDetail(
       build,
@@ -959,11 +960,11 @@ builds.get("/:slug", edgeCache({ maxAge: DETAIL_TTL }), async (c) => {
         canDelete: access.canDelete,
         hasLiked: like?.value === 1,
         hasDisliked: like?.value === -1,
-        hasBookmarked: bookmark != null,
+        hasBookmarked: build.bookmarks.length > 0,
       },
       access.canMutate || access.isAdmin,
     ),
-    ...(partners && { partners: serializePartners(partners) }),
+    ...(withPartners && { partners: serializePartners(build) }),
   } satisfies BuildDetailResponse)
 })
 

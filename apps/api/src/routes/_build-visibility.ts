@@ -218,6 +218,42 @@ export async function viewerAccess(
   return { ...access, isAdmin }
 }
 
+/** The org columns behind {@link viewerAccessFromRow}, to read along with the
+ *  Build. `members` holds the viewer's own row or nothing. None of it belongs
+ *  on the wire. */
+export function orgAccessSelect(viewerId: string) {
+  return {
+    membersDeleteOwnBuilds: true,
+    authorGraceMinutes: true,
+    members: { where: { userId: viewerId }, select: { role: true } },
+  } as const satisfies Prisma.OrganizationSelect
+}
+
+type OrgAccessRow = Prisma.OrganizationGetPayload<{
+  select: ReturnType<typeof orgAccessSelect>
+}>
+
+/** {@link viewerAccess} for a signed-in viewer on a Build whose org was read
+ *  with {@link orgAccessSelect} for that same viewer: the same answer without
+ *  the membership and policy queries. */
+export async function viewerAccessFromRow(
+  c: Context,
+  build: AccessBuild & { organization: OrgAccessRow | null },
+  viewerId: string,
+) {
+  const isAdmin = await isCurrentAdmin(c)
+  const org = build.organization
+  const role = org?.members[0]?.role
+  const access = buildAccess(build, {
+    id: viewerId,
+    isAdmin,
+    isOrgMember: role != null,
+    isOrgAdmin: role === "ADMIN",
+    orgPolicy: org ? orgDeletePolicyOf(org) : undefined,
+  })
+  return { ...access, isAdmin }
+}
+
 /** May this user edit / delete / relink the Build? Author or org member. */
 export async function canMutateBuild(
   build: Owned,
