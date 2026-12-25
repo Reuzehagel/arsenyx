@@ -124,13 +124,23 @@ describe("PATCH /builds/:slug", () => {
     expect(db.transaction).not.toHaveBeenCalled()
   })
 
-  it("refuses a rate-limited author before saying whether the build exists", async () => {
+  it.each([
+    ["is missing", () => Promise.resolve(null)],
+    ["can't be read", () => Promise.reject(new Error("read failed"))],
+  ])("refuses a rate-limited author when the build %s", async (_name, read) => {
     db.limit.mockResolvedValue(
       Response.json({ error: "rate_limited" }, { status: 429 }),
     )
-    db.findBuild.mockResolvedValue(null)
+    db.findBuild.mockImplementation(read)
     const res = await send("PATCH", "/abc", { name: "New name" })
     expect(res.status).toBe(429)
+    expect(db.transaction).not.toHaveBeenCalled()
+  })
+
+  it("fails when the build can't be read, writing nothing", async () => {
+    db.findBuild.mockRejectedValue(new Error("read failed"))
+    const res = await send("PATCH", "/abc", { name: "New name" })
+    expect(res.status).toBe(500)
     expect(db.transaction).not.toHaveBeenCalled()
   })
 

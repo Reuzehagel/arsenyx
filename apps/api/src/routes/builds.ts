@@ -331,31 +331,32 @@ builds.post("/", rateLimitUser("mutate"), async (c) => {
 builds.patch("/:slug", async (c) => {
   const user = await requireUser(c)
 
-  // Side by side to save the author a round trip; a refusal still wins over
-  // whatever the read finds.
-  const [limited, found] = await Promise.all([
-    enforceUserLimit(c, "mutate", user.id),
-    prisma.build.findUnique({
-      where: { slug: c.req.param("slug") },
-      // buildData is pulled (5-80 KB) so the revision written below can diff
-      // against it. PATCH is rare next to reads, and there is no other way to
-      // know what changed — the client sends the whole document, not a patch.
-      select: {
-        id: true,
-        userId: true,
-        organizationId: true,
-        organizationSince: true,
-        ...AFFECTED_SELECT,
-        // Everything a snapshot keeps (org builds store one per editing
-        // session), which includes the guide: the editor sends `guide` on
-        // every save whether or not it changed, so "was the guide edited" is
-        // answered by comparing content.
-        ...SNAPSHOT_SELECT,
-      },
-    }),
-  ])
+  // Started before the limiter answers, to save the author a round trip.
+  const reading = prisma.build.findUnique({
+    where: { slug: c.req.param("slug") },
+    // buildData is pulled (5-80 KB) so the revision written below can diff
+    // against it. PATCH is rare next to reads, and there is no other way to
+    // know what changed — the client sends the whole document, not a patch.
+    select: {
+      id: true,
+      userId: true,
+      organizationId: true,
+      organizationSince: true,
+      ...AFFECTED_SELECT,
+      // Everything a snapshot keeps (org builds store one per editing
+      // session), which includes the guide: the editor sends `guide` on
+      // every save whether or not it changed, so "was the guide edited" is
+      // answered by comparing content.
+      ...SNAPSHOT_SELECT,
+    },
+  })
+  // Prisma sends a query only once something listens, so this also starts it.
+  // A 429 discards the read, whose failure would then be an unhandled
+  // rejection. Not Promise.all: that would turn the 429 into a 500.
+  reading.catch(() => {})
+  const limited = await enforceUserLimit(c, "mutate", user.id)
   if (limited) return limited
-  const existing = await requireMutable(found, user.id)
+  const existing = await requireMutable(await reading, user.id)
 
   const b: Unchecked<BuildUpdateRequest> = await parseJsonBody(c)
 
