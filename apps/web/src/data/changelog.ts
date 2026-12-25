@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Build cards on the home page and in Community Builds go straight to the current item image, instead of loading an old one first.",
+      },
+      {
+        type: "fix",
+        description:
           "Pages show up a little sooner on slow connections: they no longer wait for the Settings window and the Browse filters to download.",
       },
       {

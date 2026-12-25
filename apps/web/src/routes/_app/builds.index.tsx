@@ -6,14 +6,19 @@ import { buildsListRoute } from "@/components/builds/builds-list-route"
 import { BuildsListView } from "@/components/builds/builds-list-view"
 import { Button } from "@/components/ui/button"
 import { publicBuildsQuery } from "@/lib/queries/builds-list-query"
+import { imageMapQuery } from "@/lib/queries/image-map-query"
 import { pageSeo } from "@/lib/seo"
 
 const list = buildsListRoute("updated")
 
 export const Route = createFileRoute("/_app/builds/")({
   ...list.routeOptions,
-  loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(publicBuildsQuery(deps)),
+  loader: ({ context, deps }) => {
+    // Cards rendered before this lands request the outdated image URL stored
+    // on the build, then the current one.
+    void context.queryClient.prefetchQuery(imageMapQuery)
+    return context.queryClient.ensureQueryData(publicBuildsQuery(deps))
+  },
   head: () => pageSeo("/builds"),
   component: BuildsIndexPage,
 })
