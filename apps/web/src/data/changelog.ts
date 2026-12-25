@@ -43,6 +43,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Metamorphic Magazine, Combat Reload, Eximus Advantage, and Range Advantage are back. All four are still in the game, but dropped out of the game data export in December, and the editor lost them with it.",
       },
+      {
+        type: "fix",
+        description:
+          "Saving a build opens its page sooner. If the page can't reload the build right after a save, it shows what you saved instead of the old version.",
+      },
     ],
   },
   {
