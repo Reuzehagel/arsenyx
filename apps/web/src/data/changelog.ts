@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Saving a build opens its page sooner. If the page can't reload the build right after a save, it shows what you saved instead of the old version.",
+      },
+      {
+        type: "fix",
+        description:
           "Embedded builds appear sooner, most of all on desktop: the loading text no longer stays up after the build has arrived.",
       },
       {
