@@ -4,7 +4,7 @@
  * 6.6.0 next to 6.7.6) crash the guide editor with "Unrecognized extension
  * value in extension set". `bun install --frozen-lockfile` can leave such a
  * stale store link behind after a dependency bump even though bun.lock is
- * clean; `bun install --force` relinks it. Runs from `just deps`.
+ * clean; `bun install --force` relinks it. Runs from `bun run deps`.
  *
  * Walks the dependency graph from apps/web (orphaned versions in the bun store
  * are harmless and ignored).

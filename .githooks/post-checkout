@@ -6,7 +6,7 @@
 case "$1" in
   *[!0]*) ;;
   *)
-    [ -d node_modules ] || echo "New checkout: run \`just deps\` before any plain \`bun run\` script."
+    [ -d node_modules ] || echo "New checkout: run \`bun run deps\` before any plain \`bun run\` script."
     exit 0
     ;;
 esac

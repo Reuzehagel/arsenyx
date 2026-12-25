@@ -310,7 +310,7 @@ export default defineConfig({
       "@": path.resolve(import.meta.dirname, "src"),
     },
   },
-  // 5173 stays the default so `just web` is unchanged; honouring PORT lets a
+  // 5173 stays the default so `bun run dev:web` is unchanged; honouring PORT lets a
   // harness (or a second checkout) run the dev server on an assigned port
   // instead of silently drifting to 5174/5175 when 5173 is taken.
   server: { port: Number(process.env.PORT) || 5173 },

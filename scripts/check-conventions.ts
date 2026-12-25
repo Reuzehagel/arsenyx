@@ -72,7 +72,7 @@ if (/<title>|<meta\s+name=["']description["']/i.test(indexHtml))
     "apps/web/index.html\n  No static <title>/<meta description>: the Worker and each route's head() emit them, a third copy goes stale.",
   )
 
-const fork = forkPoint("check:conventions")
+const fork = forkPoint("check-conventions")
 if (fork) {
   const gitOut = (args: string[]) => git(args).stdout.trim()
   const migrations = "apps/api/scripts/migrations"

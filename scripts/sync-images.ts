@@ -57,7 +57,7 @@ function envOrThrow(name: string): string {
 /** `data:refresh` passes `--skip-if-no-creds` so a contributor without R2
  *  access can still rebuild the catalog (the weekly cron has R2 secrets and
  *  mirrors normally). When skipped, the catalog is left pointing at the
- *  upstream CDNs; CI's hotlink guard (`bun run check:images`) then blocks that
+ *  upstream CDNs; CI's hotlink guard (`bun scripts/check-image-hosts.ts`) then blocks that
  *  from merging, so a human runs `sync:images` before the data PR lands. A
  *  direct `bun run sync:images` (no flag) still hard-errors via `envOrThrow`. */
 const R2_ENV_KEYS = [

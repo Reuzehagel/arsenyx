@@ -12,22 +12,22 @@ Game data is **static** and served as JSON from `apps/web/public/data/`. User da
 
 ## Running locally
 
-Requires Bun 1.2+, [just](https://github.com/casey/just), and Docker (for a local Postgres).
+Requires Bun 1.3.13+ and Docker (for a local Postgres).
 
 ```bash
 bun install
-just setup    # starts a local Postgres container, gives this checkout its own
-              # database, generates an auth secret, pushes the schema, seeds an
-              # admin user + sample builds. Prints fresh credentials — copy them.
-just dev      # web on :5173, api on :8787 (wrangler cold-start is ~10s)
-just db-reset # wipe and rebuild this checkout's database at any time
+bun run setup    # starts a local Postgres container, gives this checkout its own
+                 # database, generates an auth secret, pushes the schema, seeds an
+                 # admin user + sample builds.
+bun run dev      # web on :5173, api on :8787 (wrangler cold-start is ~10s)
+bun run db:reset # wipe and rebuild this checkout's database at any time
 ```
 
-Sign in at `http://localhost:5173` with the email + password the setup wizard printed (email is `admin@local.dev`, password is a fresh 20-char string).
+Sign in at `http://localhost:5173/auth/signin`: the dev form is prefilled with the admin that setup created.
 
 GitHub OAuth is optional locally — fill `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` in `apps/api/.env` if you want to test the real OAuth flow. **In production, GitHub OAuth is the only sign-in method**; email+password is dev-only.
 
-The full command list is in the [justfile](justfile); [docs/commands.md](docs/commands.md) covers build, database, and data-sync workflows.
+[docs/commands.md](docs/commands.md) lists the commands and covers the build, database, and data-sync workflows.
 
 ## Agent-assisted work
 

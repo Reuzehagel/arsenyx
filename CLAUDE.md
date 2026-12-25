@@ -2,7 +2,7 @@
 
 Bun workspaces monorepo: apps/web (Vite SPA), apps/api (Hono on Cloudflare Workers + Prisma), packages/shared. Never use npm/npx.
 
-- `just check` before claiming done; it is the full gate.
+- `bun run check` before claiming done; it is the full gate.
 - After an edit, for fast feedback: `bun run lint --format agent` (lint + type errors, ~1.5s) and, in the workspace you touched, `bun run test --changed` (tests that import changed files). Tests that read `apps/web/public/data/` at runtime are not selected by `--changed`.
 - Ask before adding dependencies.
 - Check Warframe game mechanics against wiki.warframe.com or apps/web/public/data/, never memory.

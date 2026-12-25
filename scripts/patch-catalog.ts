@@ -8,7 +8,7 @@
  * docs/commands.md ("Shipping a pipeline fix without upstream drift").
  *
  * Usage:
- *   bun run data:patch <base-dir> <fixed-dir> [target-dir] [--verbose]
+ *   bun scripts/patch-catalog.ts <base-dir> <fixed-dir> [target-dir] [--verbose]
  *
  * Prints one line per patched file, then a count per changed field path with
  * record keys collapsed to `[]`; `--verbose` also prints every change.
@@ -34,7 +34,9 @@ const [baseDir, fixedDir, targetArg] = process.argv
   .slice(2)
   .filter((a) => a !== "--verbose")
 if (!baseDir || !fixedDir) {
-  console.error("usage: bun run data:patch <base-dir> <fixed-dir> [target-dir]")
+  console.error(
+    "usage: bun scripts/patch-catalog.ts <base-dir> <fixed-dir> [target-dir]",
+  )
   process.exit(1)
 }
 const targetDir = targetArg ? resolve(targetArg) : CATALOG_OUT_DIR
@@ -105,7 +107,7 @@ if (byField.size > 0) {
     console.log(`  ${n}\t${field}`)
 }
 console.log(
-  `\n✓ data:patch — ${touched} file(s) patched. Run \`bun run data:stamp\` next.`,
+  `\n✓ patch-catalog — ${touched} file(s) patched. Run \`bun run data:stamp\` next.`,
 )
 if (manual.length > 0) {
   console.warn(

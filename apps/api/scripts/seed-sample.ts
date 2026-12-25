@@ -5,7 +5,7 @@
  * linked Partner Builds.
  *
  * Invoked by scripts/setup.ts. Skips when any build already exists, so re-running
- * setup never duplicates; `just db-reset` starts over. Deterministic (fixed
+ * setup never duplicates; `bun run db:reset` starts over. Deterministic (fixed
  * seed), so every reset yields the same slugs. Localhost only.
  *
  * Mods go only on the item types whose generic mod family is unambiguous
