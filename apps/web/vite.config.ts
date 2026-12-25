@@ -171,7 +171,7 @@ function buildId(bundle: Rollup.OutputBundle): string {
  * `build` then differs from the `build-id` meta tag the running tab loaded
  * with. `entry` is what tabs opened before `build` existed compare.
  * It's a plain static asset
- * (excluded from `run_worker_first` in wrangler.toml, short-TTL in
+ * (not in `run_worker_first` in wrangler.toml, short-TTL in
  * public/_headers), so each poll is a cheap CDN 304 with ZERO Worker
  * invocations.
  *

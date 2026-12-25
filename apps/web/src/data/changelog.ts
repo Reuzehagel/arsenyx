@@ -21,6 +21,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Opening the site just after an update could leave it blank on every later visit. It now loads again on the next visit.",
+      },
+      {
+        type: "fix",
+        description:
           "Embedded builds load faster: the game data they need now downloads alongside the build instead of after it.",
       },
       {

@@ -154,6 +154,15 @@ export function toBuildUpdate({ guide, ...columns }: BuildPatch) {
   }
 }
 
+/** Whether a sent guide differs in content from the stored one; a build
+ *  without a guide row counts as an empty guide. */
+export function guideChanged(stored: GuideInput | null, sent: GuideInput) {
+  return (
+    sent.summary !== (stored?.summary ?? null) ||
+    sent.description !== (stored?.description ?? null)
+  )
+}
+
 /**
  * What a PATCH changed, as a stored change list. The loadout diff comes from
  * the shared differ; the fields that live in columns rather than in buildData
@@ -193,15 +202,8 @@ export function describeEdit(
       detail: `${existing.visibility} → ${patch.visibility}`,
     })
   }
-  // Compare content, not presence: the editor sends `guide` on every save
-  // whether or not it changed, which is why the PATCH selects the existing
-  // guide row at all.
-  const guide = patch.guide
-  if (
-    guide &&
-    (guide.summary !== (existing.buildGuide?.summary ?? null) ||
-      guide.description !== (existing.buildGuide?.description ?? null))
-  ) {
+  // Content, not presence: a revert always carries a guide.
+  if (patch.guide && guideChanged(existing.buildGuide, patch.guide)) {
     out.push({ op: "info", label: "Guide updated" })
   }
   // Values, not presence — same trap. The editor puts `organizationId` in
