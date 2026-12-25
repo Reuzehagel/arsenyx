@@ -19,7 +19,7 @@ import {
 import tailwindcss from "@tailwindcss/vite"
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig, type Plugin, type Rollup } from "vite"
+import { defineConfig, runnerImport, type Plugin, type Rollup } from "vite"
 
 import {
   apiBaseUrl,
@@ -227,6 +227,60 @@ function versionFile(): Plugin {
   }
 }
 
+/** The site font's file, for index.html to preload: the page frame's text would
+ * otherwise show in a fallback font first, then shift. */
+function fontPreload(bundle: Rollup.OutputBundle) {
+  const file = Object.keys(bundle).find((f) =>
+    /\/geist-latin-wght-normal-[^/]*\.woff2$/.test(f),
+  )
+  if (!file) throw new Error("fontPreload: no Geist latin font in the build")
+  return {
+    tag: "link",
+    attrs: {
+      rel: "preload",
+      as: "font",
+      type: "font/woff2",
+      crossorigin: true,
+      href: `/${file}`,
+    },
+    injectTo: "head-prepend" as const,
+  }
+}
+
+/** Emit the page frames (see src/page-frames.ts), rendered from the real page
+ * components and the committed catalog. */
+function pageFrames(): Plugin {
+  let mode: string
+  return {
+    name: "arsenyx:page-frames",
+    apply: "build",
+    configResolved: (config) => {
+      mode = config.mode
+    },
+    async generateBundle() {
+      const { module } = await runnerImport<
+        typeof import("./src/page-frame.tsx")
+      >(path.resolve(import.meta.dirname, "src/page-frame.tsx"), {
+        configFile: false,
+        root: import.meta.dirname,
+        mode,
+        define: SHARED_DEFINE,
+        resolve: SHARED_RESOLVE,
+        // Split like the app, so only the framed pages' components load: the
+        // editor's modules read `window`.
+        plugins: [
+          TanStackRouterVite({
+            autoCodeSplitting: true,
+            enableRouteGeneration: false,
+          }),
+        ],
+      })
+      for (const [file, source] of module.pageFrames)
+        this.emitFile({ type: "asset", fileName: file.slice(1), source })
+    },
+  }
+}
+
 /** Serve embed.html for `/builds/<slug>?embed=1`, as the edge Worker does in
  * production, so dev and `vite preview` reach the same router-less entry. The
  * URL is rewritten server-side, so embed-main still reads the slug from the
@@ -254,18 +308,22 @@ const RESERVED_BUILD_PATHS = [...RESERVED_BUILD_SUBPATHS].map(
   (s) => `/builds/${s}`,
 )
 
+const SHARED_DEFINE = { __DATA_VERSION__: JSON.stringify(dataVersion()) }
+const SHARED_RESOLVE = {
+  alias: { "@": path.resolve(import.meta.dirname, "src") },
+}
+
 let apiUrl: string
 
 export default defineConfig({
-  define: {
-    __DATA_VERSION__: JSON.stringify(dataVersion()),
-  },
+  define: SHARED_DEFINE,
   plugins: [
     TanStackRouterVite({ autoCodeSplitting: true }),
     react(),
     tailwindcss(),
     sitemap(),
     versionFile(),
+    pageFrames(),
     embedRewrite(),
     {
       name: "arsenyx:head-scripts",
@@ -293,6 +351,7 @@ export default defineConfig({
                         },
                         injectTo: "head" as const,
                       },
+                      fontPreload(ctx.bundle),
                     ]
                   : []),
                 {
@@ -316,11 +375,7 @@ export default defineConfig({
       }),
     },
   ],
-  resolve: {
-    alias: {
-      "@": path.resolve(import.meta.dirname, "src"),
-    },
-  },
+  resolve: SHARED_RESOLVE,
   // 5173 stays the default so `bun run dev:web` is unchanged; honouring PORT lets a
   // harness (or a second checkout) run the dev server on an assigned port
   // instead of silently drifting to 5174/5175 when 5173 is taken.

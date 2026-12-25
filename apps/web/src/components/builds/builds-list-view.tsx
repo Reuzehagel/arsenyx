@@ -1,5 +1,6 @@
 import { LIST_LIMIT } from "@arsenyx/shared/api/build-list"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { ClientOnly } from "@tanstack/react-router"
 import { SearchX } from "lucide-react"
 import { useRef, type ReactNode } from "react"
 
@@ -121,15 +122,17 @@ export function BuildsListView({
         }
       />
 
-      {/* The cards are h3s. Without a title, the caller has its own h2. */}
-      {title ? <h2 className="sr-only">Results</h2> : null}
-      <Results
-        query={query}
-        page={page}
-        q={q}
-        isFiltered={isFiltered}
-        emptyState={emptyState}
-      />
+      <ClientOnly>
+        {/* The cards are h3s. Without a title, the caller has its own h2. */}
+        {title ? <h2 className="sr-only">Results</h2> : null}
+        <Results
+          query={query}
+          page={page}
+          q={q}
+          isFiltered={isFiltered}
+          emptyState={emptyState}
+        />
+      </ClientOnly>
     </div>
   )
 }

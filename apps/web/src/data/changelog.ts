@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "On slow phones, the home page and the builds list show their heading and controls right away, instead of a blank page until everything has loaded.",
+      },
+      {
+        type: "fix",
+        description:
           "The home page, the builds list and item pages show up sooner on slow phones.",
       },
       {
