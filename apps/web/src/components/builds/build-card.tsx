@@ -10,7 +10,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useItemImage } from "@/lib/hooks/use-item-image"
-import { getImageUrl } from "@/lib/image-url"
+import { getImageUrl, getItemImageSrcSet } from "@/lib/image-url"
 import { formatAbsoluteTime, relativeTime } from "@/lib/util/relative-time"
 import { authorName } from "@/lib/util/user-display"
 
@@ -29,25 +29,37 @@ function Count({ value }: { value: number }) {
   )
 }
 
-/** Item image that falls back to the placeholder when the URL 404s (e.g. a
- *  removed item whose stored image is gone). */
-function ItemImage({
+/** `sizes` for the art in a 16:9 card with `p-2`. The art is square, so this is
+ *  its height, not the card's width; from 640px up, the largest it gets. */
+export const CARD_IMAGE_SIZES = "(min-width: 640px) 165px, calc(28.2vw - 28px)"
+
+/** Item image that falls back to the full image when the small copy 404s, then
+ *  to the placeholder (e.g. a removed item whose stored image is gone). */
+export function ItemImage({
   src,
+  srcSet,
+  sizes,
   alt,
   className,
 }: {
   src: string
+  srcSet: string | undefined
+  sizes: string
   alt: string
   className: string
 }) {
   return (
     <img
+      sizes={sizes}
+      srcSet={srcSet}
       src={src}
       alt={alt}
       loading="lazy"
       className={className}
       onError={(e) => {
-        e.currentTarget.src = getImageUrl()
+        const img = e.currentTarget
+        if (img.hasAttribute("srcset")) img.removeAttribute("srcset")
+        else img.src = getImageUrl()
       }}
     />
   )
@@ -58,11 +70,13 @@ function ItemImage({
  *  BuildByline, the only place it's rendered.) */
 function useBuildCardData(build: BuildListItemResponse) {
   const itemImage = useItemImage()
+  const current = itemImage(build.item.uniqueName)
   return {
     timeAgo: relativeTime(build.updatedAt),
-    imageUrl: getImageUrl(
-      itemImage(build.item.uniqueName, build.item.imageName),
-    ),
+    image: {
+      src: getImageUrl(current ?? build.item.imageName ?? undefined),
+      srcSet: getItemImageSrcSet(current),
+    },
   }
 }
 
@@ -135,7 +149,7 @@ function itemSubtitle(build: BuildListItemResponse): string {
 }
 
 export function BuildCard({ build }: { build: BuildListItemResponse }) {
-  const { timeAgo, imageUrl } = useBuildCardData(build)
+  const { timeAgo, image } = useBuildCardData(build)
 
   return (
     <Link
@@ -145,7 +159,8 @@ export function BuildCard({ build }: { build: BuildListItemResponse }) {
     >
       <div className="bg-muted/20 relative aspect-video">
         <ItemImage
-          src={imageUrl}
+          {...image}
+          sizes={CARD_IMAGE_SIZES}
           alt={build.item.name}
           className="absolute inset-0 h-full w-full object-contain p-2"
         />
@@ -191,7 +206,7 @@ export function BuildCard({ build }: { build: BuildListItemResponse }) {
 }
 
 export function BuildRow({ build }: { build: BuildListItemResponse }) {
-  const { timeAgo, imageUrl } = useBuildCardData(build)
+  const { timeAgo, image } = useBuildCardData(build)
 
   return (
     <Link
@@ -201,7 +216,8 @@ export function BuildRow({ build }: { build: BuildListItemResponse }) {
     >
       <div className="bg-muted/20 relative size-14 shrink-0 overflow-hidden rounded-md sm:size-16">
         <ItemImage
-          src={imageUrl}
+          {...image}
+          sizes="56px"
           alt={build.item.name}
           className="absolute inset-0 h-full w-full object-contain p-1"
         />

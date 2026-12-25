@@ -197,7 +197,7 @@ bun run data:refresh --skip-sync   # rebuild from the on-disk mirror only (fast 
 # primitives (run individually when you need just one stage):
 bun run data:sync                  # mirror DE PublicExport + wiki Lua into data/raw/
 bun run build:items                # regenerate apps/web/public/data/ (emits UPSTREAM image URLs)
-bun run sync:images                # mirror emitted images into R2, rewrite catalog → img.arsenyx.com
+bun run sync:images                # mirror emitted images into R2 (plus small copies of item images), rewrite catalog → img.arsenyx.com
 
 # guards (CI) + manual-edit helper:
 bun run check:static               # includes: catalog still hotlinks upstream images, or changed without a new meta.json generatedAt

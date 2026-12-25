@@ -1,5 +1,7 @@
 import {
   IMAGE_CDN,
+  ITEM_IMAGE_WIDTHS,
+  resizedImage,
   UPSTREAM_IMAGE_HOSTS,
 } from "@arsenyx/shared/warframe/image-hosts"
 
@@ -31,4 +33,16 @@ export function getImageUrl(
   return TRUSTED_IMAGE_PREFIXES.some((p) => imageName.startsWith(p))
     ? imageName
     : placeholder
+}
+
+/** `srcset` for a catalog item's image; its `src` stays the full image. Only
+ *  for item images from the current catalog: `sync:images` makes no small
+ *  copies of mod images, or of the old URLs stored on builds. */
+export function getItemImageSrcSet(imageName?: string): string | undefined {
+  if (!imageName?.startsWith(IMAGE_CDN) || !imageName.endsWith(".webp"))
+    return undefined
+  return [
+    ...ITEM_IMAGE_WIDTHS.map((w) => `${resizedImage(imageName, w)} ${w}w`),
+    `${imageName} 512w`,
+  ].join(", ")
 }

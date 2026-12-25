@@ -5,7 +5,11 @@ import { createFileRoute, Link as RouterLink } from "@tanstack/react-router"
 import { ArrowRight, Search } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { BuildCardSkeleton } from "@/components/builds/build-card"
+import {
+  BuildCardSkeleton,
+  CARD_IMAGE_SIZES,
+  ItemImage,
+} from "@/components/builds/build-card"
 import {
   BuildCollection,
   BuildCollectionSkeleton,
@@ -17,7 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { useBuildListFixture } from "@/dev/fixtures"
 import { CATEGORIES } from "@/lib/catalog"
-import { getImageUrl } from "@/lib/image-url"
+import { getImageUrl, getItemImageSrcSet } from "@/lib/image-url"
 import { publicBuildsQuery } from "@/lib/queries/builds-list-query"
 import { itemsIndexQuery } from "@/lib/queries/items-index-query"
 import { pageSeo } from "@/lib/seo"
@@ -235,10 +239,11 @@ function ItemCard({ item }: { item: BrowseItem }) {
       className="bg-card hover:bg-card/80 ease-snappy block overflow-hidden rounded-lg border transition-[background-color,scale] duration-150 active:scale-[0.98] motion-reduce:active:scale-100"
     >
       <div className="bg-muted/20 relative aspect-video">
-        <img
+        <ItemImage
           src={getImageUrl(item.imageName)}
+          srcSet={getItemImageSrcSet(item.imageName)}
+          sizes={CARD_IMAGE_SIZES}
           alt=""
-          loading="lazy"
           className="absolute inset-0 h-full w-full object-contain p-2"
         />
       </div>

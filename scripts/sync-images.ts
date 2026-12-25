@@ -9,6 +9,9 @@
  * bytes; JPGs gain little and are mirrored as-is). `.png` objects from before
  * that stay in the bucket because saved builds can hold those URLs.
  *
+ * Item images also get small copies (`Foo-abc123-w256.webp`), which build and
+ * item cards load through `srcset`. The catalog doesn't list them.
+ *
  * Idempotent. Re-running after a partial run picks up where it left off;
  * re-running after a no-op build is fast (HEADs only, no uploads).
  *
@@ -29,7 +32,13 @@
 
 import { createHash } from "node:crypto"
 import { readFileSync, writeFileSync } from "node:fs"
+import { resolve } from "node:path"
 
+import { CATALOG_FILES } from "@arsenyx/shared/warframe/catalog-files"
+import {
+  ITEM_IMAGE_WIDTHS,
+  resizedImage,
+} from "@arsenyx/shared/warframe/image-hosts"
 import { AwsClient } from "aws4fetch"
 import sharp from "sharp"
 
@@ -272,6 +281,59 @@ async function ensureUploaded(url: string, key: string): Promise<UploadResult> {
   return { url, key, status: "uploaded" }
 }
 
+/** Every small copy the cards ask for: each item image at each of
+ *  ITEM_IMAGE_WIDTHS. */
+function smallCopies(): { source: string; key: string; width: number }[] {
+  const index = JSON.parse(
+    readFileSync(resolve(DATA_DIR, CATALOG_FILES.itemsIndex), "utf8"),
+  ) as Record<string, { imageName?: string }[]>
+  const sources = new Set<string>()
+  for (const { imageName } of Object.values(index).flat())
+    if (imageName?.startsWith(`${PUBLIC_URL}/`) && imageName.endsWith(".webp"))
+      sources.add(decodeURIComponent(imageName.slice(PUBLIC_URL.length + 1)))
+  return [...sources].flatMap((source) =>
+    ITEM_IMAGE_WIDTHS.map((width) => ({
+      source,
+      key: resizedImage(source, width),
+      width,
+    })),
+  )
+}
+
+/** Store the small copies the bucket doesn't have yet, resized from its own
+ *  full image, since the catalog no longer holds the upstream URL. */
+async function storeSmallCopies(): Promise<void> {
+  const list = smallCopies()
+  let stored = 0
+  const missing = new Set<string>()
+  await pMap(list, 16, async ({ source, key, width }) => {
+    if (await existsInBucket(key)) return
+    const res = await aws.fetch(objectUrl(source), {
+      signal: AbortSignal.timeout(R2_TIMEOUT_MS),
+    })
+    if (res.status === 404) {
+      missing.add(source)
+      return
+    }
+    if (!res.ok) throw new Error(`GET ${source} → HTTP ${res.status}`)
+    const small = await sharp(Buffer.from(await res.arrayBuffer()))
+      .resize({
+        width,
+        height: width,
+        fit: "inside",
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 85, effort: 6 })
+      .toBuffer()
+    await putObject(key, small)
+    stored++
+  })
+  console.log(
+    `\nSmall copies: ${stored} stored, ${list.length - stored} skipped`,
+  )
+  for (const m of missing) console.log(`  no full image: ${m}`)
+}
+
 /** Run `fn` over `items` with at most `concurrency` in flight at once. */
 async function pMap<T, R>(
   items: readonly T[],
@@ -308,6 +370,7 @@ async function refreshAllMetadata(files: readonly string[]): Promise<void> {
     for (const u of extractSourceUrls(text)) keys.add(keyForUrl(u))
     for (const m of text.matchAll(ourUrlRe)) keys.add(decodeURIComponent(m[1]!))
   }
+  for (const { key } of smallCopies()) keys.add(key)
   console.log(
     `\n--refresh-metadata: re-applying Content-Type / Content-Disposition / Cache-Control on ${keys.size} objects`,
   )
@@ -356,6 +419,7 @@ async function main(): Promise<void> {
     console.log(
       "Nothing to mirror — either build:items hasn't run, or all URLs are already on our CDN.",
     )
+    await storeSmallCopies()
     return
   }
 
@@ -413,6 +477,8 @@ async function main(): Promise<void> {
   console.log(
     `\nRewrote ${rewrittenFiles} JSON files to point at ${PUBLIC_URL}`,
   )
+
+  await storeSmallCopies()
 }
 
 await main()

@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-25",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Build and item cards download much smaller images: about half the data on the builds list.",
+      },
+    ],
+  },
+  {
     date: "2026-12-24",
     changes: [
       {
