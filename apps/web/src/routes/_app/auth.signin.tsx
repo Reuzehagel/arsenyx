@@ -86,7 +86,7 @@ function SignInPage() {
 }
 
 // Dev-only email+password form. Tree-shaken out of prod builds via
-// `import.meta.env.DEV`. Prefilled with the admin `just setup` seeds (it
+// `import.meta.env.DEV`. Prefilled with the admin `bun run setup` seeds (it
 // writes the login to apps/web/.env.development.local), so local sign-in is
 // one click.
 function DevSignInForm({ redirect }: { redirect: string | undefined }) {
@@ -143,7 +143,7 @@ function DevSignInForm({ redirect }: { redirect: string | undefined }) {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="password from `just setup`"
+              placeholder="password from `bun run setup`"
             />
           </Field>
         </FieldGroup>

@@ -1,7 +1,7 @@
 /**
  * Interactive first-run setup.
  *
- *   just setup
+ *   bun run setup
  *
  * Points this checkout at its own database in the local Postgres container
  * (compose.yaml, needs Docker) unless apps/api/.env already names a real one,
@@ -232,9 +232,9 @@ async function main() {
   }
 
   console.log(`
-All set — run \`just dev\`.
+All set — run \`bun run dev\`.
 Sign in at http://localhost:5173/auth/signin: the dev login form is prefilled
-as ${adminEmail}. \`just dev-login\` prints a Cookie header for curl.
+as ${adminEmail}. \`bun run dev:login\` prints a Cookie header for curl.
 (To rotate: clear SEED_ADMIN_PASSWORD in apps/api/.env, re-run setup.)
 `)
 }

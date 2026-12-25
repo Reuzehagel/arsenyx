@@ -1,6 +1,22 @@
 # Commands
 
-Every recipe, with its reason, is in the [justfile](../justfile); every script in the root `package.json`.
+Everything runs from the repo root as `bun run <name>`; the root `package.json` has the full list. The everyday ones:
+
+| Command | What it does |
+| --- | --- |
+| `setup` | First run, safe to repeat: `.env`, this checkout's database, schema, dev admin, sample data |
+| `dev` | API on :8787 and web on :5173 together; `dev:api` and `dev:web` run one |
+| `stop` | Kill whatever holds :5173, :5174 and :8787 |
+| `check` | The full gate: install, format, generated files, lint + types, repo guards, changelog, tests |
+| `fix` | Auto-fix lint, then format |
+| `deps` | Sync `node_modules` with `bun.lock` |
+| `gen` | `deps`, then the route tree and Prisma client. Both are gitignored; a stale one shows up as type errors in files you never touched |
+| `db:reset` | Drop and rebuild this checkout's database |
+| `dev:login` | Print a Cookie header for the local API |
+| `prune-worktrees` | List unshipped work, orphan worktree folders and branches whose remote is gone; `--go` deletes the last two |
+
+Tests are `bun run test`: a bare `bun test` starts Bun's own test runner. CI
+also runs `check:dev-leak` and `check:wrangler`, which need a built `apps/web/dist`.
 
 ## Dev
 
@@ -32,21 +48,21 @@ git diff <merge-base> HEAD -- . ':!apps/web/public/data' ':!data/curated/wiki-im
 
 Oxlint / oxfmt config lives at the repo root (`.oxlintrc.json`, `.oxfmtrc.json`).
 
-`.githooks/pre-commit` blocks commits that fail `fmt:check`; `.githooks/commit-msg` strips the AI-attribution lines listed in `.githooks/ai-attribution` (CI checks the same file); `post-merge` / `post-checkout` run `just deps` when `bun.lock` changed, so `bun run` scripts after a pull don't hit missing packages. A new worktree starts without `node_modules`: `just` recipes install it, or run `just deps`. `bun install` enables them (the root `prepare` script sets `core.hooksPath`); cloud sessions get it from `.claude/hooks/cloud-session-setup.sh`.
+`.githooks/pre-commit` blocks commits that fail `fmt:check`; `.githooks/commit-msg` strips the AI-attribution lines listed in `.githooks/ai-attribution` (CI checks the same file); `post-merge` / `post-checkout` run `bun run deps` when `bun.lock` changed, so `bun run` scripts after a pull don't hit missing packages. A new worktree starts without `node_modules`: run `bun run deps`. `bun install` enables them (the root `prepare` script sets `core.hooksPath`); cloud sessions get it from `.claude/hooks/cloud-session-setup.sh`.
 
 ## Database (apps/api)
 
 Prod is PlanetScale (via Cloudflare Hyperdrive at runtime). Dev is a local
 Postgres container ([compose.yaml](../compose.yaml), `localhost:54320`) shared by
 every checkout, with **one database per checkout/worktree** (`arsenyx_<folder>`),
-so parallel worktrees never collide. `just setup` points `apps/api/.env` at it
+so parallel worktrees never collide. `bun run setup` points `apps/api/.env` at it
 (both `DATABASE_URL` and the Hyperdrive local string), pushes the schema, applies
 the search migration, and seeds an admin plus generated sample data
 ([seed-sample.ts](../apps/api/scripts/seed-sample.ts): users, an org, ~70 builds
 of real catalog items with likes/guides). No prod data is copied.
 
 ```bash
-just db-reset                      # drop + rebuild this checkout's DB (same sample data each time)
+bun run db:reset                   # drop + rebuild this checkout's DB (same sample data each time)
 docker compose down                # stop the container (data persists in the volume)
 bun --cwd apps/api run db:push     # dev: push schema without migrations
 bun --cwd apps/api run db:studio   # Prisma Studio GUI
@@ -81,16 +97,16 @@ Claude can't connect to prod (the permission classifier blocks the prod URL), so
 
 ### Sign in as the dev admin
 
-`just setup` seeds `admin@local.dev` and keeps its password in `apps/api/.env`
+`bun run setup` seeds `admin@local.dev` and keeps its password in `apps/api/.env`
 (`SEED_ADMIN_PASSWORD`, gitignored, local DB only). An older checkout without it:
-run `just setup` once.
+run `bun run setup` once.
 
 - **Browser** (you or an agent in the browser pane): open `/auth/signin` and
   click **Sign in**. The dev form is prefilled from
   `apps/web/.env.development.local`, which setup writes and Vite loads only
   under `vite dev`.
-- **API / curl**: `curl -H "$(just dev-login)" http://localhost:8787/auth/get-session`.
-  For a second worktree's API port: `API_URL=http://localhost:8788 just dev-login`.
+- **API / curl**: `curl -H "$(bun run dev:login)" http://localhost:8787/auth/get-session`.
+  For a second worktree's API port: `API_URL=http://localhost:8788 bun run dev:login`.
 
 **Upgrading Prisma:** `@prisma/client` carries a bun patch
 ([patches/](../patches/), `patchedDependencies` in the root `package.json`) that
@@ -137,8 +153,8 @@ curated overrides under `data/curated/` — per-item game facts the sources get
 wrong or lack (aliases, mod-pool overrides, twin-frames, subsumable abilities,
 beast-claw routing, dropped mods, …) are data there, not code in `scripts/build/`.
 Every pipeline path, including `CATALOG_OUT_DIR` (redirects the catalog that
-`build:items`, `sync:images`, `check:images`, `data:stamp` and `data:patch`
-read and write), is in [scripts/build/paths.ts](../scripts/build/paths.ts).
+`build:items`, `sync:images`, `data:stamp` and the scripts under them read and
+write), is in [scripts/build/paths.ts](../scripts/build/paths.ts).
 
 Incarnon trees are hand-curated; the weekly data-refresh PR never adds one. A new Incarnon
 weapon goes into `INCARNON_NAMES` in
@@ -184,12 +200,10 @@ bun run build:items                # regenerate apps/web/public/data/ (emits UPS
 bun run sync:images                # mirror emitted images into R2, rewrite catalog → img.arsenyx.com
 
 # guards (CI) + manual-edit helper:
-bun run check:images               # fail if catalog still hotlinks content/wiki.warframe.com
-bun run check:data-version         # fail if catalog changed but meta.json generatedAt didn't (both are in check:static)
+bun run check:static               # includes: catalog still hotlinks upstream images, or changed without a new meta.json generatedAt
 bun run check:wrangler             # wrangler dry-run of both Workers; fails on config warnings (needs apps/web dist/) — run after editing a wrangler.toml
 bun run data:stamp                 # bump meta.json generatedAt + recount records — run after any HAND-edit to apps/web/public/data/
 bun run data:ab [base-ref]          # ship only a pipeline change's catalog delta; --check verifies a no-op refactor (see "Shipping a pipeline fix" below)
-bun run data:patch <base> <fixed>  # the patch step data:ab runs, for hand-built snapshots
 bun run data:diff [ref]            # markdown summary of catalog changes vs ref (default HEAD); the data cron's PR body
 ```
 
@@ -198,7 +212,7 @@ drop is real, set `ARSENYX_ALLOW_SHRINK=1`.
 
 `build:items` alone leaves upstream CDN URLs in the catalog; `sync:images`
 mirrors the bytes into R2 and rewrites them to `img.arsenyx.com`. Always pair
-them (`data:refresh --skip-sync` does) — `check:images` blocks a hotlinked
+them (`data:refresh --skip-sync` does) — `check:static` blocks a hotlinked
 catalog from merging. `sync:images` needs R2 creds in the root `.env` (see
 `.env.example`); run via the build chain it self-skips when they're absent.
 
@@ -210,7 +224,7 @@ landing page hero / "Recently added" ticker.
 Hand-editing the catalog directly (a quick data fix without a full rebuild)?
 Run `data:stamp` afterward — it's served `immutable` and cache-busted by
 `?v=<generatedAt>`, so without a fresh `generatedAt` clients keep the stale
-bytes. `data:refresh` and `build:items` stamp it for free; `check:data-version`
+bytes. `data:refresh` and `build:items` stamp it for free; `check:static`
 enforces it in CI.
 
 `_report.json` lists every DE record the wiki join missed (`weaponsUnmatched`,
@@ -223,7 +237,7 @@ new `modsUnmatched` entry in a refresh diff is a bug report waiting to happen.
 A full `build:items` from a fresh mirror also pulls in every unrelated upstream
 change since the last refresh. To ship only what a pipeline fix changes, build
 twice from the same mirror and patch the delta onto the committed catalog.
-`data:patch` matches records by `uniqueName`, so it also catches derived files
+The patch matches records by `uniqueName`, so it also catches derived files
 you didn't know depended on the field (e.g. `mod-tradable.json` ← `tradable`):
 
 ```bash
@@ -237,7 +251,7 @@ bun --filter=arsenyx-web run test parsed-catalog --update  # then review the .sn
 
 `data:ab` ends with a **Changed fields** count per field path (`--verbose` lists
 every change). Anything there besides your fix is drift: stop and investigate.
-`data:patch <base> <fixed>` stays available for hand-built snapshots.
+For hand-built snapshots, run its patch step alone: `bun scripts/patch-catalog.ts <base> <fixed>`.
 
 `apps/web/src/lib/stats/parsed-catalog.snap.txt` records how the stat engine reads every
 mod and arcane, so a mod or arcane data change (or a `lib/stats/parser.ts` change) moves
@@ -247,6 +261,6 @@ it. Its diff is the list of items whose stats changed. Check each line before yo
 (the image-URL cache). Revert it unless the change is a full refresh (`data:ab`
 restores it itself). Patched
 records keep the committed `img.arsenyx.com` URLs; a record the fix *adds*
-carries an upstream URL, which `check:images` flags — run `sync:images` then.
+carries an upstream URL, which `check:static` flags — run `sync:images` then.
 Re-running `data:ab` after editing the fix refreshes the records it added
 (back to upstream URLs, so `sync:images` again).

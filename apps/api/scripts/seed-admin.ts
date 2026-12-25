@@ -1,7 +1,7 @@
 /**
  * Idempotently seed a local dev admin user.
  *
- * Invoked by scripts/setup.ts at the end of `just setup`. Safe to re-run.
+ * Invoked by scripts/setup.ts at the end of `bun run setup`. Safe to re-run.
  *
  * Bypasses Prisma entirely because the API's Prisma client is generated with
  * `runtime = "workerd"` and won't load outside wrangler. Talks to Postgres via

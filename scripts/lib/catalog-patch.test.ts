@@ -7,7 +7,7 @@ const run = (base: unknown, fixed: unknown, head: unknown) =>
 
 const kept = { uniqueName: "/kept", rarity: "Common" }
 
-describe("data:patch", () => {
+describe("patch-catalog", () => {
   test("adds a record the fix introduces", () => {
     const added = { uniqueName: "/added", rarity: "Rare" }
     expect(run([kept], [kept, added], [kept])).toEqual([kept, added])

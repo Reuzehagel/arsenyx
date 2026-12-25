@@ -5,7 +5,7 @@
  *
  * Compares against `$CHANGELOG_BASE` (default `origin/main`). The workflow
  * sets `SKIP_CHANGELOG=true` when the label is present. A missing base ref
- * skips locally and fails in CI, like check:data-version.
+ * skips locally and fails in CI, like check-data-version.
  */
 
 import { readFileSync } from "node:fs"

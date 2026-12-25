@@ -43,7 +43,7 @@ jobs:
         run: bun run data:refresh
 
       # Mirrors new images into R2 and rewrites the catalog to img.arsenyx.com,
-      # so the auto-PR already passes check:images. If any secret is unset it
+      # so the auto-PR already passes check-image-hosts. If any secret is unset it
       # self-skips and the PR lands hotlinked (recoverable by running
       # sync:images on the branch).
       - name: Mirror images to R2
@@ -113,7 +113,7 @@ jobs:
 
           Images are mirrored to R2 and the catalog rewritten to
           img.arsenyx.com automatically (the cron has R2 creds), so CI's
-          check:images guard should pass. If it fails, an R2 secret is
+          check-image-hosts guard should pass. If it fails, an R2 secret is
           likely missing — check out this branch and run `bun run sync:images`.
           EOF
           } > "$RUNNER_TEMP/pr-body.md"
