@@ -1,8 +1,9 @@
 import { isBuildVisibility } from "@arsenyx/shared/api/build-dto"
 import { DISPLAY_USERNAME_MAX, USERNAME_MAX } from "@arsenyx/shared/api/limits"
-import { betterAuth } from "better-auth"
 import { prismaAdapter } from "better-auth/adapters/prisma"
 import { APIError } from "better-auth/api"
+// The build without Kysely, which only a direct database connection needs.
+import { betterAuth } from "better-auth/minimal"
 import { username } from "better-auth/plugins"
 
 import { prisma } from "./db"
