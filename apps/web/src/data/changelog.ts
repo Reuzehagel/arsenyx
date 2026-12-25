@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Filtering, sorting, searching, and paging on My Builds and Bookmarks responds faster: the list no longer waits for a sign-in check first.",
+      },
+      {
+        type: "fix",
+        description:
           "You stay signed in as long as you visit at least once a week. Before, you could be signed out after seven days even if you came back every day.",
       },
       {
