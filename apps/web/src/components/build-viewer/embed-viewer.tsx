@@ -1,7 +1,10 @@
 import type { BuildDetailResponse } from "@arsenyx/shared/api/build-dto"
 import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
+import { useQueryClient } from "@tanstack/react-query"
+import { useEffect } from "react"
 
 import { useLoadoutStats } from "@/components/build-loadout/use-loadout-stats"
+import { incarnonEvolutionsQuery } from "@/lib/queries/incarnon-query"
 
 import { BuildViewSurface } from "./build-view-surface"
 import { EmbedStrip } from "./embed-strip"
@@ -28,6 +31,21 @@ export function EmbedViewer({
     placedArcanes: loadout.arcanes,
     shards: extras.shards,
   })
+
+  // Switching to a variant with Incarnon perks waits for their file, with no
+  // sign of loading, so get it once the first variant is on screen.
+  const queryClient = useQueryClient()
+  const anyPerks = view.variants.some(
+    (v) => v.incarnonEnabled && v.incarnonPerks?.some(Boolean),
+  )
+  useEffect(() => {
+    if (!anyPerks) return
+    // A failure left in the cache would break the viewer on the switch.
+    queryClient
+      .fetchQuery(incarnonEvolutionsQuery)
+      .catch(() => queryClient.removeQueries(incarnonEvolutionsQuery))
+  }, [anyPerks, queryClient])
+
   return (
     <div className="flex flex-col gap-4">
       <EmbedStrip
