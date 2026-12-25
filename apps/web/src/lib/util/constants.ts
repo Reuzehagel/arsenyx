@@ -1,5 +1,7 @@
 import { DEFAULT_DESCRIPTION, SITE_NAME } from "@arsenyx/shared/seo/site"
 
+import { apiBaseUrl } from "../html-head"
+
 export const SITE_CONFIG = {
   // Wordmark spelling; the page-title/og name is SITE_NAME.
   name: "ARSENYX",
@@ -9,9 +11,9 @@ export const SITE_CONFIG = {
 } as const
 
 // API base URL (Hono). Override with VITE_API_URL in .env.
-export const API_URL =
-  (import.meta.env?.VITE_API_URL as string | undefined)?.replace(/\/$/, "") ??
-  "http://localhost:8787"
+export const API_URL = apiBaseUrl(
+  import.meta.env?.VITE_API_URL as string | undefined,
+)
 
 export const EXTERNAL_LINKS = {
   github: "https://github.com/Reuzehagel/arsenyx",

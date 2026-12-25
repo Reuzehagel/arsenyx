@@ -46,6 +46,20 @@ async function fetchDeployedBuildId(
   return build ?? null
 }
 
+/** Offers the reload; never reloads by itself, as the editor may hold unsaved
+ *  work. The fixed id keeps repeated calls to one toast. */
+export function showAppUpdateToast() {
+  toast("A new version of Arsenyx is available", {
+    id: TOAST_ID,
+    description: "Reload to get the latest changes.",
+    duration: Infinity,
+    action: {
+      label: "Reload",
+      onClick: () => window.location.reload(),
+    },
+  })
+}
+
 export function useAppUpdate() {
   const loadedBuild = useRef<string | null>(null)
   const notified = useRef(false)
@@ -69,15 +83,7 @@ export function useAppUpdate() {
         const latest = await fetchDeployedBuildId(controller.signal)
         if (latest && latest !== loadedBuild.current) {
           notified.current = true
-          toast("A new version of Arsenyx is available", {
-            id: TOAST_ID,
-            description: "Reload to get the latest changes.",
-            duration: Infinity,
-            action: {
-              label: "Reload",
-              onClick: () => window.location.reload(),
-            },
-          })
+          showAppUpdateToast()
         }
       } catch {
         // Offline or a transient blip — just try again on the next tick.

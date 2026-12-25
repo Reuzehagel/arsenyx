@@ -5,9 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Popover, PopoverContent } from "@/components/ui/popover"
 import { Slider } from "@/components/ui/slider"
+import { MASTERY_MAX } from "@/lib/items-index"
 import { cn } from "@/lib/util/utils"
-
-export const MASTERY_MAX = 30
 
 interface BrowseFilters {
   masteryMax: number
