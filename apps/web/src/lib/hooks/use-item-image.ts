@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query"
+import { useQuery, type QueryClient } from "@tanstack/react-query"
 
 import type { ItemsIndex } from "@/lib/catalog"
-import { imageMapQuery } from "@/lib/queries/image-map-query"
+import { imageMapQuery, itemImagesQuery } from "@/lib/queries/image-map-query"
 import { itemsIndexQuery } from "@/lib/queries/items-index-query"
 
 // Module-level so its identity is stable: react-query re-runs an inline
@@ -22,10 +22,11 @@ function imagesByUniqueName(index: ItemsIndex): Record<string, string> {
  * canonical names → our hashed R2 URLs), so trusting it shows broken
  * placeholders for older/imported builds. `uniqueName` is DE's stable id, so we
  * look the live URL up by it and fall back to the stored value only on a miss
- * (e.g. a vaulted/removed item). Backed by the items index when a page already
- * holds it, else by the compact `image-map.json`; both carry the same item
- * images. Until one is cached the stored URL renders, so a page that warms
- * neither in its loader downloads both the old image and the current one.
+ * (e.g. a vaulted/removed item). Backed by the items index or the full image
+ * map when the page already holds one, else by the small `item-images.json`;
+ * all three carry the same item images. Until one is cached the stored URL
+ * renders, so a page that warms none of them in its loader downloads both the
+ * old image and the current one.
  */
 export function useItemImage(): (
   uniqueName: string | undefined,
@@ -36,8 +37,23 @@ export function useItemImage(): (
     enabled: false,
     select: imagesByUniqueName,
   })
-  const { data: fromMap } = useQuery({ ...imageMapQuery, enabled: !fromIndex })
-  const images = fromIndex ?? fromMap
+  const { data: fromMap } = useQuery({ ...imageMapQuery, enabled: false })
+  const held = fromIndex ?? fromMap
+  const { data: itemImages } = useQuery({ ...itemImagesQuery, enabled: !held })
+  const images = held ?? itemImages
   return (uniqueName, fallback) =>
     (uniqueName ? images?.[uniqueName] : undefined) ?? fallback ?? undefined
+}
+
+/** Warms what {@link useItemImage} reads, unless the page already holds one of
+ *  its other sources. Never rejects. */
+export async function prefetchItemImages(
+  queryClient: QueryClient,
+): Promise<void> {
+  if (
+    queryClient.getQueryData(itemsIndexQuery.queryKey) ||
+    queryClient.getQueryData(imageMapQuery.queryKey)
+  )
+    return
+  await queryClient.prefetchQuery(itemImagesQuery)
 }

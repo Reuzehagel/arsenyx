@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "The home page, the builds list and item pages show up sooner on slow phones.",
+      },
+      {
+        type: "fix",
+        description:
           "Screen readers announce the sort menu's name on Builds and Browse, and the lists have a heading to jump to.",
       },
     ],
