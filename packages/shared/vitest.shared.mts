@@ -19,8 +19,12 @@ const FULL_RUN_TRIGGERS = [
   "**/patches/**",
   "**/apps/web/public/**",
   // worker/index.test.ts reads the /builds/ routes from routeTree.gen.ts.
-  "**/apps/web/src/routes/**/builds.*",
+  "**/apps/web/src/routes/**/builds?(_).*",
+  // routes/search-config.test.ts compares these two as text.
   "**/apps/api/scripts/migrations/**",
+  "**/apps/api/src/routes/_build-list.ts",
+  // The Prisma client generated from it is gitignored.
+  "**/apps/api/prisma/schema.prisma",
 ]
 
 /** Starting a worker and importing the app costs far more CPU than the tests
