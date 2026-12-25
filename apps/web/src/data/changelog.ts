@@ -43,6 +43,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         description:
           "Metamorphic Magazine, Combat Reload, Eximus Advantage, and Range Advantage are back. All four are still in the game, but dropped out of the game data export in December, and the editor lost them with it.",
       },
+      {
+        type: "fix",
+        description:
+          "Builds open a little faster from a list: the item's data now downloads alongside the build instead of after it.",
+      },
     ],
   },
   {
