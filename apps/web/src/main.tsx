@@ -10,6 +10,7 @@ import { toast } from "sonner"
 
 import { ThemeProvider } from "@/components/theme-provider"
 import { apiErrorMessage } from "@/lib/util/api-client"
+import { dropEarlyResponseOnLeave } from "@/lib/util/early-api"
 import { STORAGE_KEYS, storageGet, storageSet } from "@/lib/util/storage"
 
 import { routeTree } from "./routeTree.gen"
@@ -83,6 +84,7 @@ const router = createRouter({
   // game-data queries use Infinity; user data uses the QueryClient default).
   context: { queryClient },
 })
+dropEarlyResponseOnLeave(router)
 
 declare module "@tanstack/react-router" {
   interface Register {

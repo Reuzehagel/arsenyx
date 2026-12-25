@@ -21,6 +21,41 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "You stay signed in as long as you visit at least once a week. Before, you could be signed out after seven days even if you came back every day.",
+      },
+      {
+        type: "fix",
+        description:
+          "Saving a build opens its page sooner. If the page can't reload the build right after a save, it shows what you saved instead of the old version.",
+      },
+      {
+        type: "fix",
+        description:
+          "Embedded builds appear sooner, most of all on desktop: the loading text no longer stays up after the build has arrived.",
+      },
+      {
+        type: "fix",
+        description:
+          "Build cards on the home page and in Community Builds go straight to the current item image, instead of loading an old one first.",
+      },
+      {
+        type: "fix",
+        description:
+          "Pages show up a little sooner on slow connections: they no longer wait for the Settings window and the Browse filters to download.",
+      },
+      {
+        type: "fix",
+        description:
+          "The home page, the builds list and build pages open faster, most of all on a first visit.",
+      },
+      {
+        type: "fix",
+        description:
+          "Opening the site just after an update could leave it blank on every later visit. It now loads again on the next visit.",
+      },
+      {
+        type: "fix",
+        description:
           "Embedded builds load faster: the game data they need now downloads alongside the build instead of after it.",
       },
       {
@@ -47,6 +82,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         type: "fix",
         description:
           "Metamorphic Magazine, Combat Reload, Eximus Advantage, and Range Advantage are back. All four are still in the game, but dropped out of the game data export in December, and the editor lost them with it.",
+      },
+      {
+        type: "fix",
+        description:
+          "Builds open a little faster from a list: the item's data now downloads alongside the build instead of after it.",
       },
     ],
   },

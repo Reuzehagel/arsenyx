@@ -5,11 +5,11 @@ import { parseListQuery, runList } from "./_build-list"
 
 // Each statement takes the next queued result.
 const results: unknown[][] = []
-const statements: string[] = []
+const statements: Prisma.Sql[] = []
 vi.mock("../db", () => ({
   prisma: {},
   sql: async (query: Prisma.Sql) => {
-    statements.push(query.text)
+    statements.push(query)
     return results.shift() ?? []
   },
 }))
@@ -61,6 +61,11 @@ describe("parseListQuery", () => {
   })
 })
 
+beforeEach(() => {
+  results.length = 0
+  statements.length = 0
+})
+
 describe("runList total", () => {
   const row = {
     id: "b1",
@@ -76,11 +81,6 @@ describe("runList total", () => {
       baseFilter: Prisma.sql`visibility = 'PUBLIC'`,
       defaultSort: "newest",
     })
-
-  beforeEach(() => {
-    results.length = 0
-    statements.length = 0
-  })
 
   it("comes with the rows in one statement and stays off them", async () => {
     results.push([row])
@@ -109,5 +109,44 @@ describe("runList total", () => {
       page: 9,
       limit: 24,
     })
+  })
+})
+
+describe("runList search", () => {
+  const search = (q: string, page = "1") =>
+    runList({
+      filters: parseListQuery(ctx({ q, page, sort: "top" })),
+      baseFilter: Prisma.sql`visibility = 'PUBLIC'`,
+      defaultSort: "newest",
+    })
+
+  it("ranks first, then applies the chosen sort, in one statement", async () => {
+    await search("rhino")
+    expect(statements).toHaveLength(1)
+    expect(statements[0]!.text.replace(/\s+/g, " ")).toMatch(
+      /ORDER BY ts_rank\("searchVector", to_tsquery\('english', \$\d+\)\) DESC, "likeCount" DESC, "createdAt" DESC/,
+    )
+  })
+
+  it("sends the text only as a bound prefix query of 8 tokens x 64 characters", async () => {
+    const long = "z".repeat(70)
+    await search(`Rhino'); DROP ${long} a b c d e f`)
+    const { text, values } = statements[0]!
+    expect(text).not.toMatch(/rhino|drop|zz/i)
+    expect(new Set(values.filter((v) => String(v).includes(":*")))).toEqual(
+      new Set([
+        `rhino:* & drop:* & ${"z".repeat(64)}:* & a:* & b:* & c:* & d:* & e:*`,
+      ]),
+    )
+  })
+
+  it("finds nothing for punctuation alone, without asking the database", async () => {
+    expect(await search("!!!", "3")).toEqual({
+      builds: [],
+      total: 0,
+      page: 3,
+      limit: 24,
+    })
+    expect(statements).toHaveLength(0)
   })
 })
