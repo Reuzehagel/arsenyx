@@ -22,6 +22,7 @@ async function filesLoadedBy(route: { options: { loader?: unknown } }) {
     ensureQueryData: load,
     prefetchQuery: load,
     getQueryData: () => null,
+    getQueriesData: () => [],
   }
   await (route.options.loader as (ctx: unknown) => Promise<unknown>)({
     context: { queryClient },
