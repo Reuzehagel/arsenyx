@@ -33,7 +33,8 @@ vi.mock("../auth", () => ({
   auth: {
     api: {
       getSession: async (o: { query?: { disableCookieCache?: boolean } }) => ({
-        user: o.query?.disableCookieCache ? h.fresh : h.cached,
+        response: { user: o.query?.disableCookieCache ? h.fresh : h.cached },
+        headers: new Headers(),
       }),
     },
   },
