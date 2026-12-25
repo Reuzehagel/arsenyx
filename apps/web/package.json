@@ -7,7 +7,6 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "deploy": "vite build && wrangler deploy",
     "recompute:forma": "bun --env-file=../api/.env scripts/recompute-forma.ts"
   },
   "dependencies": {

@@ -161,7 +161,7 @@ async function main() {
   // env bindings, and Prisma / the bun scripts read it too. Do NOT also write
   // a .dev.vars — wrangler treats its presence as an override that suppresses
   // .env entirely. NODE_ENV=development enables the dev-only email+password
-  // sign-in path; wrangler.toml's [vars] overrides it to "production" on deploy.
+  // sign-in path, together with an http BETTER_AUTH_URL (apps/api/src/auth.ts).
   // The dev admin's password is generated once and then kept, so agents and
   // the prefilled sign-in form can always sign in. It sits beside
   // BETTER_AUTH_SECRET in this gitignored file and only opens the local DB.

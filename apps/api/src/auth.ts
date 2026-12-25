@@ -227,8 +227,11 @@ if (!githubId || !githubSecret) {
 }
 
 // Email+password sign-in exists only for local dev — we have no email service
-// for verification/reset flows, so prod stays GitHub-OAuth-only.
-const devEmailPasswordEnabled = process.env.NODE_ENV === "development"
+// for verification/reset flows, so prod stays GitHub-OAuth-only. NODE_ENV alone
+// can't tell: wrangler inlines it at build time, and a local .env says
+// "development". BETTER_AUTH_URL is read at runtime, and prod's is https.
+const devEmailPasswordEnabled =
+  process.env.NODE_ENV === "development" && !isHttps
 
 // Read from the DB, not the session: the cookie cache can be up to 60s stale.
 async function isBanned(userId: string): Promise<boolean> {

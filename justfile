@@ -23,16 +23,6 @@ api:
 web:
     bun run dev
 
-# Deploy the web app to Cloudflare Workers (Static Assets). Requires `wrangler login`.
-[working-directory('apps/web')]
-deploy-web:
-    bun run deploy
-
-# Deploy the API Worker.
-[working-directory('apps/api')]
-deploy-api:
-    bun run deploy
-
 # Kill dev servers on ports 5173/5174 (Vite + fallback), 8787 (Hono).
 [unix]
 stop:
