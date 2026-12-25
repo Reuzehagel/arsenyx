@@ -1,4 +1,7 @@
-import { catalogUrl } from "@arsenyx/shared/warframe/catalog-files"
+import {
+  catalogUrl,
+  itemDetailUrl,
+} from "@arsenyx/shared/warframe/catalog-files"
 import { expect, it } from "vitest"
 
 import { Route as Build } from "@/routes/_app/builds.$slug"
@@ -43,5 +46,12 @@ it.each([
   expect(loaded).not.toEqual([])
   expect(ROUTE_DATA_FILES[path].map(catalogUrl)).toEqual(
     expect.arrayContaining(loaded),
+  )
+})
+
+it("/browse/* preloads the item's own file", () => {
+  const [file] = ROUTE_DATA_FILES["/browse/*"]
+  expect(catalogUrl(file).replace("*", "warframes/ash")).toBe(
+    itemDetailUrl("warframes", "ash"),
   )
 })

@@ -61,9 +61,15 @@ function dataPreloads(): Record<string, string[]> {
 /** Route source files whose code-split chunks index.html modulepreloads on
  *  their path, so they download alongside the eager bundle. */
 const ROUTE_CHUNKS: Record<string, string> = {
+  "/": "src/routes/_app/index.tsx",
+  "/builds": "src/routes/_app/builds.index.tsx",
+  "/browse/*": "src/routes/_app/browse_.$category.$slug.tsx",
   "/create": "src/routes/_app/create.tsx",
   "/builds/*": "src/routes/_app/builds.$slug.tsx",
 }
+
+/** The layout around every route above; its chunk is split off too. */
+const LAYOUT = "src/routes/_app.tsx"
 
 /** `preloads` plus, per ROUTE_CHUNKS path, the URL of every chunk that route's
  *  code-split pieces statically pull in, minus the ones index.html already
@@ -87,17 +93,22 @@ function withRouteChunks(
   }
   const main = chunks.find((c) => c.isEntry && c.name === "main")
   const eager = closure(main ? [main.fileName] : [])
-  const out = { ...preloads }
-  for (const [route, file] of Object.entries(ROUTE_CHUNKS)) {
+  const splitChunks = (file: string) => {
     const src = path.resolve(import.meta.dirname, file).replaceAll("\\", "/")
-    const roots = chunks
+    const files = chunks
       .filter((c) =>
         c.facadeModuleId?.replaceAll("\\", "/").startsWith(`${src}?tsr-split`),
       )
       .map((c) => c.fileName)
-    if (roots.length === 0)
+    if (files.length === 0)
       throw new Error(`withRouteChunks: no split chunk for ${file}`)
-    const js = [...closure(roots)].filter((f) => !eager.has(f))
+    return files
+  }
+  const out = { ...preloads }
+  for (const [route, file] of Object.entries(ROUTE_CHUNKS)) {
+    const js = [
+      ...closure([...splitChunks(LAYOUT), ...splitChunks(file)]),
+    ].filter((f) => !eager.has(f))
     out[route] = [...(out[route] ?? []), ...js.map((f) => `/${f}`)]
   }
   return out

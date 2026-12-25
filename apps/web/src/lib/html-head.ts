@@ -21,14 +21,15 @@ export function themeInitScript(): string {
  *  of after it: static data its loader reads, and its code-split `.js` chunks
  *  (as modulepreload — the router would otherwise request them only once the
  *  whole eager bundle has run). Keys are exact pathnames, or a prefix ending in
- *  `/*` (which needs at least one more character). `skip` lists exact paths that
+ *  `/*` (which needs at least one more character); a `*` in a prefix's URL
+ *  stands for that rest of the path. `skip` lists exact paths that
  *  preload nothing (another route under a prefix). Each data href must equal
  *  staticDataQuery's URL or the preload is wasted. */
 export function routePreloadScript(
   byPath: Record<string, string[]>,
   skip: string[] = [],
 ): string {
-  return `(function(){var p=location.pathname,m=${JSON.stringify(byPath)};if(${JSON.stringify(skip)}.indexOf(p)>=0)return;for(var k in m){var w=k.slice(-2)==="/*",b=w?k.slice(0,-1):k;if(w?p.indexOf(b)===0&&p.length>b.length:p===b)m[k].forEach(function(h){var l=document.createElement("link");if(/\\.js$/.test(h))l.rel="modulepreload";else{l.rel="preload";l.as="fetch"}l.crossOrigin="anonymous";l.href=h;document.head.appendChild(l)})}})()`
+  return `(function(){var p=location.pathname,m=${JSON.stringify(byPath)};if(${JSON.stringify(skip)}.indexOf(p)>=0)return;for(var k in m){var w=k.slice(-2)==="/*",b=w?k.slice(0,-1):k;if(w?p.indexOf(b)===0&&p.length>b.length:p===b)m[k].forEach(function(h){h=h.replace("*",p.slice(b.length));var l=document.createElement("link");if(/\\.js$/.test(h))l.rel="modulepreload";else{l.rel="preload";l.as="fetch"}l.crossOrigin="anonymous";l.href=h;document.head.appendChild(l)})}})()`
 }
 
 /** Origin of the API, from VITE_API_URL. */

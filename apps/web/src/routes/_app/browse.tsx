@@ -217,6 +217,8 @@ function BrowseContent() {
         }
       />
 
+      {/* The cards are h3s. */}
+      <h2 className="sr-only">Results</h2>
       <div className="text-muted-foreground text-sm">
         {visible.length} {visible.length === 1 ? "item" : "items"}
         {q && ` matching "${q}"`}
