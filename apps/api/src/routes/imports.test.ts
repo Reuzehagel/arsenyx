@@ -6,7 +6,16 @@ import { imports } from "./imports"
 // responses), with Better Auth's session lookup stubbed and the DB-backed
 // limiter passed through so no Postgres is needed.
 const getSession = vi.hoisted(() => vi.fn())
-vi.mock("../auth", () => ({ auth: { api: { getSession } } }))
+vi.mock("../auth", () => ({
+  auth: {
+    api: {
+      getSession: async () => ({
+        response: await getSession(),
+        headers: new Headers(),
+      }),
+    },
+  },
+}))
 const db = vi.hoisted(() => ({
   findMany: vi.fn(),
   findUnique: vi.fn(),
