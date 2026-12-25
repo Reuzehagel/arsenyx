@@ -50,27 +50,53 @@ const BUILD: BuildListItemResponse = {
   organization: null,
 }
 
-it.each([
+async function renderImage(
+  View: typeof BuildCard,
+  imageMap: Record<string, string>,
+) {
+  const client = new QueryClient()
+  client.setQueryData(imageMapQuery.queryKey, imageMap)
+  const router = createRouter({
+    routeTree: createRootRoute({ component: () => <View build={BUILD} /> }),
+    history: createMemoryHistory(),
+  })
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router as never} />
+    </QueryClientProvider>,
+  )
+  return screen.findByAltText("Gone")
+}
+
+const VIEWS = [
   ["card", BuildCard],
   ["row", BuildRow],
-])(
+] as const
+
+it.each(VIEWS)(
   "%s image loads lazily and falls back to the placeholder",
   async (_, View) => {
-    const client = new QueryClient()
-    client.setQueryData(imageMapQuery.queryKey, {})
-    const router = createRouter({
-      routeTree: createRootRoute({ component: () => <View build={BUILD} /> }),
-      history: createMemoryHistory(),
-    })
-    render(
-      <QueryClientProvider client={client}>
-        <RouterProvider router={router as never} />
-      </QueryClientProvider>,
-    )
-
-    const img = await screen.findByAltText("Gone")
+    const img = await renderImage(View, {})
     expect(img.getAttribute("src")).toBe(IMAGE)
+    // The URL stored on a build can predate the small copies.
+    expect(img.hasAttribute("srcset")).toBe(false)
     expect(img.getAttribute("loading")).toBe("lazy")
+    fireEvent.error(img)
+    expect(img.getAttribute("src")).toBe(getImageUrl())
+  },
+)
+
+it.each(VIEWS)(
+  "%s offers small copies of a catalog image, then the full one, then the placeholder",
+  async (_, View) => {
+    const current = `${IMAGE_CDN}Now-1234abcd.webp`
+    const img = await renderImage(View, { "/Lotus/Gone": current })
+    expect(img.getAttribute("srcset")).toBe(
+      `${IMAGE_CDN}Now-1234abcd-w256.webp 256w, ${IMAGE_CDN}Now-1234abcd-w384.webp 384w, ${current} 512w`,
+    )
+    fireEvent.error(img)
+    expect(img.hasAttribute("srcset")).toBe(false)
+    expect(img.getAttribute("src")).toBe(current)
     fireEvent.error(img)
     expect(img.getAttribute("src")).toBe(getImageUrl())
   },

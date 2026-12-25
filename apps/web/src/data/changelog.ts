@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Build and item cards download much smaller images: about half the data on the builds list.",
+      },
+      {
+        type: "fix",
+        description:
           "On slow phones, the home page and the builds list show their heading and controls right away, instead of a blank page until everything has loaded.",
       },
       {
