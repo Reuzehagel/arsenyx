@@ -16,14 +16,25 @@ async function openEmbed(path: string) {
 
 const NEVER = new Promise<Response>(() => {})
 
+/** Every other static file answers `{}`. */
+const STATIC_FILES: Record<string, unknown> = {
+  "/data/items/primary/torid.json": (
+    await import("../public/data/items/primary/torid.json")
+  ).default,
+  "/data/incarnon-evolutions.json": (
+    await import("../public/data/incarnon-evolutions.json")
+  ).default,
+}
+
 beforeEach(() => {
   requested = []
   apiResponse = NEVER
   vi.stubGlobal("fetch", (input: string) => {
-    requested.push(input.replace(/\?v=.*/, ""))
+    const path = input.replace(/\?v=.*/, "")
+    requested.push(path)
     return input.startsWith(API_URL)
       ? apiResponse
-      : Promise.resolve(Response.json({}))
+      : Promise.resolve(Response.json(STATIC_FILES[path] ?? {}))
   })
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -55,3 +66,44 @@ it("requests nothing without a slug", async () => {
   )
   expect(requested).toEqual([])
 })
+
+/** An Incarnon weapon's build: the strip reads one more file for its perks. */
+const INCARNON_BUILD = {
+  slug: "torid1",
+  item: { name: "Torid", category: "primary" },
+  createdAt: "2026-01-01T00:00:00.000Z",
+  buildData: {
+    version: 1,
+    slots: {},
+    arcanes: [],
+    shards: [],
+    incarnonEnabled: true,
+    incarnonPerks: ["Incarnon Form", "Final Fusillade"],
+  },
+}
+
+// React keeps a Suspense fallback on screen for 300 ms, even with the data there.
+// Retried because a busy machine can be that slow once; a fallback always is.
+it(
+  "shows the whole viewer as soon as the data is there",
+  { retry: 2 },
+  async () => {
+    let answer!: (response: Response) => void
+    apiResponse = new Promise((resolve) => (answer = resolve))
+    await openEmbed("/builds/torid1?embed=1")
+    await vi.waitFor(
+      () => expect(document.body.textContent).toBe("Loading build…"),
+      { interval: 1 },
+    )
+
+    const answeredAt = performance.now()
+    answer(Response.json(INCARNON_BUILD))
+    await vi.waitFor(
+      () => expect(document.body.textContent).toContain("View on Arsenyx"),
+      { interval: 1 },
+    )
+    const waited = performance.now() - answeredAt
+    expect(document.body.textContent).toContain("T2")
+    expect(waited).toBeLessThan(250)
+  },
+)
