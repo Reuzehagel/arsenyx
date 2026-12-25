@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Embedded builds appear sooner, most of all on desktop: the loading text no longer stays up after the build has arrived.",
+      },
+      {
+        type: "fix",
+        description:
           "Build cards on the home page and in Community Builds go straight to the current item image, instead of loading an old one first.",
       },
       {
