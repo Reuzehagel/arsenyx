@@ -144,13 +144,12 @@ export async function needsSnapshot(
   )
 }
 
-/** The Prisma update for a patch; the guide row is upserted. */
+/** The build's own columns for a patch; the guide text has its own row. */
 export function toBuildUpdate({ guide, ...columns }: BuildPatch) {
   if (!guide) return columns
   return {
     ...columns,
     hasGuide: guide.summary != null || guide.description != null,
-    buildGuide: { upsert: { create: guide, update: guide } },
   }
 }
 
