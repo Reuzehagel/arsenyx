@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: "2026-12-27",
+    changes: [
+      {
+        type: "fix",
+        description:
+          "Frost's Avalanche shows its real armor reduction: 60% at base strength, not 40%.",
+      },
+    ],
+  },
+  {
     date: "2026-12-25",
     changes: [
       {
