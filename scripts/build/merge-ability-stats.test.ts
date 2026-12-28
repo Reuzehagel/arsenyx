@@ -101,6 +101,27 @@ describe("abilityStatsLookup", () => {
     ])
   })
 
+  it("applies a curated fix until the wiki value changes, then reports it", () => {
+    const label = "Cold Main Damage: |val1|"
+    const damage = (wikiValue: number) => {
+      const unhandled: string[] = []
+      const lookup = abilityStatsLookup(wiki, [freeze], unhandled, {
+        IcicleAbility: [{ label, wiki: [wikiValue], actual: [500] }],
+      })
+      return { stat: lookup(freeze)?.[0], unhandled }
+    }
+    expect(damage(350)).toEqual({
+      stat: { label, scale: "strength", values: [500] },
+      unhandled: [],
+    })
+    expect(damage(300)).toEqual({
+      stat: { label, scale: "strength", values: [350] },
+      unhandled: [
+        `IcicleAbility "${label}": outdated entry in ability-stat-fixes.ts`,
+      ],
+    })
+  })
+
   it("returns undefined for abilities the wiki lacks", () => {
     expect(lookup({ uniqueName: "/A/NewAbility", name: "New" })).toBeUndefined()
   })
