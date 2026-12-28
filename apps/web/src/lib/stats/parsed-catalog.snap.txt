@@ -1387,6 +1387,11 @@ Health Conversion | —
 Quick Thinking | —
 Maglev | —
 Clashing Forest | —
+Metamorphic Magazine | magazine_size +90% | ammo_max +90%
+Combat Reload | —
+Eximus Advantage | —
+Range Advantage | —
+Scan Aquatic Lifeforms | —
 Seeker Volley | —
 Munitions Vortex | —
 Void Hole | —
@@ -1436,11 +1441,6 @@ Squad Renew | —
 Intruder Stasis | —
 Fire Suppression | —
 Void Cloak | —
-Metamorphic Magazine | magazine_size +90% | ammo_max +90%
-Combat Reload | —
-Eximus Advantage | —
-Range Advantage | —
-Scan Aquatic Lifeforms | —
 
 # Arcanes
 Arcane Guardian | armor +900 (conditional)
