@@ -37,6 +37,7 @@
     "cf:usage": "bun run scripts/cf-usage.ts",
     "cf:profile": "bun run scripts/cf-profile.ts",
     "bundle:report": "bun run scripts/bundle-report.ts",
+    "page-speed": "bun run deps && bun scripts/page-speed.ts",
     "inspect": "bun apps/web/scripts/inspect.ts",
     "prune-worktrees": "bun run scripts/prune-worktrees.ts"
   },
