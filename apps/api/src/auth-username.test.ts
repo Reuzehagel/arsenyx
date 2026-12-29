@@ -322,13 +322,23 @@ describe("user.update hook", () => {
     expect(data.image).toBeNull()
   })
 
+  // The key must be there, as undefined: see auth-update-user.test.ts.
   it.each(["admin", " admin", "Support ", "\tsecurity", "", "   "])(
     "drops the reserved or empty display name %j",
     async (displayUsername) => {
       const { data } = await before({ displayUsername })
-      expect(data).not.toHaveProperty("displayUsername")
+      expect(data).toStrictEqual({ displayUsername: undefined })
     },
   )
+
+  // /update-user answers 400 before the hook, so this is for other paths.
+  it("drops a reserved username with its display name", async () => {
+    const { data } = await before({ username: "admin", displayUsername: "X" })
+    expect(data).toStrictEqual({
+      username: undefined,
+      displayUsername: undefined,
+    })
+  })
 
   it("trims a display name", async () => {
     const { data } = await before({ displayUsername: " Renamed " })

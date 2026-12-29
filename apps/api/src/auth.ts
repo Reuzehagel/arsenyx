@@ -155,6 +155,10 @@ async function isUsernameTaken(username: string): Promise<boolean> {
 // Hard validation for human input lives in the route handlers where we
 // control the response shape (see orgs.ts `invalid_image_url`, and the
 // `usernameValidator` on the plugin below which throws on /update-user).
+//
+// Drop a field by setting it to `undefined`, never by leaving its key out:
+// Better Auth merges the result over the original data, so a missing key keeps
+// the raw value.
 function sanitizeUserData(
   data: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -192,14 +196,13 @@ function sanitizeUserData(
   if ("defaultBuildVisibility" in out) {
     const v = out.defaultBuildVisibility
     if (!isBuildVisibility(v)) {
-      // Strip rather than overwrite — leaves any existing DB value intact
+      // Drop rather than overwrite — leaves any existing DB value intact
       // on update, defaults to "PUBLIC" on create (Prisma default).
-      const { defaultBuildVisibility: _drop, ...rest } = out
-      out = rest
+      out = { ...out, defaultBuildVisibility: undefined }
     }
   }
 
-  // Strip reserved usernames from non-OAuth update paths. OAuth sign-in is
+  // Drop reserved usernames from non-OAuth update paths. OAuth sign-in is
   // handled in `mapProfileToUser` (suffix), and `/update-user` is bounced
   // by `usernameValidator` (throws before we get here). This is the
   // belt-and-braces case where neither path applies — e.g. a future
@@ -207,8 +210,7 @@ function sanitizeUserData(
   if ("username" in out) {
     const v = out.username
     if (typeof v === "string" && isReservedUsername(v)) {
-      const { username: _u, displayUsername: _du, ...rest } = out
-      out = rest
+      out = { ...out, username: undefined, displayUsername: undefined }
     }
   }
 
@@ -217,12 +219,11 @@ function sanitizeUserData(
   // that touches displayUsername alone bypasses the check. Block reserved
   // values here independently, and empty ones, which would render as no name.
   if ("displayUsername" in out && typeof out.displayUsername === "string") {
-    const { displayUsername: _du, ...rest } = out
     // Same reason as `name` above; mirrors the settings input's maxLength.
     // Trimmed again because the cut can end on a space.
     const v = out.displayUsername.trim().slice(0, DISPLAY_USERNAME_MAX).trim()
-    out =
-      v === "" || isReservedUsername(v) ? rest : { ...rest, displayUsername: v }
+    const drop = v === "" || isReservedUsername(v)
+    out = { ...out, displayUsername: drop ? undefined : v }
   }
 
   return out
