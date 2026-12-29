@@ -41,7 +41,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
-          "More mods and arcanes count in the stats: Blood Rush and Weeping Wounds (at 12x combo), Critical Focus and Molt Efficiency with Max stacks on, and Catalyzing Shields always.",
+          "More mods and arcanes count in the stats: Blood Rush and Weeping Wounds (at 12x combo), Critical Focus and Molt Efficiency with Max stacks on, and Catalyzing Shields always. Catalyzing Shields leaves the shields from Archon Shards alone, which is how we read the wiki, so tell us if the game disagrees.",
       },
       {
         type: "fix",
@@ -128,7 +128,8 @@ export const CHANGELOG: ChangelogEntry[] = [
       },
       {
         type: "fix",
-        description: "The mod list shows Health Conversion once.",
+        description:
+          "The mod list shows Health Conversion once. Share links with the other copy open with the real one, and so do builds when you edit them.",
       },
       {
         type: "fix",
