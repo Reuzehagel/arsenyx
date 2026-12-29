@@ -146,11 +146,12 @@ function siteUrl(raw: string): string | null {
 /** Breaks `@name` mentions (and `@org/team`) in user text with a zero-width
  *  space, so a report can't make the App ping arbitrary GitHub users. Only an
  *  @ straight after a letter or digit is left, as in an email address: code
- *  marks may turn out unclosed, `_` may be emphasis, and `&#64;` renders as @. */
+ *  marks may turn out unclosed, `_` may be emphasis, `&#64;` renders as @ and
+ *  `@&#111;x` as @ox. */
 export function neutralizeMentions(text: string): string {
   return text
     .replace(/&(?:#0*64|#x0*40|commat);/gi, "@")
-    .replace(/(?<![A-Za-z0-9])@(?=[A-Za-z0-9])/g, "@\u200b")
+    .replace(/(?<![A-Za-z0-9])@(?=[A-Za-z0-9&])/g, "@\u200b")
 }
 
 export function issueBody(

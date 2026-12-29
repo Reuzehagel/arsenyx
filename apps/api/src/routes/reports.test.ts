@@ -81,6 +81,7 @@ describe("neutralizeMentions", () => {
     ["`@x never closed", "`@\u200bx never closed"],
     ["_@x_ and __@x__", "_@\u200bx_ and __@\u200bx__"],
     ["&#64;x &#x40;x &commat;x", "@\u200bx @\u200bx @\u200bx"],
+    ["@&#111;ctocat &#64;&#x6f;x", "@\u200b&#111;ctocat @\u200b&#x6f;x"],
   ])("breaks the mentions in %j", (text, out) => {
     expect(neutralizeMentions(text)).toBe(out)
   })
