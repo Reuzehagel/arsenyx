@@ -31,6 +31,16 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
+          "Cull the Weak's bonus for non-critical hits no longer counts on every hit, so its damage was up to 240% of base too high.",
+      },
+      {
+        type: "fix",
+        description:
+          "Settings tells you when a display name isn't available, where it used to say \"Saved.\" and keep the old one. The message that a build couldn't be saved no longer disappears by itself.",
+      },
+      {
+        type: "fix",
+        description:
           "Weapon damage now counts every pellet: a Hek shows 525 damage instead of 75, and its 7 pellets show as multishot.",
       },
       {
