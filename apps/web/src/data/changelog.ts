@@ -119,7 +119,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "fix",
         description:
-          "Edit history adds up saves made close together, and Restore goes back to before the whole session.",
+          "Edit history adds up saves made close together, and Restore goes back to before the whole session. A restore keeps its own entry, so it can be undone.",
       },
       {
         type: "fix",

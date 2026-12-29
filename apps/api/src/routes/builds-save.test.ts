@@ -166,6 +166,26 @@ describe("PATCH /builds/:slug", () => {
     ])
   })
 
+  it.each([
+    ["no snapshot for a save that follows their own", "Renamed", undefined],
+    [
+      "a snapshot for one that follows their restore",
+      "Restored an earlier version",
+      { name: "Old name" },
+    ],
+  ])("stores %s", async (_name, label, snapshot) => {
+    db.lastRevision.mockResolvedValue({
+      editorId: "author",
+      createdAt: new Date(),
+      changes: [{ op: "info", label }],
+    })
+    const res = await send("PATCH", "/abc", { name: "New name" })
+    expect(res.status).toBe(200)
+    const { revision } = saved()
+    if (snapshot) expect(revision).toMatchObject({ snapshot })
+    else expect(revision.snapshot).toBeUndefined()
+  })
+
   it("refuses a viewer who is neither author nor member, and writes nothing", async () => {
     db.findBuild.mockResolvedValue({ ...orgBuild, userId: "someone" })
     db.role.mockResolvedValue(null)

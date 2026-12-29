@@ -84,6 +84,7 @@ import {
   needsSnapshot,
   patchFromSnapshot,
   readRevisions,
+  RESTORED_LABEL,
   SNAPSHOT_SELECT,
   snapshotOf,
   UPDATED_LABEL,
@@ -501,7 +502,7 @@ builds.post(
     const changes: BuildChange[] = [
       {
         op: "info",
-        label: "Restored an earlier version",
+        label: RESTORED_LABEL,
         detail: `as it was before ${revision.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC`,
       },
       ...describeEdit(existing, patch).filter(

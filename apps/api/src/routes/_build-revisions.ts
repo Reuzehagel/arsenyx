@@ -135,11 +135,12 @@ export async function needsSnapshot(
   const last = await prisma.buildRevision.findFirst({
     where: { buildId: build.id },
     orderBy: { createdAt: "desc" },
-    select: { editorId: true, createdAt: true },
+    select: { editorId: true, createdAt: true, changes: true },
   })
   return (
     last == null ||
     last.editorId !== editorId ||
+    isRestore(last) ||
     Date.now() - last.createdAt.getTime() >= REVISION_FOLD_MS
   )
 }
@@ -312,10 +313,17 @@ function toChanges(raw: unknown): BuildChange[] {
   return Array.isArray(raw) ? (raw as BuildChange[]) : []
 }
 
+/** Marks a restore's row in the log: its first change carries this label. */
+export const RESTORED_LABEL = "Restored an earlier version"
+const isRestore = (row: { changes: unknown }) =>
+  toChanges(row.changes)[0]?.label === RESTORED_LABEL
+
 /**
  * Fold a newest-first row list into display entries, collapsing runs of
  * same-editor saves inside {@link REVISION_FOLD_MS}. A CREATED row never folds
  * into anything — "who made this" is a different fact from "who edited it".
+ * Nor does a restore: folded into the edit before it, it would offer no way
+ * back to what it replaced.
  *
  * An EDITED entry offers a revert to the newest snapshot at or before its
  * oldest save: the build as it was before the entry. Snapshots are taken per
@@ -365,6 +373,8 @@ export function foldRevisions(
       head != null &&
       row.kind === "EDITED" &&
       head.kind === "EDITED" &&
+      !isRestore(head) &&
+      !isRestore(row) &&
       (head.editor?.id ?? null) === (row.editor?.id ?? null) &&
       head.createdAt.getTime() - row.createdAt.getTime() < REVISION_FOLD_MS
     if (!foldable) flush()
