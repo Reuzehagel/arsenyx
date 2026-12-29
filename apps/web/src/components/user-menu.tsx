@@ -1,5 +1,9 @@
 import { useQuery } from "@tanstack/react-query"
-import { useNavigate } from "@tanstack/react-router"
+import {
+  Link as RouterLink,
+  useLocation,
+  useNavigate,
+} from "@tanstack/react-router"
 import { LogIn } from "lucide-react"
 import { useState } from "react"
 
@@ -25,6 +29,7 @@ import { myOrgsQuery } from "@/lib/queries/org-query"
 export function UserMenu() {
   const { data: session, isPending } = authClient.useSession()
   const navigate = useNavigate()
+  const { pathname, href } = useLocation()
   const [settingsOpen, setSettingsOpen] = useState(false)
   // Not `lazy()`: a failed load there replaces the whole page with an error.
   const [SettingsDialog, setSettingsDialog] = useState<
@@ -44,7 +49,13 @@ export function UserMenu() {
       <Button
         size="sm"
         variant="ghost"
-        render={<Link href="/auth/signin" />}
+        render={
+          <RouterLink
+            to="/auth/signin"
+            // On the sign-in pages, keep where they already return to.
+            search={pathname.startsWith("/auth/") ? true : { redirect: href }}
+          />
+        }
         nativeButton={false}
         className="cursor-default"
       >

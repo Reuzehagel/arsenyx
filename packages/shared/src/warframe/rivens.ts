@@ -89,6 +89,7 @@ export const MELEE_RIVEN_STATS = [
   "Initial Combo",
   "Heavy Attack Efficiency",
   "Chance to Gain Combo Count",
+  "Additional Combo Count Chance",
   "Finisher Damage",
   "Status Chance",
   "Status Duration",

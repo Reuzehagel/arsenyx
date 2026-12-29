@@ -38,7 +38,6 @@ const DraggingContext = createContext<boolean>(false)
 interface DropTargetSlots {
   placed: Partial<Record<SlotId, { mod: Mod }>>
   usedNames: Set<string>
-  placeAt: (id: SlotId, mod: Mod) => void
   swap: (from: SlotId, to: SlotId) => void
 }
 
@@ -60,9 +59,12 @@ function canDrop(s: DropTargetSlots, source: Source, target: SlotId): boolean {
 
 export function DragController({
   slots,
+  onPoolDrop,
   children,
 }: {
   slots: DropTargetSlots
+  /** A card of the mod list landed on a slot. */
+  onPoolDrop: (id: SlotId, mod: Mod) => void
   children: ReactNode
 }) {
   const { startDrag, activeSource, target, ghostRef } = useDragGesture<
@@ -80,7 +82,7 @@ export function DragController({
     },
     onCommit: (source, targetSlot) => {
       if (!canDrop(slots, source, targetSlot)) return
-      if (source.kind === "pool") slots.placeAt(targetSlot, source.mod)
+      if (source.kind === "pool") onPoolDrop(targetSlot, source.mod)
       else slots.swap(source.slotId, targetSlot)
     },
   })

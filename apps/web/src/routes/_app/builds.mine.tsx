@@ -15,8 +15,10 @@ export const Route = createFileRoute("/_app/builds/mine")({
   head: () => pageSeo("/builds/mine"),
   beforeLoad: requireUserOnEntry,
   ...list.routeOptions,
-  loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(myBuildsQuery(deps)).catch(signInOn401),
+  loader: ({ context, deps, location }) =>
+    context.queryClient
+      .ensureQueryData(myBuildsQuery(deps))
+      .catch(signInOn401(location.href)),
   component: MineBuildsPage,
 })
 

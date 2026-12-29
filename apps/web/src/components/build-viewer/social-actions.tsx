@@ -1,9 +1,9 @@
 import type { BuildDetailResponse } from "@arsenyx/shared/api/build-dto"
-import { useNavigate } from "@tanstack/react-router"
 import { Bookmark, Heart, ThumbsDown } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { authClient } from "@/lib/auth-client"
+import { useGoSignIn } from "@/lib/auth-guards"
 import { useSetLike, useToggleBookmark } from "@/lib/queries/build-query"
 import { cn } from "@/lib/util/utils"
 
@@ -14,7 +14,7 @@ import { cn } from "@/lib/util/utils"
  */
 export function SocialActions({ build }: { build: BuildDetailResponse }) {
   const { data: session } = authClient.useSession()
-  const navigate = useNavigate()
+  const goSignIn = useGoSignIn()
   const like = useSetLike(build.slug)
   const bookmark = useToggleBookmark(build.slug)
   const isOwner = build.isOwner
@@ -26,7 +26,7 @@ export function SocialActions({ build }: { build: BuildDetailResponse }) {
   const requireAuthThen = (busy: boolean, run: () => void) => () => {
     if (busy) return
     if (!session?.user) {
-      void navigate({ to: "/auth/signin" })
+      goSignIn()
       return
     }
     run()

@@ -238,7 +238,7 @@ orgs.get("/public", async (c) => {
       where,
       // Verified (trusted) orgs lead the directory; within each group, newest
       // first.
-      orderBy: [{ verified: "desc" }, { createdAt: "desc" }],
+      orderBy: [{ verified: "desc" }, { createdAt: "desc" }, { id: "asc" }],
       skip: dir.skip,
       take: dir.limit,
       select: orgDirectorySelect({ where: ORG_PUBLIC_BUILD }),
@@ -425,7 +425,7 @@ orgs.patch("/:slug", rateLimitUser("mutate"), async (c) => {
       select: { id: true, slug: true },
     })
     // Name, slug and logo are embedded in the org's build snapshots.
-    invalidateBuilds(c, await snapshotSlugs({ organizationId: org.id }))
+    invalidateBuilds(c, [], await snapshotSlugs({ organizationId: org.id }))
     return c.json(updated)
   } catch (err) {
     if (hasPrismaCode(err, "P2002")) {

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import {
   describeEdit,
   foldRevisions,
+  RESTORED_LABEL,
   type RevisionRow,
 } from "./_build-revisions"
 
@@ -212,6 +213,31 @@ describe("foldRevisions revert targets", () => {
       new Set(["r2", "r1"]),
     )
     expect(folded.map((e) => e.revert?.id)).toEqual(["r2", "r1"])
+  })
+
+  it("goes back to before the entry when a later save in it took one too", () => {
+    const folded = foldRevisions(
+      [row("r2", 1, "cyn"), row("r1", 5, "cyn")],
+      new Set(["r2", "r1"]),
+    )
+    expect(folded.map((e) => e.revert?.id)).toEqual(["r1"])
+  })
+
+  it("keeps a restore apart from the same editor's saves, so it can be undone", () => {
+    const restored: BuildChange[] = [{ op: "info", label: RESTORED_LABEL }]
+    const folded = foldRevisions(
+      [
+        row("after", 1, "admin"),
+        row("restore", 3, "admin", restored),
+        row("before", 5, "admin"),
+      ],
+      new Set(["after", "restore", "before"]),
+    )
+    expect(folded.map((e) => e.revert?.id)).toEqual([
+      "after",
+      "restore",
+      "before",
+    ])
   })
 
   it("falls back to an earlier snapshot when the oldest save took none", () => {

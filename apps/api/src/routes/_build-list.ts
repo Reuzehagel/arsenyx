@@ -235,6 +235,7 @@ export function parseListQuery(c: {
   return { page, limit, sort, q, category, item, hasGuide, hasShards }
 }
 
+// Callers add `id` last, so rows that tie keep one order across pages.
 function tiebreakerSql(sort: ListSort) {
   switch (sort) {
     case "updated":
@@ -339,7 +340,7 @@ export async function runList({
     ${whereSql}
     ORDER BY
       ${search ? Prisma.sql`ts_rank("searchVector", ${search}) DESC,` : Prisma.empty}
-      ${tiebreakerSql(sort)}
+      ${tiebreakerSql(sort)}, id
     LIMIT ${limit} OFFSET ${skip}
   `)
   // An empty page carries no total: on page 1 it is 0, a later page may just be

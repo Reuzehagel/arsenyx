@@ -124,6 +124,9 @@ it.each(PAGES)(
     requests = []
     await go(router, `${path}?category=primary`)
     expect(router.state.location.pathname).toBe("/auth/signin")
+    expect(router.state.location.search).toEqual({
+      redirect: `${path}?category=primary`,
+    })
     expect(requests).toEqual(["list?category=primary"])
   },
 )

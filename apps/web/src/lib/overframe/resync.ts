@@ -9,6 +9,8 @@ import {
   resolveVariantMode,
 } from "@arsenyx/shared/warframe/variants"
 
+import { guidesArePerVariant, hasOwnGuide } from "@/lib/guide"
+
 /**
  * `saved` with variant `index`'s loadout (mods, arcanes, forma, Helminth)
  * replaced by an Overframe import, which is one loadout. What Overframe
@@ -42,7 +44,11 @@ export function mergeImportIntoBuild(
 
 /** Whether an imported guide for variant `index` goes on the variant: any but
  *  the first does, and the first only when it already has a guide of its own
- *  (which the viewer shows over the build's). Otherwise it's the build guide. */
+ *  (which the viewer shows over the build's). Otherwise, or while the variants'
+ *  guides are switched off, it's the build guide. */
 export function variantOwnsGuide(saved: SavedBuildData, index: number) {
-  return index > 0 || !!getVariants(saved)[index]?.guideDescription?.trim()
+  const variants = getVariants(saved)
+  if (variants.some(hasOwnGuide) && !guidesArePerVariant(saved, variants))
+    return false
+  return index > 0 || !!variants[index]?.guideDescription?.trim()
 }

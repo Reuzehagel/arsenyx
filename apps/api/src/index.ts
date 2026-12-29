@@ -63,7 +63,7 @@ for (const path of ["/auth/delete-user", "/auth/update-user"]) {
     const userId = (await getSession(c))?.user?.id
     const slugs = userId ? await snapshotSlugs({ userId }) : []
     await next()
-    if (c.res.status === 200) invalidateBuilds(c, slugs)
+    if (c.res.status === 200) invalidateBuilds(c, [], slugs)
   })
 }
 

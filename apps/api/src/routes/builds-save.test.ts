@@ -15,6 +15,7 @@ import { builds } from "./builds"
 
 const db = vi.hoisted(() => ({
   findBuild: vi.fn(),
+  createBuild: vi.fn(),
   transaction: vi.fn(),
   limit: vi.fn(),
   lastRevision: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock("../db", () => ({
     $transaction: db.transaction,
     build: {
       findUnique: db.findBuild,
+      create: db.createBuild,
       update: (args: unknown) => ({ build: args }),
     },
     buildGuide: { upsert: (args: unknown) => ({ guide: args }) },
@@ -105,7 +107,42 @@ beforeEach(() => {
   db.role.mockResolvedValue({ role: "ADMIN" })
 })
 
+describe("POST /builds", () => {
+  const body = {
+    itemUniqueName: "/Lotus/Powersuits/Ember/Ember",
+    itemCategory: "warframes",
+    itemName: "Ember",
+    itemImageName: "ember.png",
+    name: "Build",
+    buildData: {},
+  }
+
+  it("creates a build", async () => {
+    db.createBuild.mockResolvedValue({ id: "b1", slug: "abc" })
+    expect((await send("POST", "/", body)).status).toBe(201)
+  })
+
+  it.each([
+    ["itemUniqueName", "invalid_item_unique_name"],
+    ["itemName", "invalid_item_name"],
+    ["itemImageName", "invalid_item_image_name"],
+  ])("refuses an oversized %s", async (field, error) => {
+    db.createBuild.mockResolvedValue({ id: "b1", slug: "abc" })
+    const res = await send("POST", "/", { ...body, [field]: "a".repeat(201) })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error })
+    expect(db.createBuild).not.toHaveBeenCalled()
+  })
+})
+
 describe("PATCH /builds/:slug", () => {
+  it("refuses an oversized itemImageName", async () => {
+    const res = await send("PATCH", "/abc", { itemImageName: "a".repeat(201) })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: "invalid_item_image_name" })
+    expect(db.transaction).not.toHaveBeenCalled()
+  })
+
   it("logs the edit with the build as it was, and refreshes the partners", async () => {
     db.lastRevision.mockResolvedValue(null)
     const res = await send("PATCH", "/abc", {
@@ -127,6 +164,26 @@ describe("PATCH /builds/:slug", () => {
       "abc",
       "partner",
     ])
+  })
+
+  it.each([
+    ["no snapshot for a save that follows their own", "Renamed", undefined],
+    [
+      "a snapshot for one that follows their restore",
+      "Restored an earlier version",
+      { name: "Old name" },
+    ],
+  ])("stores %s", async (_name, label, snapshot) => {
+    db.lastRevision.mockResolvedValue({
+      editorId: "author",
+      createdAt: new Date(),
+      changes: [{ op: "info", label }],
+    })
+    const res = await send("PATCH", "/abc", { name: "New name" })
+    expect(res.status).toBe(200)
+    const { revision } = saved()
+    if (snapshot) expect(revision).toMatchObject({ snapshot })
+    else expect(revision.snapshot).toBeUndefined()
   })
 
   it("refuses a viewer who is neither author nor member, and writes nothing", async () => {

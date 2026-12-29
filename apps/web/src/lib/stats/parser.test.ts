@@ -55,8 +55,47 @@ describe("parseStatString parenthetical notes", () => {
   it("Vigilante Fervor parses +45% Fire Rate", () => {
     const stats = parseStatString("+45% Fire Rate (x2 for Bows)")
     expect(stats).toEqual([
-      { type: "fire_rate", value: 45, operation: "percent_add" },
+      {
+        type: "fire_rate",
+        value: 45,
+        operation: "percent_add",
+        doubledOnBows: true,
+      },
     ])
+  })
+})
+
+// Every "when Aiming" mod used to parse to nothing.
+describe("parseStatString state-bound buffs", () => {
+  it("reads a bonus that only applies when aiming", () => {
+    expect(
+      parseStatString(
+        "On Weak Point Hit:\r\n+135% Critical Chance when Aiming for 9s",
+      ),
+    ).toEqual([
+      {
+        type: "critical_chance",
+        value: 135,
+        operation: "percent_add",
+        isConditional: true,
+      },
+    ])
+  })
+
+  it("keeps a second trigger's stacks off the first one's bonus", () => {
+    const stats = parseStatString(
+      "On Weak Point Hit:\r\n+120% Critical Chance when Aiming for 12s\r\n" +
+        "On Weak Point Kill:\r\n+40% Critical Chance when Aiming for 12s. Stacks up to 5x.",
+    )
+    expect(stats.map((s) => [s.value, s.maxStacks])).toEqual([
+      [120, undefined],
+      [40, 5],
+    ])
+  })
+
+  it("reads a flat value with a thousands separator", () => {
+    const [armor] = parseStatString("On Finisher:\r\n+1,200 Armor for 60s")
+    expect(armor).toMatchObject({ type: "armor", value: 1200 })
   })
 })
 
@@ -154,6 +193,7 @@ const DISPLAY_ONLY_RIVEN_STATS = new Set([
   "Initial Combo",
   "Heavy Attack Efficiency",
   "Chance to Gain Combo Count",
+  "Additional Combo Count Chance",
   // Spliced (Update 44.1)
   "Status Damage",
   "Damage vs. Orokin",

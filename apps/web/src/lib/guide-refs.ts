@@ -1,4 +1,5 @@
 import type { GuideRefs } from "@arsenyx/shared/warframe/build-data"
+import { currentModName } from "@arsenyx/shared/warframe/mods"
 import type { Arcane, Mod } from "@arsenyx/shared/warframe/types"
 
 /**
@@ -65,7 +66,8 @@ export function collectGuideRefs(
   for (const source of sources) {
     if (!source) continue
     for (const m of source.matchAll(REF_IN_MARKDOWN)) {
-      ;(m[1] === "mod" ? modNames : arcaneNames).add(m[2])
+      if (m[1] === "mod") modNames.add(currentModName(m[2]))
+      else arcaneNames.add(m[2])
     }
   }
   const refMods = mods.filter((m) => modNames.has(m.uniqueName))
@@ -91,7 +93,7 @@ export function makeRefResolver(
   const arcanesByName = new Map(arcanes?.map((a) => [a.uniqueName, a]))
   return (kind, uniqueName) => {
     if (kind === "mod") {
-      const mod = modsByName.get(uniqueName)
+      const mod = modsByName.get(currentModName(uniqueName))
       return mod ? { kind: "mod", mod } : null
     }
     const arcane = arcanesByName.get(uniqueName)

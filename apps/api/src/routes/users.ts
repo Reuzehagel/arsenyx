@@ -105,6 +105,7 @@ users.get("/", edgeCache({ maxAge: LIST_TTL }), async (c) => {
         { isVerified: "desc" },
         { isCommunityLeader: "desc" },
         { createdAt: "desc" },
+        { id: "asc" },
       ],
       skip: dir.skip,
       take: dir.limit,

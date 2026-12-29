@@ -123,6 +123,17 @@ function genVariant(r: Rng, i: number): BuildVariant {
   if (gd) v.guideDescription = gd
   const fi = r.maybe(() => r.int(0, 2))
   if (fi !== undefined) v.formIndex = fi
+  const helminth = r.maybe(() => ({
+    slotIndex: r.int(0, 3),
+    ability: {
+      uniqueName: r.str(),
+      name: r.str(),
+      source: r.str(),
+      imageName: r.maybe(r.str),
+      description: r.maybe(r.str),
+    },
+  }))
+  if (helminth) v.helminthAbility = helminth
   return v
 }
 
@@ -136,17 +147,6 @@ function genDoc(r: Rng): { doc: BuildDoc; activeIndex: number } {
     hasReactor: r.bool(),
     variants,
   }
-  const helminth = r.maybe(() => ({
-    slotIndex: r.int(0, 3),
-    ability: {
-      uniqueName: r.str(),
-      name: r.str(),
-      source: r.str(),
-      imageName: r.maybe(r.str),
-      description: r.maybe(r.str),
-    },
-  }))
-  if (helminth) doc.helminthAbility = helminth
   const zaw = r.maybe(() => ({ grip: r.str(), link: r.str() }))
   if (zaw) doc.zawComponents = zaw
   const kitgun = r.maybe(() => ({ grip: r.str(), loader: r.str() }))

@@ -3,8 +3,8 @@ import { createFileRoute, redirect } from "@tanstack/react-router"
 import { requireUser } from "@/lib/auth-guards"
 
 export const Route = createFileRoute("/_app/profile/")({
-  beforeLoad: async () => {
-    const user = await requireUser()
+  beforeLoad: async ({ location }) => {
+    const user = await requireUser(location.href)
     if (!user.username) {
       throw redirect({ to: "/" })
     }

@@ -20,7 +20,7 @@ export function GuideDisplay({
   activeVariant,
   resolveGuideRef,
 }: {
-  build: Pick<BuildDetailResponse, "guide">
+  build: Pick<BuildDetailResponse, "guide" | "buildData">
   variants: SavedVariant[]
   activeVariant: SavedVariant | undefined
   /** Resolves `[Name](mod:…)` references against the build's stored

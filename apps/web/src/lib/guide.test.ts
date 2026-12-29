@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { resolveGuide } from "./guide"
 
 const build = {
+  buildData: {},
   guide: { summary: "Build", description: "Build guide" },
 } as Parameters<typeof resolveGuide>[0]
 const v = (guideDescription?: string) => ({ guideDescription }) as SavedVariant

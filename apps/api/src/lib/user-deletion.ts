@@ -19,6 +19,7 @@ import { prisma } from "../db"
  *   Org builds with nobody left to inherit them cascade with the account.
  * - Tombstones of the user's solo builds (build_deletions) go too: account
  *   deletion means their content is gone, not kept for the 90-day window.
+ *   That includes older ones from an org the build was in before it was solo.
  *   Org builds' tombstones stay, so the org's admins can still restore them.
  *
  * Order matters: the transaction runs these in sequence, and the handover
@@ -28,7 +29,13 @@ export function beforeUserDeletion(userId: string) {
   return [
     prisma.$executeRaw`
       DELETE FROM build_deletions
-      WHERE build->>'userId' = ${userId} AND build->>'organizationId' IS NULL
+      WHERE "buildId" IN (
+        SELECT id FROM builds
+        WHERE "userId" = ${userId} AND "organizationId" IS NULL
+        UNION ALL
+        SELECT "buildId" FROM build_deletions
+        WHERE build->>'userId' = ${userId} AND build->>'organizationId' IS NULL
+      )
     `,
     prisma.$executeRaw`
       WITH deleted AS (

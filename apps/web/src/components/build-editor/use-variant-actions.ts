@@ -7,6 +7,7 @@ import {
   formOf,
   linkVariants,
   newVariantSeed,
+  resolveVariantMode,
 } from "@arsenyx/shared/warframe/variants"
 
 import type { BuildWideExtras } from "@/lib/build/extras"
@@ -21,8 +22,9 @@ interface VariantActions {
   switchVariant: (i: number) => void
   addVariant: () => void
   /** Take in variants of other builds, then show the first of them. An empty
-   *  build is replaced, build-wide settings (`extras`) included; otherwise, in
-   *  linked mode, they take this build's forma and shards. */
+   *  build is replaced, build-wide settings (`extras`) included, and goes
+   *  independent when their forma or shards differ; otherwise, in linked mode,
+   *  they take this build's forma and shards. */
   addVariants: (incoming: SavedVariant[], extras: BuildWideExtras) => void
   duplicateActive: (label?: string) => void
   deleteActive: () => void
@@ -56,6 +58,7 @@ export function useVariantActions(opts: {
    *  frames (all variants share form 0). */
   activeFormIndex: number
   variantMode: VariantMode
+  setVariantMode: (mode: VariantMode) => void
 }): VariantActions {
   const {
     variants,
@@ -65,6 +68,7 @@ export function useVariantActions(opts: {
     activate,
     activeFormIndex,
     variantMode,
+    setVariantMode,
   } = opts
 
   const formCount = variants.filter((v) => formOf(v) === activeFormIndex).length
@@ -128,7 +132,9 @@ export function useVariantActions(opts: {
         added,
       ),
     ]
-    if (variantMode === "linked") {
+    if (blank && resolveVariantMode({ variants: added }) === "independent") {
+      setVariantMode("independent")
+    } else if (variantMode === "linked") {
       // Give each form one forma set: the one it had, or its first arrival's.
       next = next.map((v) => ({
         ...v,

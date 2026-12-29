@@ -66,7 +66,7 @@ admin.get("/users", adminSearchLimit, async (c) => {
   const [rows, total] = await Promise.all([
     prisma.user.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       skip: dir.skip,
       take: dir.limit,
       select: {
@@ -142,7 +142,7 @@ admin.delete("/users/:id", adminMutateLimit, async (c) => {
     ...beforeUserDeletion(targetId),
     prisma.user.delete({ where: { id: targetId } }),
   ])
-  invalidateBuilds(c, slugs)
+  invalidateBuilds(c, [], slugs)
   return c.body(null, 204)
 })
 
@@ -167,15 +167,20 @@ admin.patch("/builds/:slug", adminMutateLimit, async (c) => {
     return c.json({ error: "invalid_visibility" }, 400)
   }
 
-  const updated = await prisma.build.update({
+  const build = await prisma.build.findUnique({
     where: { slug },
-    data: { visibility },
-    select: { id: true, visibility: true, ...AFFECTED_SELECT },
+    select: { id: true, ...AFFECTED_SELECT },
   })
+  if (!build) return c.json({ error: "not_found" }, 404)
+  // Raw SQL: moderating a build isn't an edit of it, and a Prisma update would
+  // set updatedAt.
+  await prisma.$executeRaw`
+    UPDATE builds SET visibility = ${visibility}::"BuildVisibility"
+    WHERE id = ${build.id}
+  `
   // A build flipped to PRIVATE must stop being served publicly.
-  const { partnerBuilds: _, ...result } = updated
-  invalidateBuilds(c, affectedSlugs(updated))
-  return c.json(result)
+  invalidateBuilds(c, affectedSlugs(build))
+  return c.json({ id: build.id, slug: build.slug, visibility })
 })
 
 admin.delete("/builds/:slug", adminMutateLimit, async (c) => {
@@ -196,7 +201,7 @@ admin.get("/orgs", adminSearchLimit, async (c) => {
   const [rows, total] = await Promise.all([
     prisma.organization.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       skip: dir.skip,
       take: dir.limit,
       select: orgDirectorySelect(true),
@@ -229,7 +234,7 @@ admin.patch("/orgs/:slug", adminMutateLimit, async (c) => {
     select: { id: true, slug: true, verified: true },
   })
   // The verified badge is embedded in the org's build snapshots.
-  invalidateBuilds(c, await snapshotSlugs({ organizationId: updated.id }))
+  invalidateBuilds(c, [], await snapshotSlugs({ organizationId: updated.id }))
   return c.json(updated)
 })
 

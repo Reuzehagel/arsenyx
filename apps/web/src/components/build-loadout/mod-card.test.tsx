@@ -27,3 +27,17 @@ it("a mod without a capacity cost shows none in its hover card either", () => {
   expect(card(false)).toContain("7")
   expect(card(true)).not.toContain("7")
 })
+
+it("raises a Sacrificial mod's percentage with the set bonus, not its notes", () => {
+  const steel: Mod = {
+    ...mod,
+    name: "Sacrificial Steel",
+    modSet: "/Lotus/Upgrades/Mods/Sets/Sacrifice/SacrificeSetMod",
+    levelStats: [{ stats: ["+220% Critical Chance (x2 for Heavy Attacks)"] }],
+  }
+  const view = render(<ModCard mod={steel} setCount={2} />)
+  fireEvent.mouseEnter(view.container.firstElementChild!)
+  expect(
+    document.querySelector(".animate-mod-card-expand")!.textContent,
+  ).toContain("+275% Critical Chance (x2 for Heavy Attacks)")
+})

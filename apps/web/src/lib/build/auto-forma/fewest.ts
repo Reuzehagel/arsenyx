@@ -267,16 +267,28 @@ function searchFewest(
     return out
   }
 
+  const setKey = (choices: Choice[]) =>
+    choices
+      .map((p) => p ?? "")
+      .sort()
+      .join()
+  const innateKey = setKey(ids.map((id) => innatePolarityForSlot(innates, id)))
+
   const byCount = new Map<number, PolaritySet[]>()
   for (const set of polaritySets(input, ids, specialIds, limits)) {
+    const choices = [...set.special, ...set.normal]
     const count = calculateFormaCount({
       innates,
-      formaPolarities: layoutFor([...set.special, ...set.normal]),
+      formaPolarities: layoutFor(choices),
     })
-    if (count > maxForma) continue
-    const sets = byCount.get(count)
-    if (sets) sets.push(set)
-    else byCount.set(count, [set])
+    // The item's own polarities cost nothing where they are, and one forma in
+    // any other order.
+    for (const n of setKey(choices) === innateKey ? [0, 1] : [count]) {
+      if (n > maxForma) continue
+      const sets = byCount.get(n)
+      if (sets) sets.push(set)
+      else byCount.set(n, [set])
+    }
   }
 
   const budget: IterBudget = {
@@ -303,6 +315,8 @@ function searchFewest(
       for (const normal of distinctOrders(set.normal)) {
         if (budget.count > budget.cap) break
         const formaPolarities = layoutFor([...set.special, ...normal])
+        if (forma === 0 && calculateFormaCount({ innates, formaPolarities }))
+          continue
         if (forma === maxForma && rareForma(formaPolarities) >= rareAtMax)
           continue
         const result = arrangeTogether(ranked, formaPolarities, budget)

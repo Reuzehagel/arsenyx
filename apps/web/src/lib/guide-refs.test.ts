@@ -58,6 +58,20 @@ describe("collectGuideRefs", () => {
   })
 })
 
+it("a guide link to a mod dropped for another shows that one", () => {
+  const old = "/Lotus/Upgrades/Tau/HealthPickupGivesArmourMax"
+  const current = {
+    uniqueName: "/Lotus/Upgrades/Mods/Warframe/HealthPickupGivesArmourMod",
+  } as Mod
+  expect(
+    collectGuideRefs([`[Health Conversion](mod:${old})`], [current], []),
+  ).toEqual({ mods: [current] })
+  expect(makeRefResolver([current], [])("mod", old)).toEqual({
+    kind: "mod",
+    mod: current,
+  })
+})
+
 describe("makeRefResolver", () => {
   it("resolves from snapshots and misses gracefully", () => {
     const resolve = makeRefResolver([vitality], undefined)

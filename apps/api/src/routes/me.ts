@@ -2,10 +2,11 @@ import { Hono } from "hono"
 
 import { prisma } from "../db"
 import { requireUser } from "../lib/session"
+import { rateLimitUser } from "../middleware/rate-limit"
 
 export const me = new Hono()
 
-me.get("/builds/export", async (c) => {
+me.get("/builds/export", rateLimitUser("search"), async (c) => {
   const user = await requireUser(c)
 
   const builds = await prisma.build.findMany({

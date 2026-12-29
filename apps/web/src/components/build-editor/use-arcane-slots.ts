@@ -84,14 +84,26 @@ export function useArcaneSlots(
     [placed],
   )
 
-  return {
-    placed,
-    usedNames,
-    selected,
-    placeAt,
-    remove,
-    select,
-    setSelected,
-    setRank,
-  }
+  return useMemo(
+    () => ({
+      placed,
+      usedNames,
+      selected,
+      placeAt,
+      remove,
+      select,
+      setSelected,
+      setRank,
+    }),
+    [
+      placed,
+      usedNames,
+      selected,
+      placeAt,
+      remove,
+      select,
+      setSelected,
+      setRank,
+    ],
+  )
 }

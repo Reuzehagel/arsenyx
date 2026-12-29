@@ -15,10 +15,10 @@ export const Route = createFileRoute("/_app/bookmarks")({
   head: () => pageSeo("/bookmarks"),
   beforeLoad: requireUserOnEntry,
   ...list.routeOptions,
-  loader: ({ context, deps }) =>
+  loader: ({ context, deps, location }) =>
     context.queryClient
       .ensureQueryData(bookmarkedBuildsQuery(deps))
-      .catch(signInOn401),
+      .catch(signInOn401(location.href)),
   component: BookmarksPage,
 })
 

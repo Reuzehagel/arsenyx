@@ -1,8 +1,11 @@
-import type { SavedVariant } from "@arsenyx/shared/warframe/build-data"
+import type {
+  SavedBuildData,
+  SavedVariant,
+} from "@arsenyx/shared/warframe/build-data"
 import { useState } from "react"
 
 import type { SetVariants } from "@/lib/build/variants"
-import { hasOwnGuide } from "@/lib/guide"
+import { guidesArePerVariant, hasOwnGuide } from "@/lib/guide"
 
 /** The scope-aware props the GuideEditor consumes. */
 export interface GuideEditorProps {
@@ -33,6 +36,8 @@ export interface GuideEditorProps {
  * save / share / autosave paths as `buildSummary` / `buildDescription`.
  */
 export function useGuideState(opts: {
+  /** What the session starts from; says which guides the page shows. */
+  savedData: SavedBuildData
   initialSummary: string
   initialDescription: string
   variants: SavedVariant[]
@@ -40,14 +45,22 @@ export function useGuideState(opts: {
 }): {
   buildSummary: string
   buildDescription: string
+  /** Each variant's own guide is the one shown, not the build's. */
+  perVariant: boolean
   editorProps: GuideEditorProps
 } {
-  const { initialSummary, initialDescription, variants, setVariants } = opts
+  const {
+    savedData,
+    initialSummary,
+    initialDescription,
+    variants,
+    setVariants,
+  } = opts
   const [buildSummary, setBuildSummary] = useState(initialSummary)
   const [buildDescription, setBuildDescription] = useState(initialDescription)
   // `variantId` is kept while off, so switching back on returns to it.
   const [scope, setScope] = useState(() => ({
-    perVariant: variants.some(hasOwnGuide),
+    perVariant: guidesArePerVariant(savedData, variants),
     variantId: variants[0].id,
   }))
 
@@ -62,6 +75,7 @@ export function useGuideState(opts: {
   return {
     buildSummary,
     buildDescription,
+    perVariant: scope.perVariant,
     editorProps: {
       summary: edited ? (edited.guideSummary ?? "") : buildSummary,
       onSummaryChange: (v) =>

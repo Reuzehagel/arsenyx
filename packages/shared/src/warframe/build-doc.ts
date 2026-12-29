@@ -46,9 +46,18 @@ export interface ModSlot {
   mod?: LinkMod
 }
 
+/** A subsumed ability and the ability slot it replaces. */
+export interface LinkHelminth {
+  slotIndex: number
+  // Links may omit the description; the catalog entry always has one.
+  ability: Omit<HelminthAbility, "description" | "stats"> & {
+    description?: string
+  }
+}
+
 /**
- * Per-variant slice of a share link; everything else (item, reactor, helminth,
- * lich element, name) is shared across all variants of one build. Forma lives
+ * Per-variant slice of a share link; everything else (item, reactor, lich
+ * element, name) is shared across all variants of one build. Forma lives
  * on each variant's slots. Whether variants share forma and shards isn't
  * encoded: `resolveVariantMode` infers it on load.
  */
@@ -62,6 +71,7 @@ export interface BuildVariant extends VariantExtras {
   normalSlots: ModSlot[]
   arcaneSlots: (LinkArcane | null)[]
   shardSlots: (PlacedShard | null)[]
+  helminthAbility?: LinkHelminth
   guideSummary?: string
   guideDescription?: string
   /** Twin-frames (e.g. Sirius & Orion): which switchable form this variant
@@ -77,13 +87,6 @@ export interface BuildDoc {
   itemUniqueName: string
   itemCategory: BrowseCategory
   hasReactor: boolean
-  helminthAbility?: {
-    slotIndex: number
-    // Links may omit the description; the catalog entry always has one.
-    ability: Omit<HelminthAbility, "description" | "stats"> & {
-      description?: string
-    }
-  }
   zawComponents?: ZawComponents
   kitgunComponents?: KitgunComponents
   lichBonusElement?: LichBonusElement

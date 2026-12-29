@@ -11,7 +11,7 @@ import { MAX_VARIANTS } from "@arsenyx/shared/warframe/build-doc"
 import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
 import { useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { authClient } from "@/lib/auth-client"
@@ -41,7 +41,8 @@ export function useBuildSave({
   slug,
   existingBuild,
   isUpdate,
-  discardDraft,
+  beginSave,
+  onCreated,
   buildName,
   guide,
   publish,
@@ -56,7 +57,9 @@ export function useBuildSave({
   slug: string
   existingBuild: BuildDetailResponse | undefined
   isUpdate: boolean
-  discardDraft: () => void
+  beginSave: () => (slug: string) => boolean
+  /** A first save got its slug while the editor stays open. */
+  onCreated: (slug: string) => void
   buildName: string
   guide: { buildSummary: string; buildDescription: string }
   publish: PublishSettings
@@ -96,6 +99,15 @@ export function useBuildSave({
   // A ref, not `saveStatus`: a Retry toast or hotkey can hold a closure from
   // before the save started, and must still see it's in flight.
   const savingRef = useRef(false)
+  const publishRef = useRef(publish)
+  publishRef.current = publish
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   const performSave = async (settings: PublishSettings) => {
     if (!session?.user) {
@@ -108,6 +120,7 @@ export function useBuildSave({
     toast.dismiss(SAVE_ERROR_TOAST)
     setSaveStatus("saving")
     try {
+      const finishSave = beginSave()
       const buildData = capture.captureBuildData()
       const body = {
         name: buildName.trim() || item.name,
@@ -168,13 +181,22 @@ export function useBuildSave({
       // shows the OLD row until that staleTime lapses, which reads to users as
       // "my edit didn't save".
       await queryClient.invalidateQueries({ queryKey: buildKeys.lists })
-      discardDraft()
-      toast.success(isUpdate ? "Build saved" : "Build published")
+      const mounted = mountedRef.current
+      const newer =
+        finishSave(slug) || (mounted && publishRef.current !== settings)
+      toast.success(isUpdate ? "Build saved" : "Build published", {
+        description: !newer
+          ? undefined
+          : mounted
+            ? "You changed it while it was saving. Save again to add those changes."
+            : "Your changes made while it was saving are kept as a draft. Edit the build to save them.",
+      })
       // Moment-of-value donation ask: only after a *new* build is published
       // (not on edits), and only ever once per browser — whether the user
       // tips, dismisses, or ignores it. Kept as a dismissible toast, never a
-      // modal/banner, so it stays gentle.
-      if (!isUpdate && !hasShownDonationNudge()) {
+      // modal/banner, so it stays gentle. Not on top of "Save again", which it
+      // would cover: the next new build asks.
+      if (!isUpdate && !newer && !hasShownDonationNudge()) {
         markDonationNudgeShown()
         toast(
           <div className="flex flex-col gap-3">
@@ -203,7 +225,21 @@ export function useBuildSave({
           { duration: Infinity, closeButton: true },
         )
       }
-      void navigate({ to: "/builds/$slug", params: { slug } })
+      if (!newer) {
+        void navigate({ to: "/builds/$slug", params: { slug } })
+        return
+      }
+      if (!mounted) return
+      if (!isUpdate) {
+        // From here on the editor edits the build it just created.
+        onCreated(slug)
+        await navigate({
+          to: ".",
+          search: (s) => ({ ...s, build: slug }),
+          replace: true,
+        })
+      }
+      setSaveStatus("idle")
     } catch (err) {
       // The draft is untouched (it's only cleared on success), so nothing's lost.
       setSaveStatus("idle")

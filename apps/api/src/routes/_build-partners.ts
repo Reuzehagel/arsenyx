@@ -3,7 +3,6 @@ import { MAX_TOTAL_VARIANTS } from "@arsenyx/shared/warframe/build-data"
 
 import { prisma } from "../db"
 import type { Prisma } from "../generated/prisma/client"
-import type { InputJsonValue } from "../generated/prisma/internal/prismaNamespace"
 import { LIST_SELECT, serializeListRow, type ListRow } from "./_build-list"
 import { visiblePartnerScope } from "./_build-visibility"
 
@@ -86,7 +85,8 @@ function orderPartners<T extends { id: string }>(
 }
 
 // ---------------------------------------------------------------------------
-// Writes
+// Writes. The builds columns go through raw SQL: a Prisma update of them would
+// set updatedAt, and arranging the strip isn't an edit of the build.
 // ---------------------------------------------------------------------------
 
 type VariantOwner = { id: string; partnerVariants: Prisma.JsonValue }
@@ -99,13 +99,21 @@ export async function linkPartners(a: string, b: string) {
     prisma.build.update({
       where: { id: a },
       data: { partnerBuilds: { connect: { id: b } } },
+      select: { id: true },
     }),
     prisma.build.update({
       where: { id: b },
       data: { partnerBuilds: { connect: { id: a } } },
+      select: { id: true },
     }),
   ])
 }
+
+const writePartnerVariants = (id: string, variants: Record<string, number>) =>
+  prisma.$executeRaw`
+    UPDATE builds SET "partnerVariants" = ${JSON.stringify(variants)}::jsonb
+    WHERE id = ${id}
+  `
 
 /** Severs a link both ways, and its variant targets with it: a leftover one
  *  would silently re-apply if the same pair ever re-linked. False when the
@@ -118,15 +126,16 @@ export async function unlinkPartners(a: VariantOwner, b: VariantOwner) {
   const sever = (own: VariantOwner, partnerId: string) => {
     const variants = asVariantMap(own.partnerVariants)
     delete variants[partnerId]
-    return prisma.build.update({
-      where: { id: own.id },
-      data: {
-        partnerBuilds: { disconnect: { id: partnerId } },
-        partnerVariants: variants as InputJsonValue,
-      },
-    })
+    return [
+      prisma.build.update({
+        where: { id: own.id },
+        data: { partnerBuilds: { disconnect: { id: partnerId } } },
+        select: { id: true },
+      }),
+      writePartnerVariants(own.id, variants),
+    ]
   }
-  await prisma.$transaction([sever(a, b.id), sever(b, a.id)])
+  await prisma.$transaction([...sever(a, b.id), ...sever(b, a.id)])
   return true
 }
 
@@ -137,10 +146,10 @@ export async function savePartnerOrder(
   order: string[],
 ) {
   const linked = new Set(own.partnerBuilds.map((p) => p.id))
-  await prisma.build.update({
-    where: { id: own.id },
-    data: { partnerOrder: [...new Set(order.filter((id) => linked.has(id)))] },
-  })
+  const ids = [...new Set(order.filter((id) => linked.has(id)))]
+  await prisma.$executeRaw`
+    UPDATE builds SET "partnerOrder" = ${ids}::text[] WHERE id = ${own.id}
+  `
 }
 
 /** Saves which variant of a partner `own`'s strip opens; 0 clears it. */
@@ -152,8 +161,5 @@ export async function savePartnerVariant(
   const variants = asVariantMap(own.partnerVariants)
   if (variant > 0) variants[partnerId] = variant
   else delete variants[partnerId]
-  await prisma.build.update({
-    where: { id: own.id },
-    data: { partnerVariants: variants as InputJsonValue },
-  })
+  await writePartnerVariants(own.id, variants)
 }

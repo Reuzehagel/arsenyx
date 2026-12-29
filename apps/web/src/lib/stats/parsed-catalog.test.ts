@@ -15,7 +15,7 @@ import type { ParsedStat } from "./types"
 const MAX_RANK = 99 // parse* clamps to the last levelStats entry
 
 function format(s: ParsedStat): string {
-  const sign = s.value >= 0 ? "+" : ""
+  const sign = s.operation === "multiply" ? "x" : s.value >= 0 ? "+" : ""
   const unit = s.operation === "percent_add" ? "%" : ""
   let out = `${s.type} ${sign}${s.value}${unit}`
   if (s.isConditional) {

@@ -306,6 +306,24 @@ describe("computeFewestFormaPlan", () => {
     ).toBeNull()
   })
 
+  it("moves a mod into an innate slot rather than spending a forma", () => {
+    const variant = Object.fromEntries(
+      [4, 20, 12].map((drain, i) => [
+        NORMAL_SLOTS[i],
+        { mod: mod("naramon", drain, `M${i}`), rank: 0 },
+      ]),
+    )
+    // 34 drain with the light mod on the innate slot, 26 with the heavy one.
+    const plan = computeFewestFormaPlan({
+      ...input,
+      innates: innates({ normal: ["naramon", ...Array(7).fill(undefined)] }),
+      variantSlots: [variant],
+      formaPolarities: { "normal-1": "naramon" },
+    })!
+    expect(plan.formaAfter).toBe(0)
+    expect(plan.rearrangements[0].placed["normal-0"]?.mod.baseDrain).toBe(20)
+  })
+
   it("swaps Omni Forma for regular forma at the same count", () => {
     const plan = computeFewestFormaPlan({
       ...input,

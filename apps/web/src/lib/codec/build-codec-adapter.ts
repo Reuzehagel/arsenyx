@@ -28,6 +28,7 @@ import type {
   LinkMod,
   ModSlot,
 } from "@arsenyx/shared/warframe/build-doc"
+import { currentModName } from "@arsenyx/shared/warframe/mods"
 import {
   createSyntheticRiven,
   RIVEN_IMAGE_NAME,
@@ -51,7 +52,6 @@ type ShareBase = {
   category: BrowseCategory
   buildName?: string
   hasReactor: boolean
-  helminth: Record<number, HelminthAbility>
   normalSlotCount: number
   auraSlotCount: number
   showStance: boolean
@@ -67,23 +67,18 @@ function toLinkMod({ mod, rank }: PlacedMod): LinkMod {
 
 /**
  * The editor's variants as share-link content. `base` carries the build-wide
- * fields, Helminth included, and the item's slot layout; everything else comes
- * from each variant alone, so a link decodes to what `selectVariant` shows for
- * the saved build. Guides and Alternate mods aren't carried.
+ * fields and the item's slot layout; everything else comes from each variant
+ * alone, so a link decodes to what `selectVariant` shows for the saved build.
+ * Guides and Alternate mods aren't carried.
  */
 export function buildDocFromVariants(
   base: ShareBase,
   variants: SavedVariant[],
 ): BuildDoc {
-  const [helminth] = Object.entries(base.helminth)
   return {
     itemUniqueName: base.item.uniqueName,
     itemCategory: base.category,
     hasReactor: base.hasReactor,
-    helminthAbility: helminth && {
-      slotIndex: Number(helminth[0]),
-      ability: helminth[1],
-    },
     zawComponents: base.zawComponents,
     kitgunComponents: base.kitgunComponents,
     lichBonusElement: base.lichBonusElement,
@@ -96,7 +91,8 @@ export function buildDocFromVariants(
           mod: placed && toLinkMod(placed),
         }
       }
-      const { helminth: _buildWide, ...own } = pickPerVariantData(v)
+      const { helminth, ...own } = pickPerVariantData(v)
+      const [subsumed] = Object.entries(helminth ?? {})
       return {
         id: v.id,
         label: v.label,
@@ -112,6 +108,10 @@ export function buildDocFromVariants(
           (a) => a && { uniqueName: a.arcane.uniqueName, rank: a.rank },
         ),
         shardSlots: v.shards ?? [],
+        helminthAbility: subsumed && {
+          slotIndex: Number(subsumed[0]),
+          ability: subsumed[1],
+        },
         ...own,
       }
     }),
@@ -140,7 +140,7 @@ function toPlacedMod(
 ): PlacedMod | null {
   const { rank, rivenStats } = stored
   if (rivenStats) return { mod: storedRiven(stored, rivenStats), rank }
-  const mod = modsByName.get(stored.uniqueName)
+  const mod = modsByName.get(currentModName(stored.uniqueName))
   return mod ? { mod, rank } : null
 }
 
@@ -184,8 +184,8 @@ function makeLoadoutReader(mods: Mod[], arcanes: Arcane[]) {
     v.normalSlots?.forEach((s, i) => read(normalSlotId(i), s))
 
     const helminth: Record<number, HelminthAbility> = {}
-    if (doc.helminthAbility) {
-      const { slotIndex, ability } = doc.helminthAbility
+    if (v.helminthAbility) {
+      const { slotIndex, ability } = v.helminthAbility
       helminth[slotIndex] = {
         ...ability,
         description: ability.description ?? "",
@@ -244,14 +244,16 @@ type WithImage = { uniqueName: string; imageName?: string }
 
 /** `data` with every embedded mod, Alternate, arcane, Helminth ability and
  *  guide reference given the image `imageFor` returns; undefined drops the
- *  key. */
+ *  key. `current` can first swap an entry for another. */
 function mapImages(
   data: SavedBuildData,
   imageFor: (
     entry: WithImage & { rivenStats?: RivenStats },
   ) => string | undefined,
+  current: <T extends WithImage>(entry: T) => T = (entry) => entry,
 ): SavedBuildData {
-  const map = <T extends WithImage>(entry: T): T => {
+  const map = <T extends WithImage>(stored: T): T => {
+    const entry = current(stored)
     const { imageName: _old, ...rest } = entry
     const imageName = imageFor(entry)
     // The cast is safe: only the optional `imageName` changes.
@@ -336,7 +338,8 @@ export interface BuildCatalogs {
  * catalogs (an absent catalog drops them, so pass them for any build
  * `isLegacyBuildData` flags); every build then gets its images re-resolved by
  * `uniqueName` from the catalogs and `imageMap`, keeping the stored image where
- * neither has one.
+ * neither has one. A mod the catalog dropped for another becomes that one, though
+ * without `mods` it keeps its stored text.
  */
 export function loadBuildData(
   raw: unknown,
@@ -351,9 +354,18 @@ export function loadBuildData(
     if (entry.imageName) images[entry.uniqueName] = entry.imageName
   }
   Object.assign(images, imageMap)
-  if (Object.keys(images).length === 0) return base
-  return mapImages(base, (e) =>
-    // Older rows hold a riven image that no longer exists.
-    e.rivenStats ? RIVEN_IMAGE_NAME : (images[e.uniqueName] ?? e.imageName),
+  if (Object.keys(images).length === 0 && mods.length === 0) return base
+  return mapImages(
+    base,
+    (e) =>
+      // Older rows hold a riven image that no longer exists.
+      e.rivenStats ? RIVEN_IMAGE_NAME : (images[e.uniqueName] ?? e.imageName),
+    <T extends WithImage>(entry: T): T => {
+      const uniqueName = currentModName(entry.uniqueName)
+      if (uniqueName === entry.uniqueName) return entry
+      const mod = mods.find((m) => m.uniqueName === uniqueName)
+      // Only a mod has a replacement, so `T` is one here.
+      return { ...(mod ? (mod as WithImage as T) : entry), uniqueName }
+    },
   )
 }

@@ -98,8 +98,9 @@ export function useEditorStore({
 }: {
   search: EditorShellSearch
   onResetToSaved: () => void
-  /** A share link or import was written as this item's draft; drop
-   *  `share`/`draft` from the URL so a refresh restores that draft. */
+  /** A share link or import was written as this item's draft, or the link is
+   *  damaged; drop `share`/`draft` from the URL so a refresh restores the draft
+   *  instead. */
   onAdopted?: () => void
   /** Called on every variant switch with the new active index, for UI state
    *  the store doesn't own. */
@@ -130,6 +131,7 @@ export function useEditorStore({
     storeKey,
     restoredDraft,
     adoption,
+    shareBroken,
     initial,
   } = hydration
   const savedDataAll = initial.buildData
@@ -179,6 +181,7 @@ export function useEditorStore({
 
   const [buildName, setBuildName] = useState(initial.buildName)
   const guide = useGuideState({
+    savedData: savedDataAll,
     initialSummary: initial.guideSummary,
     initialDescription: initial.guideDescription,
     variants,
@@ -225,7 +228,7 @@ export function useEditorStore({
   const isUpdate = !!existingBuild && existingBuild.isOwner
 
   // Memoized for its identity: autosave takes a new capture as an edit.
-  const { buildDescription } = guide
+  const { buildDescription, perVariant: perVariantGuides } = guide
   const capture = useMemo(
     () =>
       makeEditorCapture({
@@ -234,6 +237,7 @@ export function useEditorStore({
         clampedActiveIndex,
         live,
         buildDescription,
+        perVariantGuides,
         allMods,
         allArcanes,
       }),
@@ -243,12 +247,13 @@ export function useEditorStore({
       clampedActiveIndex,
       live,
       buildDescription,
+      perVariantGuides,
       allMods,
       allArcanes,
     ],
   )
 
-  const { hasDraft, resetToSaved, discardDraft } = useDraftAutosave({
+  const { hasDraft, resetToSaved, beginSave } = useDraftAutosave({
     storeKey,
     restoredDraft,
     isUpdate,
@@ -257,6 +262,7 @@ export function useEditorStore({
     guide,
     onResetToSaved,
     adoption,
+    shareBroken,
     onAdopted,
   })
 
@@ -268,6 +274,7 @@ export function useEditorStore({
     activate,
     activeFormIndex: formAxis.activeFormIndex,
     variantMode,
+    setVariantMode,
   })
 
   /** Switch the build's Variant mode. Linking copies the active variant's
@@ -306,7 +313,7 @@ export function useEditorStore({
     capture,
     hasDraft,
     resetToSaved,
-    discardDraft,
+    beginSave,
     variantActions,
     variantMode,
     applyVariantMode,

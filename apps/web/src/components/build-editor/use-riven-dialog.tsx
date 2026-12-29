@@ -30,15 +30,16 @@ export function useRivenDialog({
   normalSlotCount: number
   rivenClass: RivenClass
 }): {
-  /** False when there's no free slot for a Riven. */
-  openForPlacement: () => boolean
+  /** Asks for a new Riven's stats, then places it in `slotId`, or without one
+   *  in a free slot. False when there's no free slot. */
+  openForPlacement: (slotId?: SlotId) => boolean
   openForEdit: (slotId: SlotId) => void
   dialog: ReactElement | null
 } {
   const [rivenEdit, setRivenEdit] = useState<RivenEditState | null>(null)
 
-  const openForPlacement = () => {
-    const target = rivenTarget(slots, normalSlotCount)
+  const openForPlacement = (slotId?: SlotId) => {
+    const target = slotId ?? rivenTarget(slots, normalSlotCount)
     if (!target) return false
     setRivenEdit({ slotId: target, initial: undefined })
     return true

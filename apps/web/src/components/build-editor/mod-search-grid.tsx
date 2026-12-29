@@ -44,6 +44,8 @@ import {
   DAMAGE_TYPE_COLORS,
   type DamageType,
   ELEMENTAL_COMBINATIONS,
+  isPhysicalType,
+  TAU_COMBINATIONS,
 } from "@/lib/stats/types"
 import { capitalize, cn } from "@/lib/util/utils"
 
@@ -85,6 +87,10 @@ const HTML_TAG_PATTERN = /<[^>]+>/g
 
 const UNCOMBINED_TAG_TO_COMBINED: ReadonlyArray<readonly [string, string[]]> =
   Object.entries(DAMAGE_TYPE_COLORS).flatMap(([tag, element]) => {
+    if (isPhysicalType(element)) return [[tag, [TAU_COMBINATIONS[element]]]]
+    // Only "Tau Damage": Umbral mods carry the tag for Tau Resistance.
+    if (element === "tau")
+      return [[`<${tag}>Tau Damage`, Object.values(TAU_COMBINATIONS)]]
     if (!BASE_ELEMENTS.includes(element)) return []
     const combos = BASE_ELEMENTS.filter((other) => other !== element)
       .map((other) => ELEMENTAL_COMBINATIONS[`${element}+${other}`])

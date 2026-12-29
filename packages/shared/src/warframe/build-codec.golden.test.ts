@@ -73,7 +73,7 @@ describe("golden: existing v1 links still decode", () => {
       stat: "Health",
       tauforged: false,
     })
-    expect(doc.helminthAbility?.slotIndex).toBe(2)
+    expect(doc.variants[0].helminthAbility?.slotIndex).toBe(2)
     expect(doc.variants[0].incarnonEnabled).toBe(true)
     expect(doc.variants[0].incarnonPerks).toEqual([null, "Perk B", null])
   })
@@ -106,6 +106,17 @@ describe("golden: existing v2 links still decode", () => {
   })
   it("surfaces activeIndex from the `ai` field", () => {
     expect(doc.activeIndex).toBe(2)
+  })
+  it("gives every variant the build-wide Helminth ability", () => {
+    const h = { si: 1, u: "/Abilities/Roar", n: "Roar", s: "Rhino" }
+    const vs = [
+      { l: "A", s: [] },
+      { l: "B", s: [] },
+    ]
+    const link = btoa(JSON.stringify({ v: 2, i: "/x", c: "warframes", h, vs }))
+    expect(
+      decodeBuildDoc(link)!.variants.map((v) => v.helminthAbility?.slotIndex),
+    ).toEqual([1, 1])
   })
   it("treats an omitted `ai` as activeIndex 0", () => {
     const d = decodeBuildDoc(GOLDEN.v2NoActive)!

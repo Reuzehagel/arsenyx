@@ -28,13 +28,26 @@ export const Route = createFileRoute("/_app/auth/signin")({
 function SignInPage() {
   const { redirect } = Route.useSearch()
   const navigate = useNavigate()
-  const { data: session, isPending } = authClient.useSession()
+  const { data: session, isPending, refetch } = authClient.useSession()
 
   useEffect(() => {
-    if (!isPending && session) {
-      void navigate({ to: redirect ?? "/", replace: true })
+    if (isPending || !session) return
+    let left = false
+    // Ask first: a session that ended while the app was open is still in
+    // memory, and the page it returns to would send the visitor back here,
+    // forever. Past the cookie cache, which can say yes for a minute after the
+    // API started to say no. Refetching then forgets the session.
+    void authClient
+      .getSession({ query: { disableCookieCache: true } })
+      .then(({ data }) => {
+        if (left) return
+        if (data) void navigate({ to: redirect ?? "/", replace: true })
+        else void refetch()
+      })
+    return () => {
+      left = true
     }
-  }, [isPending, session, redirect, navigate])
+  }, [isPending, session, redirect, navigate, refetch])
 
   async function onGithub() {
     // Better Auth resolves callbackURL against the API baseURL, so pass an absolute web URL.
@@ -58,11 +71,8 @@ function SignInPage() {
           </p>
         </div>
 
-        <Button
-          onClick={onGithub}
-          disabled={isPending || !!session}
-          className="w-full"
-        >
+        {/* Not disabled by a session: it may be the one that just ended. */}
+        <Button onClick={onGithub} disabled={isPending} className="w-full">
           <Github data-icon="inline-start" />
           Continue with GitHub
         </Button>

@@ -30,6 +30,7 @@ const capture = (variants: SavedVariant[], clampedActiveIndex: number) =>
       extras: { shards: [] } as unknown as ExtrasState,
     },
     buildDescription: "",
+    perVariantGuides: true,
     allMods: [],
     allArcanes: [],
   }).captureBuildData()

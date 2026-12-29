@@ -13,7 +13,11 @@ import { afterEach, expect, it, vi } from "vitest"
 import { ThemeProvider } from "./theme-provider"
 import { UserMenu } from "./user-menu"
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }))
+vi.mock("@tanstack/react-router", () => ({
+  Link: () => null,
+  useLocation: () => ({ pathname: "/", href: "/" }),
+  useNavigate: () => vi.fn(),
+}))
 vi.mock("@/components/link", () => ({ Link: () => null }))
 vi.mock("@/lib/auth-client", () => ({
   authClient: {

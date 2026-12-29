@@ -65,8 +65,8 @@ import { authorName } from "@/lib/util/user-display"
 
 export const Route = createFileRoute("/_app/org/$slug_/settings")({
   head: () => seo(ORG_SETTINGS_META),
-  beforeLoad: async ({ context, params }) => {
-    await requireUser()
+  beforeLoad: async ({ context, params, location }) => {
+    await requireUser(location.href)
     const org = await context.queryClient.ensureQueryData(orgQuery(params.slug))
     if (!org.viewer.isAdmin) {
       throw redirect({ to: "/org/$slug", params: { slug: params.slug } })

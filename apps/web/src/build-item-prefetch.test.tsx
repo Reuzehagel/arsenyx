@@ -95,7 +95,10 @@ it.each([
   ["the entry isn't a list", { targets: [] }],
   ["the entry is null", null],
 ])("waits for the build when %s", async (_, cached) => {
-  qc.setQueryData(buildKeys.overframeTargets("1", "/Lotus/Soma"), cached)
+  qc.setQueryData(
+    buildKeys.overframeTargets("1", "/Lotus/Soma", "primary"),
+    cached,
+  )
   expect(await filesAroundBuild()).toEqual({ early: [], all: [SOMA_FILE] })
 })
 

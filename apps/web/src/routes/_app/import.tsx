@@ -56,7 +56,7 @@ export const Route = createFileRoute("/_app/import")({
     search.paste === 1 || search.paste === "1" ? { paste: true } : {},
   // Import feeds the sign-in-only editor/save flow, and the API endpoints are
   // auth-gated — bounce anon users to sign-in instead of letting them hit a 401.
-  beforeLoad: () => requireUser(),
+  beforeLoad: ({ location }) => requireUser(location.href),
   loader: async ({ context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(itemsIndexQuery),
@@ -419,6 +419,7 @@ function ImportResult({
         <ResyncTargets
           overframeId={overframeId}
           itemUniqueName={matchedItem.item.uniqueName}
+          category={matchedItem.category}
           hasGuide={!!applied.guideDescription}
           loadSaved={loadSaved}
           onUpdate={onUpdateBuild}
@@ -462,12 +463,14 @@ function ImportResult({
 function ResyncTargets({
   overframeId,
   itemUniqueName,
+  category,
   hasGuide,
   loadSaved,
   onUpdate,
 }: {
   overframeId: string
   itemUniqueName: string
+  category: BrowseCategory
   hasGuide: boolean
   loadSaved: (slug: string) => Promise<SavedBuildData>
   onUpdate: (
@@ -478,7 +481,9 @@ function ResyncTargets({
   ) => Promise<void>
 }) {
   const [replaceGuide, setReplaceGuide] = useState(false)
-  const { data } = useQuery(overframeTargetsQuery(overframeId, itemUniqueName))
+  const { data } = useQuery(
+    overframeTargetsQuery(overframeId, itemUniqueName, category),
+  )
   const [picking, setPicking] = useState<{
     slug: string
     saved: SavedBuildData

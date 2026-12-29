@@ -55,7 +55,6 @@ export const SHARD_STATS: Record<ShardColor, ShardStat[]> = {
       baseValue: 15,
       tauforgedValue: 22.5,
       unit: "%",
-      stat: "sprint_speed",
     },
   ],
   azure: [
