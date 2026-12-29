@@ -103,6 +103,9 @@ jobs:
 
           ## Review
 
+          Close and reopen this PR to start its checks: `main` requires them,
+          and a PR opened by the workflow doesn't start any.
+
           The summary above is generated (`bun run data:diff`); the raw JSON
           files are collapsed in the diff as generated. The
           `parsed-catalog.snap.txt` diff lists every mod/arcane whose stats

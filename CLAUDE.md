@@ -12,4 +12,5 @@ Not covered by the ablation evals (they ran coding tasks only), kept on judgment
 
 - Write PR bodies with the `pr` skill. Never name outside people, forks or sites in PR text, commits, `changelog.ts` or issue comments ("a fork", "a partner site"): the repo is public.
 - Ask before schema changes that drop/rename columns or add required fields.
+- Merging: when the owner says to merge, `gh pr merge <number> --squash --auto`. GitHub then merges once `check` and `changelog` pass, which `main` requires, so don't wait for CI yourself, and never pass `--admin`. A PR that breaks `main` only together with another is fixed with a new PR.
 - Deploys: CI deploys both Workers on push to `main`; writes to prod Cloudflare resources need the owner's OK.
