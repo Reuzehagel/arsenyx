@@ -117,7 +117,7 @@ export function useBuildSave({
     if (savingRef.current) return
     savingRef.current = true
     // A stale failure toast's Retry would otherwise fire a second save later.
-    toast.dismiss(SAVE_ERROR_TOAST)
+    dismissSaveError()
     setSaveStatus("saving")
     try {
       const finishSave = beginSave()
@@ -247,8 +247,7 @@ export function useBuildSave({
         err,
         settings.organizationId != null,
       )
-      toast.error(message, {
-        id: SAVE_ERROR_TOAST,
+      showSaveError(message, {
         // A failed save is important enough to stay until the user acts on it,
         // rather than auto-dismissing after a few seconds.
         duration: Infinity,
@@ -301,7 +300,16 @@ export function useBuildSave({
   return { handleShare, handleSaveClick, performSave, saveStatus }
 }
 
-const SAVE_ERROR_TOAST = "build-save-error"
+/** The last failed save's message. Each gets its own id: a dismissal takes
+ *  effect a frame late, so with one shared id it could hide the next message
+ *  when that save fails at once. */
+let saveErrorToast: string | number | undefined
+function showSaveError(...args: Parameters<typeof toast.error>) {
+  saveErrorToast = toast.error(...args)
+}
+function dismissSaveError() {
+  if (saveErrorToast !== undefined) toast.dismiss(saveErrorToast)
+}
 
 /** What a failed save tells the player, and whether retrying could help.
  *  The API answers with bare codes ("invalid_name"); never show those. */

@@ -93,6 +93,10 @@ describe("parseStatString state-bound buffs", () => {
     ])
   })
 
+  it("leaves out a bonus only non-critical hits get", () => {
+    expect(parseStatString("Non-Critical hits deal +240% damage")).toEqual([])
+  })
+
   it("reads a flat value with a thousands separator", () => {
     const [armor] = parseStatString("On Finisher:\r\n+1,200 Armor for 60s")
     expect(armor).toMatchObject({ type: "armor", value: 1200 })

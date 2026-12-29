@@ -23,6 +23,13 @@ export function ProfilePanel({ user }: { user: SessionUser }) {
       if (res.error) {
         throw new Error(res.error.message ?? "Failed to update profile.")
       }
+      // The API keeps the old name instead of a reserved one, without an error.
+      const { data } = await authClient.getSession({
+        query: { disableCookieCache: true },
+      })
+      if (data && data.user.displayUsername !== next) {
+        throw new Error("That name isn't available. Try another one.")
+      }
     },
   })
 
