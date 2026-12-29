@@ -320,6 +320,25 @@ describe("saving", () => {
     expect(savedToast()?.[1]?.description).toMatch(/draft/)
   })
 
+  // The toast library hides a dismissed id a frame later, so dismissing the id
+  // of the next message can hide that one too.
+  it("never dismisses the error it is about to show", async () => {
+    const shown: unknown[] = []
+    vi.mocked(toast.error).mockImplementation((_message, options) => {
+      const id = options?.id ?? `error-${shown.length}`
+      shown.push(id)
+      return id
+    })
+    openEditor({ ...NEW, build: "mine" })
+    for (let i = 0; i < 2; i++) {
+      await startSave()
+      await answer(new Response(null, { status: 500 }))
+    }
+    expect(shown).toHaveLength(2)
+    expect(toast.dismiss).toHaveBeenCalledWith(shown[0])
+    expect(toast.dismiss).not.toHaveBeenCalledWith(shown[1])
+  })
+
   it("a failed first save keeps every edit and tries to create again", async () => {
     const page = openEditor(NEW)
     place("Serration", "normal-0")
