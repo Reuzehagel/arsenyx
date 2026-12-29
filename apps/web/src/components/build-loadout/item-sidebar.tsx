@@ -1,3 +1,4 @@
+import { clamp } from "@arsenyx/shared/util/math"
 import type {
   PlacedArcane,
   PlacedMod,
@@ -27,6 +28,7 @@ import { useQuery } from "@tanstack/react-query"
 import { ChevronDown, SlidersHorizontal } from "lucide-react"
 import { Suspense, useMemo, useState } from "react"
 
+import { Input } from "@/components/ui/input"
 import {
   Popover,
   PopoverContent,
@@ -58,9 +60,11 @@ import {
   itemCompanionStats,
   hasAtmosphericVariant,
   hasConditionalStats,
+  hasPerStatusStats,
   incarnonPerkStats,
   itemStatKind,
   itemWeaponStats,
+  MAX_STATUSES_ON_TARGET,
 } from "@/lib/stats"
 import { cn } from "@/lib/util/utils"
 
@@ -195,6 +199,8 @@ export function ItemSidebar({
   }, [incarnonActive, evolutions, incarnonPerks, item.name])
 
   const [showMaxStacks, setShowMaxStacks] = useState(false)
+  // Null while the field is empty.
+  const [statusesOnTarget, setStatusesOnTarget] = useState<number | null>(0)
   const {
     mods: modList,
     arcanes: arcaneList,
@@ -220,6 +226,7 @@ export function ItemSidebar({
       Boolean(incarnonStats?.some((s) => s.isConditional)),
     [modList, arcaneList, incarnonStats],
   )
+  const hasPerStatus = useMemo(() => hasPerStatusStats(modList), [modList])
 
   const weaponStats = useMemo(
     () =>
@@ -227,6 +234,7 @@ export function ItemSidebar({
         mods: modList,
         arcanes: arcaneList,
         showMaxStacks,
+        statusesOnTarget: statusesOnTarget ?? 0,
         extras,
         incarnonStats,
         modular,
@@ -237,6 +245,7 @@ export function ItemSidebar({
       modList,
       arcaneList,
       showMaxStacks,
+      statusesOnTarget,
       extras,
       incarnonStats,
       modular,
@@ -510,6 +519,35 @@ export function ItemSidebar({
                   onCheckedChange={setShowMaxStacks}
                 />
               </div>
+            )}
+            {hasPerStatus && (
+              <label className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-muted-foreground">
+                  Statuses on target
+                </span>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={MAX_STATUSES_ON_TARGET}
+                  value={String(statusesOnTarget ?? "")}
+                  onChange={(e) => {
+                    const { value } = e.target
+                    setStatusesOnTarget(
+                      value === ""
+                        ? null
+                        : clamp(
+                            Math.trunc(Number(value)),
+                            0,
+                            MAX_STATUSES_ON_TARGET,
+                          ),
+                    )
+                  }}
+                  onFocus={(e) => e.target.select()}
+                  onBlur={() => setStatusesOnTarget((n) => n ?? 0)}
+                  className="h-7 w-16 md:text-xs"
+                />
+              </label>
             )}
             {showDeploymentContext && (
               <div className="flex items-center justify-between text-xs">

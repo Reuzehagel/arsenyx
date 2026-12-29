@@ -46,6 +46,8 @@ interface WeaponCalcInput {
   mods: PlacedModInput[]
   arcanes: PlacedArcaneInput[]
   showMaxStacks?: boolean
+  /** Status types on the target, for Condition Overload and the like. */
+  statusesOnTarget?: number
   /**
    * Deployment context for arch-guns. When `"atmospheric"` and the weapon
    * carries `atmosphericDamage`/`atmosphericAttacks` overrides, those
@@ -72,6 +74,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
   const weapon = applyDeploymentContext(input.weapon, input.deploymentContext)
   const stats = collectSourcedStats(input.mods, input.arcanes, {
     showMaxStacks: input.showMaxStacks,
+    statusesOnTarget: input.statusesOnTarget,
     setMultiplierFor: setMultipliers(input.mods),
   }).flatMap((s) => {
     if (!isBow(weapon)) return s
@@ -84,9 +87,13 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
     const s = resolveConditional(stat, input.showMaxStacks ?? false)
     if (s) stats.push(s)
   }
-  const statsFor = (attackName: string) => {
-    const scope = isIncarnonFormAttack(attackName) ? "incarnon" : "normal"
-    return stats.filter((s) => !s.attackScope || s.attackScope === scope)
+  const statsFor = (attack: Pick<Attack, "name" | "shot_type">) => {
+    const scope = isIncarnonFormAttack(attack.name) ? "incarnon" : "normal"
+    return stats.filter(
+      (s) =>
+        (!s.attackScope || s.attackScope === scope) &&
+        !(s.perStatus && attack.shot_type === "AoE"),
+    )
   }
 
   const physicalOrder = physicalModOrder(input.mods)
@@ -107,7 +114,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
           pellets: (weapon as Gun).multishot,
         },
         weapon,
-        statsFor(NORMAL_ATTACK),
+        statsFor({ name: NORMAL_ATTACK }),
         physicalOrder,
         input.lichBonusElement,
       ),
@@ -137,7 +144,7 @@ export function calculateWeaponStats(input: WeaponCalcInput): WeaponStats {
             pellets: attack.multishot,
           },
           weapon,
-          statsFor(attack.name),
+          statsFor(attack),
           physicalOrder,
           input.lichBonusElement,
         ),

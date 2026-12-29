@@ -1,6 +1,10 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { resolve } from "node:path"
+
 import type { Gun, Mod } from "@arsenyx/shared/warframe/types"
 import { describe, expect, it } from "vitest"
 
+import allMods from "../../../public/data/mods-all.json"
 import { DAMAGE_TYPE_LABELS } from "./types"
 import { calculateWeaponStats } from "./weapon"
 
@@ -786,4 +790,127 @@ describe("Sacrificial set bonus", () => {
     expect(both.criticalChance.modified).toBe(75)
     expect(both.totalDamage.modified).toBe(237.5)
   })
+})
+
+// Additive with other base-damage mods, and not for area damage:
+// wiki.warframe.com/w/Condition_Overload_(Mechanic)
+describe("damage per status on the target", () => {
+  const catalogMod = (name: string): Mod => {
+    const mod = (allMods as unknown as Mod[]).find((m) => m.name === name)
+    if (!mod) throw new Error(`${name} isn't in the catalog`)
+    return mod
+  }
+  const statsWith = (
+    mods: Mod[],
+    opts: { statusesOnTarget?: number; showMaxStacks?: boolean },
+    weapon: Partial<Gun> = { damage: { slash: 100 } },
+  ) =>
+    calculateWeaponStats({
+      weapon: makeWeapon(weapon),
+      mods: mods.map((mod) => ({ mod, rank: 99 })),
+      arcanes: [],
+      ...opts,
+    })
+  const damageWith = (...args: Parameters<typeof statsWith>) =>
+    statsWith(...args).attackModes.map((m) => m.totalDamage.modified)
+
+  const CONDITION_OVERLOAD = catalogMod("Condition Overload")
+  const APTITUDE = catalogMod("Galvanized Aptitude")
+  const SERRATION = catalogMod("Serration")
+
+  it("Condition Overload adds 80% per status", () => {
+    expect(damageWith([CONDITION_OVERLOAD], { statusesOnTarget: 3 })).toEqual([
+      340,
+    ])
+    expect(damageWith([CONDITION_OVERLOAD], { statusesOnTarget: 0 })).toEqual([
+      100,
+    ])
+  })
+
+  it("adds to Serration, with Max stacks on for Galvanized mods", () => {
+    const mods = [SERRATION, APTITUDE]
+    const max = { statusesOnTarget: 1, showMaxStacks: true }
+    expect(damageWith(mods, max)).toEqual([345])
+    expect(damageWith(mods, { statusesOnTarget: 1 })).toEqual([265])
+  })
+
+  it.each([
+    ["Cull the Weak", 60, 60],
+    ["Galvanized Savvy", 80, 0],
+    ["Galvanized Shot", 120, 0],
+  ])("%s adds %i% per status at full stacks", (name, atMax, without) => {
+    const added = (showMaxStacks: boolean) => {
+      const at = (statusesOnTarget: number) =>
+        damageWith([catalogMod(name)], { statusesOnTarget, showMaxStacks })[0]!
+      return at(2) - at(0)
+    }
+    expect(added(true)).toBe(atMax * 2)
+    expect(added(false)).toBe(without * 2)
+  })
+
+  it("names the mod among the damage contributions", () => {
+    const [mode] = statsWith([CONDITION_OVERLOAD], {
+      statusesOnTarget: 3,
+    }).attackModes
+    expect(mode!.totalDamage.contributions).toEqual([
+      {
+        name: "Condition Overload",
+        amount: 240,
+        operation: "percent_add",
+        group: "Base Damage",
+      },
+    ])
+  })
+
+  it("leaves area damage and slams alone", () => {
+    const weapon = {
+      attacks: [
+        { name: "Normal Attack", damage: { slash: 100 } },
+        { name: "Throw", shot_type: "Thrown", damage: { slash: 100 } },
+        { name: "Slam Attack", shot_type: "AoE", damage: { blast: 100 } },
+      ],
+    } as Partial<Gun>
+    const opts = { statusesOnTarget: 3 }
+    expect(damageWith([CONDITION_OVERLOAD], opts, weapon)).toEqual([
+      340, 340, 100,
+    ])
+  })
+
+  it.each([
+    "Condition Overload",
+    "Cull the Weak",
+    "Galvanized Aptitude",
+    "Galvanized Savvy",
+    "Galvanized Shot",
+  ])("%s without statuses counts as if the line weren't there", (name) => {
+    const mod = catalogMod(name)
+    const stripped = {
+      ...mod,
+      levelStats: mod.levelStats!.map((level) => ({
+        ...level,
+        stats: level.stats.filter((s) => !s.includes("per Status Type")),
+      })),
+    } as Mod
+    for (const showMaxStacks of [false, true]) {
+      const expected = statsWith([stripped], { showMaxStacks })
+      expect(statsWith([mod], { showMaxStacks })).toEqual(expected)
+      expect(statsWith([mod], { showMaxStacks, statusesOnTarget: 0 })).toEqual(
+        expected,
+      )
+    }
+  })
+})
+
+it("every melee slam in the catalog is marked as area damage", () => {
+  const dir = resolve(import.meta.dirname, "../../../public/data/items")
+  const slams = readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((file) => file.endsWith(".json"))
+    .flatMap((file) => {
+      const { attacks } = JSON.parse(
+        readFileSync(resolve(dir, file), "utf8"),
+      ) as Partial<Gun>
+      return (attacks ?? []).filter((a) => /\bslam\b/i.test(a.name))
+    })
+  expect(slams.length).toBeGreaterThan(400)
+  expect(slams.filter((a) => a.shot_type !== "AoE")).toEqual([])
 })

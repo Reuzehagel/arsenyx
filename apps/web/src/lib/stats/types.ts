@@ -68,6 +68,8 @@ export interface ParsedStat {
   operation: StatOperation
   isConditional?: boolean
   maxStacks?: number
+  /** Counts once per status type on the target; area damage never gets it. */
+  perStatus?: boolean
   /** The mod text says "(x2 for Bows)". */
   doubledOnBows?: boolean
   /** Does nothing on a frame without shields. */

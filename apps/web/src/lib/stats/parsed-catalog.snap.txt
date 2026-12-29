@@ -169,7 +169,7 @@ Death Sender | —
 Contagious Spread | toxin +90%
 Sensate Shell | tau +90%
 Shotgun Savvy | status_chance +90%
-Galvanized Savvy | status_chance +80%
+Galvanized Savvy | status_chance +80% | damage +40% per status (conditional ×2)
 Shredder | slash +150%
 Overkill | toxin +60%
 Cleanse The Murmur | —
@@ -353,7 +353,7 @@ Magnetic Strike | —
 Bell Ringer | —
 Bloodthirst | —
 Disabling Conditioning | damage +385%
-Cull the Weak | damage +240%
+Cull the Weak | damage +60% per status | damage +240%
 Brute Conditioning | damage +385%
 Medi-Pet Kit | —
 Eagle Eye | zoom +40%
@@ -362,7 +362,7 @@ Primary Acuity | —
 Infected Clip | toxin +90%
 Sensate Rounds | tau +90%
 Rifle Aptitude | status_chance +90%
-Galvanized Aptitude | status_chance +80%
+Galvanized Aptitude | status_chance +80% | damage +40% per status (conditional ×2)
 Shivering Contagion | —
 Sniper Ammo Mutation | —
 Sawtooth Clip | slash +150%
@@ -603,7 +603,7 @@ Pistol Acuity | —
 Pathogen Rounds | toxin +90%
 Sensate Shot | tau +90%
 Sure Shot | status_chance +90%
-Galvanized Shot | status_chance +80%
+Galvanized Shot | status_chance +80% | damage +40% per status (conditional ×3)
 Razor Shot | slash +150%
 Quickdraw | reload_speed +48%
 Steady Hands | recoil -60%
@@ -764,7 +764,7 @@ Buzz Kill | slash +180% | status_duration +45%
 Auger Strike | puncture +180%
 Collision Force | impact +180% | damage +60%
 Shocking Touch | electricity +90%
-Condition Overload | —
+Condition Overload | damage +80% per status
 Berserker Fury | fire_rate +35% (conditional ×2)
 Organ Shatter | critical_multiplier +90%
 True Steel | critical_chance +120%

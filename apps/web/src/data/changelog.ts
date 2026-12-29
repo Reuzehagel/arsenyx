@@ -16,6 +16,11 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "feat",
         description:
+          "Condition Overload, Cull the Weak and Galvanized Aptitude, Savvy and Shot now count in weapon damage. Set Statuses on target in the stats panel to how many status types the enemy has, and turn on Max stacks for the Galvanized mods. Explosions and slams don't get the bonus, as in the game. On some weapons the game multiplies this bonus with mods like Serration, and there the real damage is higher than shown.",
+      },
+      {
+        type: "feat",
+        description:
           "Weapon stats now count Tau damage, from the Sensate mods and from Haalvu, which used to show 0 damage. Tau combines with a modded physical type into Bind, Marrow or Rend. If you mod for several physical types, the first one in slot order combines.",
       },
       {
