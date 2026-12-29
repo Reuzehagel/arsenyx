@@ -36,10 +36,10 @@ export function accumulate(
 }
 
 /**
- * `base` with its percentages, then its flat additions, then its multipliers,
- * applied. Whether a multiplier (Catalyzing Shields) also scales flat additions
- * (shards) is UNCONFIRMED: the wiki doesn't say. Without them the order doesn't
- * matter.
+ * `base` with its percentages, then its multipliers, then its flat additions
+ * applied. The only multiplier is Catalyzing Shields. That it leaves the shields
+ * from azure shards alone follows the wiki's Archon Shard page ("Flat value
+ * increase after all bonuses are applied"); it has not been checked in game.
  */
 export function applyStat(
   base: number,
@@ -48,7 +48,7 @@ export function applyStat(
 ): StatValue {
   return {
     base: round(base, digits),
-    modified: round((base * (1 + percent / 100) + flat) * factor, digits),
+    modified: round(base * (1 + percent / 100) * factor + flat, digits),
     contributions,
   }
 }

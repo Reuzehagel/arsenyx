@@ -87,6 +87,22 @@ describe("shield-dependent bonuses", () => {
     expect(calc([catalyzing, redirection]).shield.modified).toBe(40)
   })
 
+  // The wiki's Archon Shard page: "Flat value increase after all bonuses are
+  // applied".
+  it.each([
+    ["alone", [catalyzing], 261],
+    ["with Redirection", [catalyzing, redirection], 372],
+  ])("adds an azure shard's shields unscaled: %s", (_, mods, expected) => {
+    const { shield } = calculateWarframeStats({
+      warframe: { ...FRAME, shield: 555 },
+      mods: mods.map((mod) => ({ mod, rank: 0 })),
+      arcanes: [],
+      shards: [{ color: "azure", stat: "Shield Capacity", tauforged: false }],
+      skipRankUpBonus: true,
+    })
+    expect(shield.modified).toBe(expected)
+  })
+
   it("Molt Efficiency reaches its maximum, only on frames with shields", () => {
     const duration = (shield: number) =>
       calculateWarframeStats({

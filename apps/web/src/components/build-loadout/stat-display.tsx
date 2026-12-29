@@ -150,22 +150,6 @@ function StatFormula({
             </>
           )}
 
-          {flats.length > 0 && (
-            <>
-              <Separator />
-              <div className="flex flex-col gap-0.5">
-                {flats.map((c, i) => (
-                  <ContribRow
-                    key={`f-${i}`}
-                    name={c.name}
-                    amount={formatWithSign(c.amount, digits, unit)}
-                    positive={c.amount > 0}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-
           {factors.length > 0 && (
             <>
               <Separator />
@@ -182,6 +166,22 @@ function StatFormula({
             </>
           )}
 
+          {flats.length > 0 && (
+            <>
+              <Separator />
+              <div className="flex flex-col gap-0.5">
+                {flats.map((c, i) => (
+                  <ContribRow
+                    key={`f-${i}`}
+                    name={c.name}
+                    amount={formatWithSign(c.amount, digits, unit)}
+                    positive={c.amount > 0}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+
           <Separator />
           <div className="text-muted-foreground text-[10px]">
             {inverted ? (
@@ -191,12 +191,10 @@ function StatFormula({
               </>
             ) : (
               <>
-                {factors.length > 0 && flatSum !== 0 && "("}
                 {formatStat(value.base, digits)} × (1 +{" "}
                 {formatStat(percentSum / 100, 2)})
-                {flatSum !== 0 && ` + ${formatStat(flatSum, digits)}`}
-                {factors.length > 0 && flatSum !== 0 && ")"}
                 {factors.map((c) => ` × ${formatStat(c.amount, 2)}`)}
+                {flatSum !== 0 && ` + ${formatStat(flatSum, digits)}`}
               </>
             )}
           </div>
