@@ -8,7 +8,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router"
 import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 
 import { buildKeys } from "@/lib/queries/build-keys"
 import { itemQuery } from "@/lib/queries/item-query"
@@ -18,6 +18,10 @@ import { Route as BuildRoute } from "@/routes/_app/builds.$slug"
 const SOMA = { category: "primary", name: "Soma Prime" }
 const SOMA_FILE = itemDetailUrl("primary", "soma-prime")
 const LIST_KEY = buildKeys.list("public", { page: 1, sort: "newest" })
+
+// Transforming the page's split component can pass the default 5 s on a busy
+// machine.
+beforeAll(() => BuildRoute.options.component?.preload?.(), 30_000)
 
 let qc: QueryClient
 let requested: string[]
@@ -109,7 +113,6 @@ it("says a listed build is gone", async () => {
     history: createMemoryHistory({ initialEntries: ["/builds/abc"] }),
     context: { queryClient: qc } as never,
   })
-  // Fetches the route's split component chunk, which is slow under Vitest.
   await router.load()
   render(
     <QueryClientProvider client={qc}>
