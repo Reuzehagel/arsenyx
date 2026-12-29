@@ -134,6 +134,17 @@ const COMBO_PATTERN = /(?:stacks with|per) Combo Multiplier/i
 const COMBO_MAX_STACKS = 11
 const SHIELD_FACTOR_PATTERN = /^x(\d+(?:\.\d+)?) Max Shield Capacity/i
 
+// Condition Overload, Cull the Weak and three Galvanized mods. "Direct Damage"
+// adds to Serration and the like, as "Melee Damage" does to Pressure Point. On
+// some weapons it multiplies instead, which isn't modeled:
+// https://wiki.warframe.com/w/Condition_Overload_(Mechanic)
+const PER_STATUS_PATTERN =
+  /([+-]?\d+(?:\.\d+)?)%\s+(?:Melee|Direct) Damage per Status Type affecting the target/i
+
+/** The most status types a target can have at once, as Lifted and Knockdown
+ *  cancel each other (wiki.warframe.com/w/Condition_Overload). */
+export const MAX_STATUSES_ON_TARGET = 20
+
 const BOW_DOUBLED_PATTERN = /\(x2 for Bows\)/i
 const STACK_PATTERN =
   /(?:stacks? up to|per second, up to a maximum of) (\d+(?:\.\d+)?)(%)?/i
@@ -351,6 +362,17 @@ function parseClauseInto(
     results.push({ type: "shield", value, operation: "multiply", ...cond })
   }
 
+  const perStatus = clause.match(PER_STATUS_PATTERN)
+  if (perStatus) {
+    results.push({
+      type: "damage",
+      value: parseFloat(perStatus[1]) * sign,
+      operation: "percent_add",
+      perStatus: true,
+      ...cond,
+    })
+  }
+
   for (match of clause.matchAll(COLOR_TAG_PATTERN)) {
     const value = parseFloat(match[1]) * sign
     const colorTag = match[2]
@@ -413,6 +435,8 @@ interface CollectOptions {
   setMultiplierFor?: (modName: string) => number
   /** See {@link resolveConditional}. */
   showMaxStacks?: boolean
+  /** Status types on the target; without any, per-status stats don't count. */
+  statusesOnTarget?: number
 }
 
 interface Source {
@@ -439,6 +463,7 @@ export function collectSourcedStats(
   opts?: CollectOptions,
 ): SourcedStat[] {
   const showMax = opts?.showMaxStacks ?? false
+  const statuses = opts?.statusesOnTarget ?? 0
   const sources: Source[] = []
   for (const m of mods) {
     sources.push({
@@ -459,13 +484,20 @@ export function collectSourcedStats(
   for (const { stats, sourceName, mult } of sources) {
     for (const parsed of stats) {
       const s = resolveConditional(parsed, showMax)
-      if (!s) continue
-      const value = s.operation === "percent_add" ? s.value * mult : s.value
+      if (!s || (s.perStatus && !statuses)) continue
+      const value =
+        (s.operation === "percent_add" ? s.value * mult : s.value) *
+        (s.perStatus ? statuses : 1)
       out.push({ ...s, value, sourceName })
     }
   }
   return out
 }
+
+/** True if a mod's bonus grows with the statuses on the target, which is when
+ *  the UI asks how many there are. */
+export const hasPerStatusStats = (mods: PlacedModInput[]): boolean =>
+  mods.some((m) => parseModStats(m).some((s) => s.perStatus))
 
 /** True if any placed mod/arcane carries a conditional stat — used to gate
  *  the "Max stacks" toggle in the UI. */

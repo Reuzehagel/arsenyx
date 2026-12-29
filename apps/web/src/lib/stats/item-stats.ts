@@ -111,6 +111,7 @@ export function itemWeaponStats(
     ...placed
   }: PlacedInput & {
     extras: Partial<ExtrasState>
+    statusesOnTarget?: number
     incarnonStats?: SourcedStat[]
     modular?: ModularData
   },

@@ -156,6 +156,9 @@ export interface Attack {
   /** Projectiles per shot; `damage` is per projectile. */
   multishot?: number
   damage?: DamageTypes | string
+  /** The wiki's ShotType. "AoE" is area damage, melee slams included. Absent on
+   *  plain melee hits, and on a few area attacks the wiki left untagged. */
+  shot_type?: string
 }
 
 export interface Gun extends Weapon {

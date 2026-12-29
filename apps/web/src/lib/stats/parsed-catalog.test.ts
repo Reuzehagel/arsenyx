@@ -18,6 +18,7 @@ function format(s: ParsedStat): string {
   const sign = s.operation === "multiply" ? "x" : s.value >= 0 ? "+" : ""
   const unit = s.operation === "percent_add" ? "%" : ""
   let out = `${s.type} ${sign}${s.value}${unit}`
+  if (s.perStatus) out += " per status"
   if (s.isConditional) {
     out += " (conditional"
     if (s.maxStacks) out += ` ×${s.maxStacks}`
