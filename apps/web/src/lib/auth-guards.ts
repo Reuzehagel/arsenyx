@@ -7,6 +7,10 @@ import { apiErrorInfo } from "@/lib/util/api-client"
  *  back to `from`. Use in a route `beforeLoad` to gate authenticated pages. */
 export async function requireUser(from: string) {
   const session = await authClient.getSession()
+  // A rate limit or server error says nothing about being signed in: show the
+  // error page, which can retry.
+  if (session.error && session.error.status !== 401)
+    throw new Error("failed_load_session", { cause: session.error })
   const user = session.data?.user
   if (!user) {
     throw redirect({ to: "/auth/signin", search: { redirect: from } })

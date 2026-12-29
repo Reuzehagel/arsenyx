@@ -35,12 +35,15 @@ function SignInPage() {
     let left = false
     // Ask first: a session that ended while the app was open is still in
     // memory, and the page it returns to would send the visitor back here,
-    // forever. Refetching forgets it, so they can sign in.
-    void authClient.getSession().then(({ data }) => {
-      if (left) return
-      if (data) void navigate({ to: redirect ?? "/", replace: true })
-      else void refetch()
-    })
+    // forever. Past the cookie cache, which can say yes for a minute after the
+    // API started to say no. Refetching then forgets the session.
+    void authClient
+      .getSession({ query: { disableCookieCache: true } })
+      .then(({ data }) => {
+        if (left) return
+        if (data) void navigate({ to: redirect ?? "/", replace: true })
+        else void refetch()
+      })
     return () => {
       left = true
     }
@@ -68,11 +71,8 @@ function SignInPage() {
           </p>
         </div>
 
-        <Button
-          onClick={onGithub}
-          disabled={isPending || !!session}
-          className="w-full"
-        >
+        {/* Not disabled by a session: it may be the one that just ended. */}
+        <Button onClick={onGithub} disabled={isPending} className="w-full">
           <Github data-icon="inline-start" />
           Continue with GitHub
         </Button>
