@@ -404,6 +404,42 @@ describe("Tau damage", () => {
     )
   }
 
+  // Read off the in-game arsenal, all three mods at rank 0.
+  describe("matches the game when two physical mods compete", () => {
+    const base = { impact: 28.8, puncture: 28.8, slash: 134.4 }
+    const trauma = elementMod("Heavy Trauma", 25, "DT_IMPACT_COLOR", "Impact")
+    const buzzKill = elementMod("Buzz Kill", 30, "DT_SLASH_COLOR", "Slash")
+    const sensate = elementMod(
+      "Sensate Strike",
+      15,
+      "DT_SENTIENT_COLOR",
+      "Tau Damage",
+    )
+    const shown = (...mods: Mod[]) =>
+      Object.fromEntries(
+        Object.entries(breakdown(base, ...mods)).map(([type, value]) => [
+          type,
+          Math.round(value * 10) / 10,
+        ]),
+      )
+
+    it("Heavy Trauma first makes Bind", () => {
+      expect(shown(trauma, buzzKill, sensate)).toEqual({
+        bind: 64.8,
+        puncture: 28.8,
+        slash: 174.7,
+      })
+    })
+
+    it("Buzz Kill first makes Rend", () => {
+      expect(shown(buzzKill, trauma, sensate)).toEqual({
+        impact: 36,
+        puncture: 28.8,
+        rend: 203.5,
+      })
+    })
+  })
+
   it("counts innate Tau, also as the base of elemental mods", () => {
     const cold = elementMod("Cryo Rounds", 90, "DT_FREEZE_COLOR", "Cold")
     expect(breakdown({ tau: 30 }, cold)).toEqual({ tau: 30, cold: 27 })

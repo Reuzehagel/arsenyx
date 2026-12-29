@@ -16,7 +16,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         type: "feat",
         description:
-          "Weapon stats now count Tau damage, from the Sensate mods and from Haalvu, which used to show 0 damage. Tau combines with a modded physical type into Bind, Marrow or Rend. If you mod for several physical types, the first one in slot order combines; that order is our best reading of the wiki, so tell us if the game disagrees.",
+          "Weapon stats now count Tau damage, from the Sensate mods and from Haalvu, which used to show 0 damage. Tau combines with a modded physical type into Bind, Marrow or Rend. If you mod for several physical types, the first one in slot order combines.",
       },
       {
         type: "fix",

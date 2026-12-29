@@ -197,10 +197,10 @@ export function parseModStats({ mod, rank }: PlacedModInput): ParsedStat[] {
  * The physical types `mods` (in slot order) add, in the order they compete
  * for Tau: the first one the weapon has is the one that combines.
  *
- * UNCONFIRMED in-game. The wiki only says the type must be "in the correct
- * position", with one example: Rending Strike (Slash, Puncture), Sensate
- * Strike, Heavy Trauma (Impact) makes Marrow. This reads that as the first mod
- * winning, with a mod's own stats applied bottom to top as on rivens.
+ * The first physical mod wins, checked in game: Heavy Trauma, Buzz Kill, Sensate
+ * Strike makes Bind, and with the first two swapped Rend. A mod's own stats go
+ * bottom to top, as on rivens. That part is only the wiki's one example: Rending
+ * Strike (Slash, Puncture), Sensate Strike, Heavy Trauma (Impact) makes Marrow.
  * https://wiki.warframe.com/w/Damage/Tau_Damage
  */
 export function physicalModOrder(mods: PlacedModInput[]): PhysicalType[] {
