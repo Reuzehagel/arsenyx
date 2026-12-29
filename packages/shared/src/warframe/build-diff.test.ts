@@ -531,6 +531,35 @@ describe("mergeChanges", () => {
     expect(burst(one, two(), two(mod("Reach")), one)).toEqual(NOTHING)
   })
 
+  describe("a new variant that takes a deleted one's name", () => {
+    const main = { id: "v1", label: "Main" }
+    const doc = (id?: string, ...mods: unknown[]) => ({
+      variants: [
+        main,
+        ...(id
+          ? [{ id, label: "Variant 2", slots: { "normal-0": mods[0] } }]
+          : []),
+      ],
+    })
+    const removed = { op: "remove", label: "Variant removed" }
+    const added = { op: "add", label: "Variant added" }
+
+    it("leaves the deletion when it came and went", () => {
+      expect(
+        burst(doc("v2"), doc(), doc("v3"), doc("v3", mod("Reach")), doc()),
+      ).toEqual([removed])
+    })
+
+    it("leaves both when it stays, swapped in over one save or two", () => {
+      expect(burst(doc("v2"), doc(), doc("v3"))).toMatchObject([removed, added])
+      expect(burst(doc("v2"), doc("v3"))).toMatchObject([removed, added])
+    })
+
+    it("leaves the last one of a burst that adds and swaps it", () => {
+      expect(burst(doc(), doc("v2"), doc("v3"))).toMatchObject([added])
+    })
+  })
+
   it("drops no-op saves but keeps real ones alongside them", () => {
     expect(
       mergeChanges([

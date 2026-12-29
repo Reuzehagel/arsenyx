@@ -583,8 +583,14 @@ function combine(prior: BuildChange, next: BuildChange): BuildChange | null {
  */
 export function mergeChanges(lists: BuildChange[][]): BuildChange[] {
   const merged = new Map<string, BuildChange>()
+  const isRemoval = (c: BuildChange) => c.label === VARIANT_REMOVED
   for (const list of lists) {
-    for (const c of list) {
+    // Variants go by name here. One save that has a name both removed and added
+    // swapped two variants, so the old one goes first.
+    for (const c of [
+      ...list.filter(isRemoval),
+      ...list.filter((c) => !isRemoval(c)),
+    ]) {
       // Informational lines aren't stateful — one "Guide updated" for the
       // whole burst, no matter how many saves touched it.
       if (c.op === "info") {
@@ -594,12 +600,14 @@ export function mergeChanges(lists: BuildChange[][]): BuildChange[] {
       }
       const key = `${c.scope ?? ""}|${c.label}`
       // A variant that came and went within the burst, and its edits with it.
+      // Not the deletion of an earlier one whose name it had taken.
       if (
         c.scope &&
-        c.label === VARIANT_REMOVED &&
+        isRemoval(c) &&
         merged.has(`${c.scope}|${VARIANT_ADDED}`)
       ) {
-        for (const [k, m] of merged) if (m.scope === c.scope) merged.delete(k)
+        for (const [k, m] of merged)
+          if (m.scope === c.scope && !isRemoval(m)) merged.delete(k)
         continue
       }
       const prior = merged.get(key)
