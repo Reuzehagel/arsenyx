@@ -140,6 +140,7 @@ bun run inspect "Acceltra Prime" --mods "Serration" # what the editor would show
 bun --cwd apps/web run recompute:forma              # dry run: stored forma counts vs a fixed calc or catalog; --apply writes
 bun run cf:profile                                  # CPU-profile the local API Worker
 bun run bundle:report                               # what every page downloads before first render, per package
+bun run page-speed                                  # LCP, blocking time etc. of this branch vs its fork point; flags in scripts/page-speed.ts
 uv run --with pillow python scripts/tint-set-crests.py # regenerate bronze/gold mod-set crests
 ```
 
