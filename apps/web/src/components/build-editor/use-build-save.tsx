@@ -194,8 +194,9 @@ export function useBuildSave({
       // Moment-of-value donation ask: only after a *new* build is published
       // (not on edits), and only ever once per browser — whether the user
       // tips, dismisses, or ignores it. Kept as a dismissible toast, never a
-      // modal/banner, so it stays gentle.
-      if (!isUpdate && !hasShownDonationNudge()) {
+      // modal/banner, so it stays gentle. Not on top of "Save again", which it
+      // would cover: the next new build asks.
+      if (!isUpdate && !newer && !hasShownDonationNudge()) {
         markDonationNudgeShown()
         toast(
           <div className="flex flex-col gap-3">

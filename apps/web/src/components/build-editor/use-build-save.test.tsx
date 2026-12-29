@@ -282,6 +282,21 @@ describe("saving", () => {
     },
   )
 
+  it("asks for a tip on the first new build, but not over Save again", async () => {
+    const page = openEditor(NEW)
+    await startSave()
+    place("Serration", "normal-0")
+    await answer(Response.json({ slug: "created" }))
+    expect(savedToast()?.[1]?.description).toMatch(/Save again/)
+    expect(toast).not.toHaveBeenCalled()
+    page.unmount()
+
+    openEditor(NEW)
+    await startSave()
+    await answer(Response.json({ slug: "second" }))
+    expect(toast).toHaveBeenCalledOnce()
+  })
+
   it("stays when only the build settings changed meanwhile", async () => {
     openEditor({ ...NEW, build: "mine" })
     await startSave()
