@@ -25,6 +25,7 @@ import {
   apiBaseUrl,
   earlyApiScript,
   routePreloadScript,
+  signedInInitScript,
   themeInitScript,
   versionedDataUrl,
 } from "./src/lib/html-head.ts"
@@ -354,6 +355,11 @@ export default defineConfig({
                       fontPreload(ctx.bundle),
                     ]
                   : []),
+                {
+                  tag: "script",
+                  children: signedInInitScript(),
+                  injectTo: "head-prepend" as const,
+                },
                 {
                   tag: "script",
                   children: earlyApiScript(apiUrl, RESERVED_BUILD_PATHS),

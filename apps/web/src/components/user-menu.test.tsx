@@ -10,8 +10,19 @@ import {
 import { Toaster } from "sonner"
 import { afterEach, expect, it, vi } from "vitest"
 
+import { SIGNED_IN_ATTR, signedInInitScript } from "@/lib/html-head"
+
 import { ThemeProvider } from "./theme-provider"
 import { UserMenu } from "./user-menu"
+
+const SIGNED_IN = {
+  data: { user: { id: "u1", name: "Dana", email: "d@x.test" } },
+  isPending: false,
+  error: null as Error | null,
+}
+let session: Omit<typeof SIGNED_IN, "data"> & {
+  data: (typeof SIGNED_IN)["data"] | null
+} = SIGNED_IN
 
 vi.mock("@tanstack/react-router", () => ({
   Link: () => null,
@@ -21,10 +32,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/link", () => ({ Link: () => null }))
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    useSession: () => ({
-      data: { user: { id: "u1", name: "Dana", email: "d@x.test" } },
-      isPending: false,
-    }),
+    useSession: () => session,
   },
 }))
 // Loaded up front: the first import can outlast findByRole's one second.
@@ -41,9 +49,12 @@ vi.mock("@/lib/queries/org-query", () => ({
   }),
 }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  session = SIGNED_IN
+})
 
-function renderMenu() {
+function renderUserMenu() {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <ThemeProvider>
@@ -52,6 +63,10 @@ function renderMenu() {
       </ThemeProvider>
     </QueryClientProvider>,
   )
+}
+
+function renderMenu() {
+  renderUserMenu()
   return screen.getByLabelText("Open user menu")
 }
 
@@ -91,4 +106,28 @@ it("moves focus into Settings and back to the menu button, every time", async ()
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(document.activeElement).toBe(menuButton))
   }
+})
+
+it("remembers the last session answer for the next load, but not a failed check", () => {
+  /** What the inline head script puts on <html> when a page loads. */
+  const nextLoad = () => {
+    document.documentElement.removeAttribute(SIGNED_IN_ATTR)
+    // oxlint-disable-next-line typescript/no-implied-eval -- runs the inline <head> script under test
+    new Function(signedInInitScript())()
+    return document.documentElement.hasAttribute(SIGNED_IN_ATTR)
+  }
+  const check = (answer: typeof session) => {
+    session = answer
+    renderUserMenu()
+    cleanup()
+  }
+
+  check(SIGNED_IN)
+  expect(nextLoad()).toBe(true)
+  check({ data: null, isPending: true, error: null })
+  expect(nextLoad()).toBe(true)
+  check({ data: null, isPending: false, error: new Error("offline") })
+  expect(nextLoad()).toBe(true)
+  check({ data: null, isPending: false, error: null })
+  expect(nextLoad()).toBe(false)
 })

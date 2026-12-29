@@ -1,6 +1,6 @@
 /**
  * Every browser-storage key the app owns, in one table so two features can't
- * collide (the inline theme script keeps its own key — see lib/html-head.ts),
+ * collide (the inline head scripts keep their own keys — see lib/html-head.ts),
  * plus get/set/remove that never throw: storage is optional (private mode,
  * blocked cookies, a full quota), so a failure degrades to "nothing stored".
  */

@@ -35,8 +35,9 @@ import { formatDotDate } from "@/lib/util/relative-time"
 // "trending" ranks by views over the trailing 30 days.
 const MOST_VIEWED = publicBuildsQuery({ page: 1, sort: "trending", limit: 6 })
 // One row at every width: six cards, hiding whatever the columns can't fit.
+// By type, so the skeleton's screen-reader label (a span) isn't counted as a card.
 const ROW_GRID =
-  "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 max-sm:[&>*:nth-child(n+3)]:hidden sm:max-lg:[&>*:nth-child(n+4)]:hidden lg:max-xl:[&>*:nth-child(n+5)]:hidden"
+  "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 max-sm:[&>*:nth-of-type(n+3)]:hidden sm:max-lg:[&>*:nth-of-type(n+4)]:hidden lg:max-xl:[&>*:nth-of-type(n+5)]:hidden"
 
 export const Route = createFileRoute("/_app/")({
   // Pre-warm the items index so the masthead's frame and the new-items row

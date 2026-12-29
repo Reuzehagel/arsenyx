@@ -5,7 +5,7 @@ import {
   useNavigate,
 } from "@tanstack/react-router"
 import { LogIn } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import { Link } from "@/components/link"
 import { openReportDialog } from "@/components/report-dialog"
@@ -24,10 +24,42 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { UserAvatar } from "@/components/user-avatar"
 import { authClient } from "@/lib/auth-client"
 import { showAppUpdateToast } from "@/lib/hooks/use-app-update"
+import { SIGNED_IN_ATTR, SIGNED_IN_STORAGE_KEY } from "@/lib/html-head"
 import { myOrgsQuery } from "@/lib/queries/org-query"
+import { storageRemove, storageSet } from "@/lib/util/storage"
+
+const SIGN_IN_LABEL = (
+  <>
+    <LogIn data-icon="inline-start" />
+    Sign in
+  </>
+)
+
+/** Remembers the answer for the next page load's {@link UserMenuSkeleton}. */
+function rememberSignedIn(signedIn: boolean) {
+  document.documentElement.toggleAttribute(SIGNED_IN_ATTR, signedIn)
+  if (signedIn) storageSet(SIGNED_IN_STORAGE_KEY, "1")
+  else storageRemove(SIGNED_IN_STORAGE_KEY)
+}
+
+/** As wide as what the session check will most likely show: the avatar if the
+ *  last one found a user, else "Sign in". Otherwise the header's other buttons
+ *  move when the answer arrives. */
+function UserMenuSkeleton() {
+  return (
+    <>
+      <Skeleton className="hidden size-8 rounded-full in-data-signed-in:block" />
+      <Skeleton className="in-data-signed-in:hidden">
+        <Button size="sm" variant="ghost" className="invisible" tabIndex={-1}>
+          {SIGN_IN_LABEL}
+        </Button>
+      </Skeleton>
+    </>
+  )
+}
 
 export function UserMenu() {
-  const { data: session, isPending } = authClient.useSession()
+  const { data: session, isPending, error } = authClient.useSession()
   const navigate = useNavigate()
   const { pathname, href } = useLocation()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -40,9 +72,14 @@ export function UserMenu() {
       setSettingsDialog(() => m.SettingsDialog),
     )
 
-  if (isPending) {
-    return <Skeleton className="size-8 rounded-full" />
-  }
+  const signedIn = Boolean(session)
+  // A failed check says nothing about who is signed in.
+  const answered = !isPending && !error
+  useEffect(() => {
+    if (answered) rememberSignedIn(signedIn)
+  }, [answered, signedIn])
+
+  if (isPending) return <UserMenuSkeleton />
 
   if (!session) {
     return (
@@ -59,8 +96,7 @@ export function UserMenu() {
         nativeButton={false}
         className="cursor-default"
       >
-        <LogIn data-icon="inline-start" />
-        Sign in
+        {SIGN_IN_LABEL}
       </Button>
     )
   }

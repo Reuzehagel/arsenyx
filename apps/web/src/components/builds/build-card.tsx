@@ -286,18 +286,20 @@ export function BuildRowSkeleton() {
   )
 }
 
+/** Each bar plus its margin is as tall as the text line it stands for, so the
+ *  card keeps its height when the build arrives. */
 export function BuildCardSkeleton() {
   return (
     <div className="bg-card block overflow-hidden rounded-lg border">
       <Skeleton className="aspect-video w-full rounded-none" />
       <div className="flex flex-col gap-1 p-3">
-        <Skeleton className="h-[1.125rem] w-3/4" />
+        <Skeleton className="my-px h-[1.125rem] w-3/4" />
         <div className="flex items-center justify-between">
-          <Skeleton className="h-[0.875rem] w-1/2" />
-          <Skeleton className="h-[0.875rem] w-10" />
+          <Skeleton className="my-px h-[0.875rem] w-1/2" />
+          <Skeleton className="my-px h-[0.875rem] w-10" />
         </div>
-        <Skeleton className="h-[0.875rem] w-2/5" />
-        <Skeleton className="mt-0.5 h-3 w-24" />
+        <Skeleton className="my-px h-[0.875rem] w-2/5" />
+        <Skeleton className="my-0.5 h-3 w-24" />
       </div>
     </div>
   )
