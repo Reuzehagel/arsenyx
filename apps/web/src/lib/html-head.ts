@@ -17,6 +17,18 @@ export function themeInitScript(): string {
   return `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})||"system";if(t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}})()`
 }
 
+/** "1" while the last session check found a signed-in user. */
+export const SIGNED_IN_STORAGE_KEY = "arsenyx-signed-in"
+/** On <html> when that key is set; styled with `in-data-signed-in:`. */
+export const SIGNED_IN_ATTR = "data-signed-in"
+
+/** Applies the remembered sign-in state before first paint, so the header can
+ *  reserve the right width while the session loads (see user-menu.tsx). An
+ *  attribute, because the page frame's HTML is the same for every visitor. */
+export function signedInInitScript(): string {
+  return `(function(){try{if(localStorage.getItem(${JSON.stringify(SIGNED_IN_STORAGE_KEY)})==="1")document.documentElement.setAttribute(${JSON.stringify(SIGNED_IN_ATTR)},"")}catch(e){}})()`
+}
+
 /** Starts the fetches a route waits on in parallel with the JS bundle, instead
  *  of after it: static data its loader reads, and its code-split `.js` chunks
  *  (as modulepreload — the router would otherwise request them only once the

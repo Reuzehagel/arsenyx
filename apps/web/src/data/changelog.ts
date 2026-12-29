@@ -140,6 +140,16 @@ export const CHANGELOG: ChangelogEntry[] = [
         type: "fix",
         description: "Typing a guide or build name is faster in the editor.",
       },
+      {
+        type: "fix",
+        description:
+          "The home page no longer jumps down slightly when the most viewed builds finish loading.",
+      },
+      {
+        type: "fix",
+        description:
+          "The search and keyboard shortcut buttons in the header stay in place while the page checks whether you're signed in.",
+      },
     ],
   },
   {
