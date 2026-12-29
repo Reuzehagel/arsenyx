@@ -266,7 +266,8 @@ const REFRESH_CONCURRENCY = 6
 
 /** Most builds whose edge entries are evicted on both passes. A request gets
  *  1,000 Cache API calls and an eviction takes one per variant, so a bigger
- *  batch is evicted on the second pass only. */
+ *  batch is evicted on the second pass only. Even that runs out above roughly
+ *  333 builds: the edge entries of the rest expire within DETAIL_TTL. */
 const EVICT_TWICE_MAX = 150
 
 async function refreshTwice(
