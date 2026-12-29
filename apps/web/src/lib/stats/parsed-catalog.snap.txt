@@ -353,7 +353,7 @@ Magnetic Strike | —
 Bell Ringer | —
 Bloodthirst | —
 Disabling Conditioning | damage +385%
-Cull the Weak | damage +60% per status | damage +240%
+Cull the Weak | damage +60% per status
 Brute Conditioning | damage +385%
 Medi-Pet Kit | —
 Eagle Eye | zoom +40%

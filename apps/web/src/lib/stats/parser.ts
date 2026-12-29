@@ -336,6 +336,9 @@ export function parseStatString(statString: string): ParsedStat[] {
     // Scales with something we don't model (Primary Compression: "… for
     // every 1m radius lost").
     if (clauseLower.includes("for every")) continue
+    // The stats show a hit before crits, not one kind of hit: Cull the Weak's
+    // "Non-Critical hits deal +240% damage".
+    if (clauseLower.startsWith("non-critical hits deal")) continue
     // Buffs for someone or something else: Lohk Canticle's allies, Arcane
     // Precision / Combo Fury's "… on Secondary Weapon".
     if (clauseLower.includes("allies")) continue
