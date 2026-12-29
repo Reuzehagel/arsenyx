@@ -28,13 +28,23 @@ export const Route = createFileRoute("/_app/auth/signin")({
 function SignInPage() {
   const { redirect } = Route.useSearch()
   const navigate = useNavigate()
-  const { data: session, isPending } = authClient.useSession()
+  const { data: session, isPending, refetch } = authClient.useSession()
 
   useEffect(() => {
-    if (!isPending && session) {
-      void navigate({ to: redirect ?? "/", replace: true })
+    if (isPending || !session) return
+    let left = false
+    // Ask first: a session that ended while the app was open is still in
+    // memory, and the page it returns to would send the visitor back here,
+    // forever. Refetching forgets it, so they can sign in.
+    void authClient.getSession().then(({ data }) => {
+      if (left) return
+      if (data) void navigate({ to: redirect ?? "/", replace: true })
+      else void refetch()
+    })
+    return () => {
+      left = true
     }
-  }, [isPending, session, redirect, navigate])
+  }, [isPending, session, redirect, navigate, refetch])
 
   async function onGithub() {
     // Better Auth resolves callbackURL against the API baseURL, so pass an absolute web URL.
@@ -86,7 +96,7 @@ function SignInPage() {
 }
 
 // Dev-only email+password form. Tree-shaken out of prod builds via
-// `import.meta.env.DEV`. Prefilled with the admin `just setup` seeds (it
+// `import.meta.env.DEV`. Prefilled with the admin `bun run setup` seeds (it
 // writes the login to apps/web/.env.development.local), so local sign-in is
 // one click.
 function DevSignInForm({ redirect }: { redirect: string | undefined }) {
@@ -143,7 +153,7 @@ function DevSignInForm({ redirect }: { redirect: string | undefined }) {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="password from `just setup`"
+              placeholder="password from `bun run setup`"
             />
           </Field>
         </FieldGroup>
