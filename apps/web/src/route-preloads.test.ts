@@ -1,7 +1,11 @@
-import { catalogUrl } from "@arsenyx/shared/warframe/catalog-files"
+import {
+  catalogUrl,
+  itemDetailUrl,
+} from "@arsenyx/shared/warframe/catalog-files"
 import { expect, it } from "vitest"
 
 import { Route as Build } from "@/routes/_app/builds.$slug"
+import { Route as Builds } from "@/routes/_app/builds.index"
 import { Route as Create } from "@/routes/_app/create"
 import { Route as Home } from "@/routes/_app/index"
 
@@ -21,6 +25,7 @@ async function filesLoadedBy(route: { options: { loader?: unknown } }) {
     ensureQueryData: load,
     prefetchQuery: load,
     getQueryData: () => null,
+    getQueriesData: () => [],
   }
   await (route.options.loader as (ctx: unknown) => Promise<unknown>)({
     context: { queryClient },
@@ -33,12 +38,20 @@ async function filesLoadedBy(route: { options: { loader?: unknown } }) {
 // A file missing here still loads, only later, so nothing else would notice.
 it.each([
   ["/", Home],
+  ["/builds", Builds],
   ["/create", Create],
   ["/builds/*", Build],
-] as const)("%s preloads what its loader waits on", async (path, route) => {
+] as const)("%s preloads what its loader asks for", async (path, route) => {
   const loaded = await filesLoadedBy(route)
   expect(loaded).not.toEqual([])
   expect(ROUTE_DATA_FILES[path].map(catalogUrl)).toEqual(
     expect.arrayContaining(loaded),
+  )
+})
+
+it("/browse/* preloads the item's own file", () => {
+  const [file] = ROUTE_DATA_FILES["/browse/*"]
+  expect(catalogUrl(file).replace("*", "warframes/ash")).toBe(
+    itemDetailUrl("warframes", "ash"),
   )
 })

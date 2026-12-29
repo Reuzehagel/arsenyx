@@ -49,44 +49,53 @@ type RateLimitBucket = keyof typeof RATE_LIMITS
 // across Workers isolates so short bursts can exceed the cap before any isolate
 // observes it. Fine for abuse throttling.
 export function rateLimitUser(bucket: RateLimitBucket): MiddlewareHandler {
-  const limit = RATE_LIMITS[bucket]
   return async (c, next) => {
     const session = await getSession(c)
     if (!session?.user) return next() // Let downstream handler return 401.
-    const userId = session.user.id
-
-    const windowStart = currentWindowStart()
-    const window = await prisma.userRateLimitWindow.upsert({
-      where: {
-        userId_bucket_windowStart: { userId, bucket, windowStart },
-      },
-      create: { userId, bucket, windowStart, requestCount: 1 },
-      update: { requestCount: { increment: 1 } },
-      select: { requestCount: true },
-    })
-
-    const used = window.requestCount
-    const resetSeconds = secondsUntilNextMinute()
-
-    c.header("X-RateLimit-Limit", String(limit))
-    c.header("X-RateLimit-Remaining", String(Math.max(0, limit - used)))
-    c.header("X-RateLimit-Reset", String(resetSeconds))
-
-    if (used > limit) {
-      c.header("Retry-After", String(resetSeconds))
-      return c.json({ error: "rate_limited" }, 429)
-    }
-
-    sometimesInBackground(PRUNE_PROBABILITY, "rate-limit prune", () =>
-      prisma.userRateLimitWindow.deleteMany({
-        where: {
-          windowStart: { lt: new Date(Date.now() - PRUNE_MAX_AGE_MS) },
-        },
-      }),
-    )
-
+    const limited = await enforceUserLimit(c, bucket, session.user.id)
+    if (limited) return limited
     await next()
   }
+}
+
+/** The check behind {@link rateLimitUser}, for a handler that runs it beside
+ *  its first read: the 429 to return, or null to go on. */
+export async function enforceUserLimit(
+  c: Context,
+  bucket: RateLimitBucket,
+  userId: string,
+): Promise<Response | null> {
+  const limit = RATE_LIMITS[bucket]
+  const windowStart = currentWindowStart()
+  const window = await prisma.userRateLimitWindow.upsert({
+    where: {
+      userId_bucket_windowStart: { userId, bucket, windowStart },
+    },
+    create: { userId, bucket, windowStart, requestCount: 1 },
+    update: { requestCount: { increment: 1 } },
+    select: { requestCount: true },
+  })
+
+  const used = window.requestCount
+  const resetSeconds = secondsUntilNextMinute()
+
+  c.header("X-RateLimit-Limit", String(limit))
+  c.header("X-RateLimit-Remaining", String(Math.max(0, limit - used)))
+  c.header("X-RateLimit-Reset", String(resetSeconds))
+
+  if (used > limit) {
+    c.header("Retry-After", String(resetSeconds))
+    return c.json({ error: "rate_limited" }, 429)
+  }
+
+  sometimesInBackground(PRUNE_PROBABILITY, "rate-limit prune", () =>
+    prisma.userRateLimitWindow.deleteMany({
+      where: {
+        windowStart: { lt: new Date(Date.now() - PRUNE_MAX_AGE_MS) },
+      },
+    }),
+  )
+  return null
 }
 
 // Shared edge rate-limit policy for the Workers Rate Limiting API bindings

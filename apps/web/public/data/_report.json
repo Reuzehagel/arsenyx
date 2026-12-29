@@ -17,8 +17,8 @@
       "deOnly": 0
     },
     "mods": {
-      "de": 1684,
-      "kept": 1437
+      "de": 1689,
+      "kept": 1442
     },
     "perCategory": {
       "archwing": 33,
@@ -35,9 +35,7 @@
     }
   },
   "weaponsUnmatched": [],
-  "framesUnmatched": [
-    "Orion & Sirius"
-  ],
+  "framesUnmatched": [],
   "frameRankUpDrift": [],
   "companionsUnmatched": [],
   "companionsUnknownType": [],
@@ -48,13 +46,6 @@
     "Health Conversion (/Lotus/Upgrades/Tau/HealthPickupGivesArmourMax)",
     "Helminth Ferocity (/Lotus/Upgrades/Mods/Sentinel/Kubrow/ChargerFinisherMod)",
     "Necramech Stamina (/Lotus/Upgrades/Mods/Necromech/NecromechSprintEfficiencyMod)",
-    "Sensate Barrel (/Lotus/Upgrades/Mods/Archwing/Rifle/ArchwingWeaponTauDamageMod)",
-    "Sensate Claws (/Lotus/Upgrades/Mods/Sentinel/Kubrow/KubrowTauMod)",
-    "Sensate Edge (/Lotus/Upgrades/Mods/Archwing/Melee/ArchwingWeaponTauDamageMod)",
-    "Sensate Rounds (/Lotus/Upgrades/Mods/Rifle/WeaponTauDamageMod)",
-    "Sensate Shell (/Lotus/Upgrades/Mods/Shotgun/WeaponTauDamageMod)",
-    "Sensate Shot (/Lotus/Upgrades/Mods/Pistol/WeaponTauDamageMod)",
-    "Sensate Strike (/Lotus/Upgrades/Mods/Melee/WeaponTauDamageMod)",
     "Soaring Truth (/Lotus/Upgrades/Mods/Syndicate/BallisticaMod)",
     "Transmute Core (/Lotus/Upgrades/Mods/TransmuteCores/BaseTransmuteCore)"
   ],

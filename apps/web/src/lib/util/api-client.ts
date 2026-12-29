@@ -1,6 +1,7 @@
 import { notFound } from "@tanstack/react-router"
 
 import { API_URL } from "./constants"
+import { takeEarlyResponse } from "./early-api"
 
 /** Common error-body shape across arsenyx routes — Hono handlers all return
  *  `{ error }` or `{ message }`; Overframe import also surfaces `details`. */
@@ -56,12 +57,15 @@ export async function apiResponse(
   const merged = new Headers(headers)
   if (json !== undefined && !merged.has("content-type"))
     merged.set("content-type", "application/json")
-  const res = await fetch(`${API_URL}${path}`, {
-    ...rest,
-    credentials: "include",
-    headers: merged,
-    body: json !== undefined ? JSON.stringify(json) : body,
-  })
+  const early =
+    (rest.method ?? "GET") === "GET" ? takeEarlyResponse(path) : undefined
+  const res = await (early ??
+    fetch(`${API_URL}${path}`, {
+      ...rest,
+      credentials: "include",
+      headers: merged,
+      body: json !== undefined ? JSON.stringify(json) : body,
+    }))
   if (!res.ok) {
     const errBody = await res.json().catch(() => null)
     throw new ApiError(res.status, errBody, `API ${res.status}: ${path}`)

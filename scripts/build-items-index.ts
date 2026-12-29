@@ -39,6 +39,7 @@ import {
   ZAW_STRIKES,
 } from "@arsenyx/shared/warframe/zaw-data"
 
+import { ABILITY_STAT_FIXES } from "../data/curated/ability-stat-fixes"
 import { DE_MISSING_ARCANES } from "../data/curated/de-missing-arcanes"
 import { DE_MISSING_MODS } from "../data/curated/de-missing-mods"
 import { OPERATOR_IMAGE_FIXES } from "../data/curated/operator-images"
@@ -267,6 +268,7 @@ async function main() {
       ...(f.forms ?? []).flatMap((form) => form.abilities),
     ]),
     abilityStatsUnhandled,
+    ABILITY_STAT_FIXES,
   )
   const withAbilityStats = <T extends AbilityRef>(a: T): T => {
     const s = abilityStats(a)
@@ -633,6 +635,12 @@ async function main() {
   for (const list of Object.values(byCategory)) {
     for (const it of list) addImage(it.uniqueName, it.imageName)
   }
+  // Just the items: all a list of builds shows, at a third of the size.
+  await emit(
+    CATALOG_FILES.itemImages,
+    imageMap,
+    `${Object.keys(imageMap).length} entries`,
+  )
   for (const m of mergedMods) addImage(m.uniqueName, m.imageName)
   for (const a of arcanesWithImages) addImage(a.uniqueName, a.imageName)
   for (const h of helminth) addImage(h.uniqueName, h.imageName)
@@ -751,7 +759,7 @@ async function main() {
   }
 
   // Per-item detail files (items/<cat>/<slug>.json).
-  await writeItemDetails({
+  writeItemDetails({
     detailDir: DETAIL_DIR,
     details,
     imageByUniqueName,

@@ -4,7 +4,7 @@
  * Builds the catalog twice from the same on-disk mirror (`data/raw/`): once
  * from `<base-ref>` (default HEAD) in a throwaway git worktree, once from the
  * working tree as it is now, committed or not. Then applies only the
- * base→fixed delta onto the current catalog (`data:patch`) and stamps it.
+ * base→fixed delta onto the current catalog (patch-catalog.ts) and stamps it.
  *
  * Usage:
  *   bun run data:ab [base-ref] [--verbose] [--check] [--raw <dir>]
@@ -113,5 +113,5 @@ run("bun", ["run", "scripts/stamp-data.ts"])
 console.log(
   "\nNext: check that Changed fields above lists only your change, then run" +
     "\n  bun --filter=arsenyx-web run test parsed-catalog --update" +
-    "\nif mods or arcanes changed, and `sync:images` if `check:images` fails.",
+    "\nif mods or arcanes changed, and `sync:images` if `check-image-hosts` fails.",
 )

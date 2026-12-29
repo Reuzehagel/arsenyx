@@ -19,9 +19,11 @@ import {
 import tailwindcss from "@tailwindcss/vite"
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig, type Plugin, type Rollup } from "vite"
+import { defineConfig, runnerImport, type Plugin, type Rollup } from "vite"
 
 import {
+  apiBaseUrl,
+  earlyApiScript,
   routePreloadScript,
   themeInitScript,
   versionedDataUrl,
@@ -59,9 +61,15 @@ function dataPreloads(): Record<string, string[]> {
 /** Route source files whose code-split chunks index.html modulepreloads on
  *  their path, so they download alongside the eager bundle. */
 const ROUTE_CHUNKS: Record<string, string> = {
+  "/": "src/routes/_app/index.tsx",
+  "/builds": "src/routes/_app/builds.index.tsx",
+  "/browse/*": "src/routes/_app/browse_.$category.$slug.tsx",
   "/create": "src/routes/_app/create.tsx",
   "/builds/*": "src/routes/_app/builds.$slug.tsx",
 }
+
+/** The layout around every route above; its chunk is split off too. */
+const LAYOUT = "src/routes/_app.tsx"
 
 /** `preloads` plus, per ROUTE_CHUNKS path, the URL of every chunk that route's
  *  code-split pieces statically pull in, minus the ones index.html already
@@ -85,17 +93,22 @@ function withRouteChunks(
   }
   const main = chunks.find((c) => c.isEntry && c.name === "main")
   const eager = closure(main ? [main.fileName] : [])
-  const out = { ...preloads }
-  for (const [route, file] of Object.entries(ROUTE_CHUNKS)) {
+  const splitChunks = (file: string) => {
     const src = path.resolve(import.meta.dirname, file).replaceAll("\\", "/")
-    const roots = chunks
+    const files = chunks
       .filter((c) =>
         c.facadeModuleId?.replaceAll("\\", "/").startsWith(`${src}?tsr-split`),
       )
       .map((c) => c.fileName)
-    if (roots.length === 0)
+    if (files.length === 0)
       throw new Error(`withRouteChunks: no split chunk for ${file}`)
-    const js = [...closure(roots)].filter((f) => !eager.has(f))
+    return files
+  }
+  const out = { ...preloads }
+  for (const [route, file] of Object.entries(ROUTE_CHUNKS)) {
+    const js = [
+      ...closure([...splitChunks(LAYOUT), ...splitChunks(file)]),
+    ].filter((f) => !eager.has(f))
     out[route] = [...(out[route] ?? []), ...js.map((f) => `/${f}`)]
   }
   return out
@@ -169,7 +182,7 @@ function buildId(bundle: Rollup.OutputBundle): string {
  * `build` then differs from the `build-id` meta tag the running tab loaded
  * with. `entry` is what tabs opened before `build` existed compare.
  * It's a plain static asset
- * (excluded from `run_worker_first` in wrangler.toml, short-TTL in
+ * (not in `run_worker_first` in wrangler.toml, short-TTL in
  * public/_headers), so each poll is a cheap CDN 304 with ZERO Worker
  * invocations.
  *
@@ -214,6 +227,60 @@ function versionFile(): Plugin {
   }
 }
 
+/** The site font's file, for index.html to preload: the page frame's text would
+ * otherwise show in a fallback font first, then shift. */
+function fontPreload(bundle: Rollup.OutputBundle) {
+  const file = Object.keys(bundle).find((f) =>
+    /\/geist-latin-wght-normal-[^/]*\.woff2$/.test(f),
+  )
+  if (!file) throw new Error("fontPreload: no Geist latin font in the build")
+  return {
+    tag: "link",
+    attrs: {
+      rel: "preload",
+      as: "font",
+      type: "font/woff2",
+      crossorigin: true,
+      href: `/${file}`,
+    },
+    injectTo: "head-prepend" as const,
+  }
+}
+
+/** Emit the page frames (see src/page-frames.ts), rendered from the real page
+ * components and the committed catalog. */
+function pageFrames(): Plugin {
+  let mode: string
+  return {
+    name: "arsenyx:page-frames",
+    apply: "build",
+    configResolved: (config) => {
+      mode = config.mode
+    },
+    async generateBundle() {
+      const { module } = await runnerImport<
+        typeof import("./src/page-frame.tsx")
+      >(path.resolve(import.meta.dirname, "src/page-frame.tsx"), {
+        configFile: false,
+        root: import.meta.dirname,
+        mode,
+        define: SHARED_DEFINE,
+        resolve: SHARED_RESOLVE,
+        // Split like the app, so only the framed pages' components load: the
+        // editor's modules read `window`.
+        plugins: [
+          TanStackRouterVite({
+            autoCodeSplitting: true,
+            enableRouteGeneration: false,
+          }),
+        ],
+      })
+      for (const [file, source] of module.pageFrames)
+        this.emitFile({ type: "asset", fileName: file.slice(1), source })
+    },
+  }
+}
+
 /** Serve embed.html for `/builds/<slug>?embed=1`, as the edge Worker does in
  * production, so dev and `vite preview` reach the same router-less entry. The
  * URL is rewritten server-side, so embed-main still reads the slug from the
@@ -236,19 +303,34 @@ function embedRewrite(): Plugin {
   }
 }
 
+// Other routes under /builds/*, e.g. /builds/mine.
+const RESERVED_BUILD_PATHS = [...RESERVED_BUILD_SUBPATHS].map(
+  (s) => `/builds/${s}`,
+)
+
+const SHARED_DEFINE = { __DATA_VERSION__: JSON.stringify(dataVersion()) }
+const SHARED_RESOLVE = {
+  alias: { "@": path.resolve(import.meta.dirname, "src") },
+}
+
+let apiUrl: string
+
 export default defineConfig({
-  define: {
-    __DATA_VERSION__: JSON.stringify(dataVersion()),
-  },
+  define: SHARED_DEFINE,
   plugins: [
     TanStackRouterVite({ autoCodeSplitting: true }),
     react(),
     tailwindcss(),
     sitemap(),
     versionFile(),
+    pageFrames(),
     embedRewrite(),
     {
       name: "arsenyx:head-scripts",
+      // The same env the bundle's import.meta.env gets, .env files included.
+      configResolved: (config) => {
+        apiUrl = apiBaseUrl(config.env.VITE_API_URL)
+      },
       transformIndexHtml: (html, ctx) => ({
         html,
         tags: [
@@ -269,14 +351,21 @@ export default defineConfig({
                         },
                         injectTo: "head" as const,
                       },
+                      fontPreload(ctx.bundle),
                     ]
                   : []),
                 {
                   tag: "script",
+                  children: earlyApiScript(apiUrl, RESERVED_BUILD_PATHS),
+                  // Before the stylesheet: an inline script waits for the
+                  // stylesheets above it.
+                  injectTo: "head-prepend" as const,
+                },
+                {
+                  tag: "script",
                   children: routePreloadScript(
                     withRouteChunks(dataPreloads(), ctx.bundle),
-                    // Other routes under /builds/*, e.g. /builds/mine.
-                    [...RESERVED_BUILD_SUBPATHS].map((s) => `/builds/${s}`),
+                    RESERVED_BUILD_PATHS,
                   ),
                   injectTo: "head" as const,
                 },
@@ -286,18 +375,14 @@ export default defineConfig({
       }),
     },
   ],
-  resolve: {
-    alias: {
-      "@": path.resolve(import.meta.dirname, "src"),
-    },
-  },
-  // 5173 stays the default so `just web` is unchanged; honouring PORT lets a
+  resolve: SHARED_RESOLVE,
+  // 5173 stays the default so `bun run dev:web` is unchanged; honouring PORT lets a
   // harness (or a second checkout) run the dev server on an assigned port
   // instead of silently drifting to 5174/5175 when 5173 is taken.
   server: { port: Number(process.env.PORT) || 5173 },
   build: {
     // Main app-shell chunk is ~650KB; per-route code is already split out
-    // via autoCodeSplitting. Only react-dom gets its own vendor chunk (see
+    // via autoCodeSplitting. Only react-dom and Base UI get vendor chunks (see
     // codeSplitting below): grouping @tanstack too pulls the router into the
     // embed entry (+22KB brotli).
     chunkSizeWarningLimit: 700,
@@ -324,6 +409,15 @@ export default defineConfig({
               // react-dom again (~54KB brotli).
               name: "react-dom",
               test: /node_modules[\\/](react-dom|scheduler)[\\/]/,
+            },
+            {
+              // Same for Base UI (~31KB brotli). Only what the two entries load
+              // up front, split per entry, so neither page downloads the
+              // other's components.
+              name: "ui",
+              test: /node_modules[\\/](@base-ui|@floating-ui)[\\/]/,
+              tags: ["$initial"],
+              entriesAware: true,
             },
           ],
         },

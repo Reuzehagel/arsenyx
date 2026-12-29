@@ -12,7 +12,7 @@
  *     catalog to point at our CDN. Passed `--skip-if-no-creds`: a checkout
  *     without R2 creds skips this and leaves upstream URLs in place (the
  *     weekly cron runs this script without them, then mirrors in a separate
- *     step that alone holds the R2 secrets). CI's `check:images` guard
+ *     step that alone holds the R2 secrets). CI's `check-image-hosts` guard
  *     then blocks merging such a catalog until someone runs `sync:images`.
  *
  * `--skip-sync` rebuilds from the raw mirror already on disk (steps 3–4 only)

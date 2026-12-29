@@ -5,6 +5,7 @@ import { BuildsEmptyState } from "@/components/builds/builds-empty-state"
 import { buildsListRoute } from "@/components/builds/builds-list-route"
 import { BuildsListView } from "@/components/builds/builds-list-view"
 import { Button } from "@/components/ui/button"
+import { prefetchItemImages } from "@/lib/hooks/use-item-image"
 import { publicBuildsQuery } from "@/lib/queries/builds-list-query"
 import { pageSeo } from "@/lib/seo"
 
@@ -12,8 +13,15 @@ const list = buildsListRoute("updated")
 
 export const Route = createFileRoute("/_app/builds/")({
   ...list.routeOptions,
-  loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(publicBuildsQuery(deps)),
+  loader: async ({ context, deps }) => {
+    const [builds] = await Promise.all([
+      context.queryClient.ensureQueryData(publicBuildsQuery(deps)),
+      // Cards rendered before this lands request the outdated image URL stored
+      // on the build, then the current one.
+      prefetchItemImages(context.queryClient),
+    ])
+    return builds
+  },
   head: () => pageSeo("/builds"),
   component: BuildsIndexPage,
 })

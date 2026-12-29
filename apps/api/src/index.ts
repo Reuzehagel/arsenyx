@@ -6,7 +6,7 @@ import { auth } from "./auth"
 import type { Bindings } from "./bindings"
 import { withPrisma } from "./db"
 import { webOrigins } from "./env"
-import { getSession } from "./lib/session"
+import { forwardSessionCookies, getSession } from "./lib/session"
 import { isPrismaNotFound } from "./lib/validate"
 import { rateLimitAnonRead, rateLimitAuth } from "./middleware/rate-limit"
 import { banGuard, originGuard, securityHeaders } from "./middleware/security"
@@ -70,10 +70,10 @@ for (const path of ["/auth/delete-user", "/auth/update-user"]) {
 app.all("/auth/*", (c) => auth.handler(c.req.raw))
 
 // Guards before the mount: Hono only runs middleware registered ahead of the
-// route. Better Auth handles its own CSRF on /auth/*.
+// route. Better Auth handles its own CSRF and cookies on /auth/*.
 const anonReadLimit = rateLimitAnonRead()
 for (const { path, router, anonRead } of ROUTES) {
-  app.use(`${path}/*`, originGuard, banGuard)
+  app.use(`${path}/*`, forwardSessionCookies, originGuard, banGuard)
   if (anonRead) app.use(`${path}/*`, anonReadLimit)
   app.route(path, router)
 }

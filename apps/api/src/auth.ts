@@ -1,8 +1,9 @@
 import { isBuildVisibility } from "@arsenyx/shared/api/build-dto"
 import { DISPLAY_USERNAME_MAX, USERNAME_MAX } from "@arsenyx/shared/api/limits"
-import { betterAuth } from "better-auth"
 import { prismaAdapter } from "better-auth/adapters/prisma"
 import { APIError } from "better-auth/api"
+// The build without Kysely, which only a direct database connection needs.
+import { betterAuth } from "better-auth/minimal"
 import { username } from "better-auth/plugins"
 
 import { prisma } from "./db"
@@ -236,8 +237,11 @@ if (!githubId || !githubSecret) {
 }
 
 // Email+password sign-in exists only for local dev — we have no email service
-// for verification/reset flows, so prod stays GitHub-OAuth-only.
-const devEmailPasswordEnabled = process.env.NODE_ENV === "development"
+// for verification/reset flows, so prod stays GitHub-OAuth-only. NODE_ENV alone
+// can't tell: wrangler inlines it at build time, and a local .env says
+// "development". BETTER_AUTH_URL is read at runtime, and prod's is https.
+const devEmailPasswordEnabled =
+  process.env.NODE_ENV === "development" && !isHttps
 
 // Read from the DB, not the session: the cookie cache can be up to 60s stale.
 async function isBanned(userId: string): Promise<boolean> {
@@ -357,6 +361,10 @@ export const auth = betterAuth({
     cookieCache: { enabled: true, maxAge: 60 },
   },
   advanced: {
+    // Reads a session and its user in one statement. Needs the `relationJoins`
+    // preview flag in prisma/schema.prisma: without it, Prisma silently sends
+    // one SELECT per relation.
+    database: { joins: true },
     // On Cloudflare Workers the trusted client IP is `cf-connecting-ip` (set
     // at the edge, overwrites any client-supplied value). Better Auth defaults
     // to `x-forwarded-for`, which isn't reliably populated here — so it

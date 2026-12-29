@@ -16,3 +16,10 @@ export const imageMapQuery = staticDataQuery<Record<string, string>>(
   catalogUrl(CATALOG_FILES.imageMap),
   "failed to load image map",
 )
+
+/** The items' part of {@link imageMapQuery}: all that a list of builds shows,
+ *  at a third of the size. */
+export const itemImagesQuery = staticDataQuery<Record<string, string>>(
+  catalogUrl(CATALOG_FILES.itemImages),
+  "failed to load item images",
+)

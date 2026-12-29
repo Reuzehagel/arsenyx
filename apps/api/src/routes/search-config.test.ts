@@ -13,7 +13,7 @@ const configs = (src: string, fn: string) =>
 // The trigger and the query must stem with the same config, or search
 // silently stops matching.
 describe("full-text search config", () => {
-  it("the trigger migration and searchBuildIds agree", () => {
+  it("the trigger migration and the list search agree", () => {
     const trigger = configs(
       read("../../scripts/migrations/2026-08-04_build_search_vector.sql"),
       "to_tsvector",

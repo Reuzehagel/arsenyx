@@ -3,7 +3,7 @@
  * that scans catalog JSON for references to them.
  *
  * `sync:images` (scripts/sync-images.ts) mirrors every URL on these hosts
- * into our R2 bucket and rewrites the catalog to our CDN; `check:images`
+ * into our R2 bucket and rewrites the catalog to our CDN; `check-image-hosts`
  * (scripts/check-image-hosts.ts) is the CI guard that fails if any of these
  * hosts survive in a committed catalog. Both must agree on the exact host
  * set and match pattern, so the matcher lives here; the host list itself is

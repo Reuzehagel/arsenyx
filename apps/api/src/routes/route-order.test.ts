@@ -9,7 +9,14 @@ import { orgs } from "./orgs"
 // route that would otherwise capture it.
 
 vi.mock("../auth", () => ({
-  auth: { api: { getSession: async () => ({ user: { id: "u1" } }) } },
+  auth: {
+    api: {
+      getSession: async () => ({
+        response: { user: { id: "u1" } },
+        headers: new Headers(),
+      }),
+    },
+  },
 }))
 vi.mock("../middleware/rate-limit", () => ({
   rateLimitUser: () => async (_c: unknown, next: () => Promise<void>) => next(),

@@ -1386,6 +1386,11 @@ Transmute Core | —
 Quick Thinking | —
 Maglev | —
 Clashing Forest | —
+Metamorphic Magazine | magazine_size +90% | ammo_max +90%
+Combat Reload | —
+Eximus Advantage | —
+Range Advantage | —
+Scan Aquatic Lifeforms | —
 Seeker Volley | —
 Munitions Vortex | —
 Void Hole | —

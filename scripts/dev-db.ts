@@ -5,7 +5,7 @@
  *   bun scripts/dev-db.ts ensure  start the container, create this checkout's DB if missing
  *   bun scripts/dev-db.ts reset   drop and recreate this checkout's DB (empty)
  *
- * `just setup` then pushes the schema, applies the search migration and seeds
+ * `bun run setup` then pushes the schema, applies the search migration and seeds
  * the admin + sample data on top. Refuses any non-local DATABASE_URL.
  */
 
@@ -57,12 +57,12 @@ function checkoutDb(): string {
   const env = existsSync(API_ENV) ? readFileSync(API_ENV, "utf8") : ""
   const raw = env.match(/^DATABASE_URL\s*=\s*"?([^"\r\n]*)"?/m)?.[1]
   if (!raw)
-    throw new Error("no DATABASE_URL in apps/api/.env — run `just setup`")
+    throw new Error("no DATABASE_URL in apps/api/.env — run `bun run setup`")
   const url = new URL(raw)
   if (!isComposeDbUrl(raw)) {
     throw new Error(
       `DATABASE_URL host "${url.hostname}:${url.port}" is not the local dev container ` +
-        `(${LOCAL_DB_HOST}:${LOCAL_DB_PORT}) — refusing to touch it. Run \`just setup\` to repoint this checkout.`,
+        `(${LOCAL_DB_HOST}:${LOCAL_DB_PORT}) — refusing to touch it. Run \`bun run setup\` to repoint this checkout.`,
     )
   }
   return url.pathname.slice(1)

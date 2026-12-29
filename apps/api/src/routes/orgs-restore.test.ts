@@ -50,7 +50,14 @@ vi.mock("../db", () => {
   }
 })
 vi.mock("../auth", () => ({
-  auth: { api: { getSession: async () => ({ user: { id: "admin" } }) } },
+  auth: {
+    api: {
+      getSession: async () => ({
+        response: { user: { id: "admin" } },
+        headers: new Headers(),
+      }),
+    },
+  },
 }))
 vi.mock("../middleware/rate-limit", () => ({
   rateLimitUser: () => async (_c: unknown, next: () => Promise<void>) => next(),

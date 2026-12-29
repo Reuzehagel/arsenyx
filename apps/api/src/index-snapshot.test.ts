@@ -13,7 +13,10 @@ vi.mock("./auth", async (orig) => {
   const m = await orig<typeof import("./auth")>()
   return { ...m, auth: { ...m.auth, handler: vi.fn() } }
 })
-vi.mock("./lib/session", () => ({ getSession: vi.fn() }))
+vi.mock("./lib/session", async (orig) => ({
+  ...(await orig<typeof import("./lib/session")>()),
+  getSession: vi.fn(),
+}))
 vi.mock("./routes/_build-snapshot", async (orig) => ({
   ...(await orig<typeof import("./routes/_build-snapshot")>()),
   invalidateBuilds: vi.fn(),

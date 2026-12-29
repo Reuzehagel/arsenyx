@@ -1,5 +1,5 @@
-// Bundled by wrangler (see wrangler.toml `main`). Runs for every HTML
-// navigation (run_worker_first excludes static asset directories) and acts as
+// Bundled by wrangler (see wrangler.toml `main`). Runs for every path that isn't
+// a static file, plus the HTML files themselves (run_worker_first), and acts as
 // a lightweight edge "SSR head": it 301s the apex host onto the canonical
 // www origin and injects per-page <title>/<meta>/<link rel=canonical> into
 // the SPA shell so crawlers and unfurl bots get real metadata in the initial
@@ -46,6 +46,9 @@ import {
   isValidCategory,
 } from "@arsenyx/shared/warframe/categories"
 
+import { MAC_USER_AGENT } from "../src/lib/util/platform"
+import { pageFrameFile } from "../src/page-frames"
+
 interface Env {
   ASSETS: { fetch: (request: Request) => Promise<Response> }
   // Per-deploy version metadata (wrangler [version_metadata] binding). Its `id`
@@ -76,6 +79,14 @@ const BUILD_HTML_TTL = 300
 // ~BUILD_HTML_TTL + BUILD_META_TTL + DETAIL_TTL (~16 min).
 const BUILD_META_TTL = 60
 
+// Folders that hold only static files. A request for a file that exists never
+// reaches the Worker, so one that does is a miss.
+const STATIC_DIRS =
+  /^\/(?:assets|data|icons|img|mod-components|mod-set-icons|focus-schools)\//
+
+// The HTML files in run_worker_first.
+const HTML_FILES = new Set(["/index.html", "/embed", "/embed.html"])
+
 export default {
   async fetch(
     request: Request,
@@ -84,7 +95,16 @@ export default {
   ): Promise<Response> {
     const url = new URL(request.url)
 
-    if (request.method !== "GET") return env.ASSETS.fetch(request)
+    // `no-store`, because the file can exist a moment later: during a deploy a
+    // visitor can get the new HTML before its chunks. Not the binding's own 404:
+    // public/_headers marks that `immutable` too, and browsers cache it.
+    if (STATIC_DIRS.test(url.pathname))
+      return new Response("Not found", {
+        status: 404,
+        headers: { "cache-control": "no-store" },
+      })
+
+    if (request.method !== "GET") return fetchShell(request, env, url)
 
     // Canonical-host redirect: apex → www. Without it both hosts serve the
     // full site and split ranking signals. Only the exact production apex —
@@ -106,6 +126,15 @@ export default {
         headers: { location: target.toString() },
       })
     }
+
+    // A link with a doubled slash ("//builds/x") matches no route below, so an
+    // embed would get the full app without its framing header.
+    const path = url.pathname.replace(/\/{2,}/g, "/")
+    if (path !== url.pathname)
+      return new Response(null, {
+        status: 307,
+        headers: { location: path + url.search },
+      })
 
     const buildSlug = extractBuildSlug(url.pathname)
     if (buildSlug) return handleBuildPage(request, env, url, buildSlug, ctx)
@@ -134,8 +163,8 @@ async function handleBuildPage(
   // (the iframe URL is unchanged), so we just serve its body for this URL.
   //
   // html_handling (pinned in wrangler.toml) redirects `/embed.html` → `/embed`;
-  // passing that redirect to the iframe would bounce it to the SPA fallback,
-  // so ask for the clean `/embed` path, which is served 200.
+  // passing that redirect to the iframe would lose the slug in its path, so ask
+  // for the clean `/embed` path, which is served 200.
   if (isEmbedParam(url.searchParams.get("embed"))) {
     return allowPartnerFraming(
       await env.ASSETS.fetch(
@@ -152,7 +181,7 @@ async function handleBuildPage(
   //
   // The key is namespaced by the deploy version: the cached shell embeds this
   // deploy's hashed /assets/*.js tags, which rotate on the next deploy and then
-  // 404 → SPA-fallback HTML (white screen). The per-colo Cache API survives
+  // 404 (white screen). The per-colo Cache API survives
   // deploys, so without this a warm colo would serve the pre-deploy shell for
   // the whole TTL; a new version id orphans old entries (never matched again)
   // and they age out by TTL.
@@ -170,7 +199,7 @@ async function handleBuildPage(
   // round-trip (0.2–1s on a colo miss) for it. Crawlers and unfurl bots still
   // take the enriched path below; the page body is identical either way.
   if (isBrowserNavigation(request)) {
-    return rewriteMeta(await env.ASSETS.fetch(request), {})
+    return rewriteMeta(await fetchShell(request, env, url), {})
   }
 
   // Kick off the OG image-map fetch up front so it overlaps the asset + API
@@ -179,13 +208,8 @@ async function handleBuildPage(
   // returns can leave it unawaited safely.
   const imageMapPromise = fetchImageMap(env, url)
 
-  // Workers Static Assets redirects `/index.html` → `/` by default
-  // (html_handling), so we ask for the original path and let the SPA
-  // fallback (`not_found_handling = "single-page-application"`) serve
-  // index.html with a 200. env.ASSETS.fetch returns an asset-server response
-  // and does not re-invoke this Worker, so there's no recursion here.
   const [shellRes, build] = await Promise.all([
-    env.ASSETS.fetch(request),
+    fetchShell(request, env, url),
     fetchBuild(slug),
   ])
 
@@ -325,7 +349,7 @@ async function handleItemPage(
   { category, slug }: { category: string; slug: string },
 ): Promise<Response> {
   const [shellRes, item] = await Promise.all([
-    env.ASSETS.fetch(request),
+    fetchShell(request, env, url),
     fetchItem(env, url, category, slug),
   ])
 
@@ -398,8 +422,7 @@ function stripTags(s: string): string {
 }
 
 // The catalog item JSON the SPA itself loads, fetched through the ASSETS
-// binding (same colo, no external hop). A miss falls through to the SPA
-// fallback and comes back as HTML — that's our 404 signal.
+// binding (same colo, no external hop).
 async function fetchItem(
   env: Env,
   base: URL,
@@ -413,8 +436,6 @@ async function fetchItem(
     const res = await env.ASSETS.fetch(req)
     // A 5xx is an asset-server blip, not a dead link: default meta, no 404.
     if (!res.ok) return res.status === 404 ? "not-found" : null
-    const type = res.headers.get("content-type") ?? ""
-    if (!type.includes("json")) return "not-found"
     return (await res.json()) as CatalogItem
   } catch {
     return null
@@ -430,9 +451,39 @@ async function handleGenericPage(
   env: Env,
   url: URL,
 ): Promise<Response> {
-  const shellRes = await env.ASSETS.fetch(request)
+  const [shellRes, frame] = await Promise.all([
+    fetchShell(request, env, url),
+    fetchPageFrame(env, url),
+  ])
   if (!isHtml(shellRes)) return shellRes
-  return rewriteMeta(shellRes, genericPageHead(url))
+  const isMac = MAC_USER_AGENT.test(request.headers.get("user-agent") ?? "")
+  return rewriteMeta(
+    shellRes,
+    genericPageHead(url),
+    // The build renders every shortcut hint for Windows (lib/util/platform.ts).
+    isMac ? frame?.replaceAll(">Ctrl K<", ">⌘ K<") : frame,
+  )
+}
+
+// Memoized per isolate, like the image map below: a deploy starts fresh ones.
+const pageFrameCache = new Map<string, string>()
+
+/** The page's header, heading and controls, to show until the app starts (see
+ *  src/page-frames.ts). Without one, the shell keeps its own placeholder. */
+async function fetchPageFrame(env: Env, url: URL): Promise<string | undefined> {
+  const file = pageFrameFile(url)
+  if (!file) return undefined
+  const cached = pageFrameCache.get(file)
+  if (cached) return cached
+  try {
+    const res = await env.ASSETS.fetch(new Request(new URL(file, url)))
+    if (!res.ok) return undefined
+    const frame = await res.text()
+    pageFrameCache.set(file, frame)
+    return frame
+  } catch {
+    return undefined
+  }
 }
 
 // Head for every page that isn't a build or item detail. Exported for tests.
@@ -465,6 +516,16 @@ function stripTrailingSlash(pathname: string): string {
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
+
+// The SPA shell for an app route, or the HTML file the request names. App routes
+// aren't files, so ASSETS would answer their own path with a 404. The shell is
+// `/`, not `/index.html`, which html_handling redirects to `/`. Copying the
+// request keeps its method and If-None-Match. ASSETS.fetch does not re-invoke
+// this Worker, so there's no recursion.
+function fetchShell(request: Request, env: Env, url: URL): Promise<Response> {
+  if (HTML_FILES.has(url.pathname)) return env.ASSETS.fetch(request)
+  return env.ASSETS.fetch(new Request(new URL("/", url).toString(), request))
+}
 
 // Cache key URL for a build page's rendered shell. Two invariants, both
 // load-bearing (see handleBuildPage's cache comment + tests in index.test.ts):

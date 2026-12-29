@@ -1,5 +1,6 @@
 import type { BuildListItemResponse } from "@arsenyx/shared/api/build-dto"
-import type { ComponentProps } from "react"
+import { useQueryClient } from "@tanstack/react-query"
+import { useEffect, type ComponentProps } from "react"
 
 import {
   BuildCard,
@@ -8,6 +9,8 @@ import {
   BuildRowSkeleton,
 } from "@/components/builds/build-card"
 import { useBuildListLayout } from "@/lib/hooks/use-build-list-layout"
+import { imageMapQuery } from "@/lib/queries/image-map-query"
+import { afterLoad } from "@/lib/util/after-load"
 import { cn } from "@/lib/util/utils"
 
 const ROWS_CLASS = "flex flex-col gap-2"
@@ -35,6 +38,14 @@ export function BuildCollection({
   ...rest
 }: ContainerProps & { builds: BuildListItemResponse[] }) {
   const [layout, container] = useContainerClass(cardsClassName)
+  const queryClient = useQueryClient()
+  // A build page waits on the full image map, so have it ready for the next
+  // click.
+  useEffect(
+    () => afterLoad(() => void queryClient.prefetchQuery(imageMapQuery)),
+    [queryClient],
+  )
+
   return (
     <div className={cn(container, className)} {...rest}>
       {builds.map((b) =>

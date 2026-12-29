@@ -33,12 +33,18 @@ const scope = vi.hoisted(() => ({
 }))
 vi.mock("../db", () => ({
   prisma: new Proxy({}, { get: (_, prop) => scope.prisma[prop] }),
+  sql: async () => [],
   sometimesInBackground: () => {},
   registerBackgroundWork: () => {},
 }))
 vi.mock("../auth", () => ({
   auth: {
-    api: { getSession: async () => ({ user: { id: "u1", isAdmin: true } }) },
+    api: {
+      getSession: async () => ({
+        response: { user: { id: "u1", isAdmin: true } },
+        headers: new Headers(),
+      }),
+    },
   },
 }))
 vi.mock("../middleware/rate-limit", () => ({

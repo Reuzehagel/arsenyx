@@ -8,7 +8,7 @@
  * (build:items writes a fresh `generatedAt`), but a *hand-edit* to the catalog
  * — a quick one-off data fix — leaves `generatedAt` untouched, so every client
  * that cached the old bytes never refetches. Run this after any manual catalog
- * edit. `check:data-version` enforces it in CI.
+ * edit. `check-data-version` enforces it in CI.
  */
 
 import { readFileSync } from "node:fs"
@@ -22,7 +22,7 @@ import { CATALOG_OUT_DIR as DATA } from "./build/paths"
 const read = (f: string) => JSON.parse(readFileSync(resolve(DATA, f), "utf8"))
 
 const prev = (read(CATALOG_FILES.meta) as { generatedAt: string }).generatedAt
-// data:patch skips meta.json, so a patch that adds or drops records leaves the
+// patch-catalog skips meta.json, so a patch that adds or drops records leaves the
 // counts stale — recompute them from the emitted files.
 const meta = await writeMeta(
   DATA,

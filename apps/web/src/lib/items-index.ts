@@ -10,6 +10,11 @@ export const SORT_VALUES = [
 ] as const
 export type SortOption = (typeof SORT_VALUES)[number]
 
+/** Top of the mastery filter, where it filters nothing. Lives here because
+ *  /browse's `validateSearch` needs it and is in the main bundle; importing it
+ *  from the filter component would put that component there too. */
+export const MASTERY_MAX = 30
+
 /** Every catalog item once, in category order. An item listed under several
  *  categories is kept once; the key is uniqueName + slug because modular
  *  kitgun barrels share a uniqueName across distinct Primary/Secondary forms. */

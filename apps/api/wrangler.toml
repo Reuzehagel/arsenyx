@@ -2,6 +2,9 @@ name = "arsenyx-api"
 main = "src/index.ts"
 compatibility_date = "2026-04-01"
 compatibility_flags = ["nodejs_compat"]
+# A cold isolate compiles the whole bundle while a visitor waits. `keep_names`
+# stays at its default (true): error names are logged and compared.
+minify = true
 
 # Route Workers behind the api subdomain. The Cloudflare dashboard needs a
 # matching Custom Domain (`api.arsenyx.com`) added in the Worker's Triggers tab

@@ -22,7 +22,7 @@ import { CATALOG_FILES } from "@arsenyx/shared/warframe/catalog-files"
 import { CATALOG_DIR as DATA } from "./build/paths"
 import { forkPoint, git, REPO_ROOT } from "./lib/repo"
 
-const FORK = forkPoint("check:data-version", process.env.DATA_VERSION_BASE)
+const FORK = forkPoint("check-data-version", process.env.DATA_VERSION_BASE)
 if (!FORK) process.exit(0)
 
 // Did any catalog file change, ignoring the two build-stamp files that move
@@ -39,7 +39,7 @@ const dataChanged =
   ]).status !== 0
 
 if (!dataChanged) {
-  console.log("✓ check:data-version — no catalog changes to gate.")
+  console.log("✓ check-data-version — no catalog changes to gate.")
   process.exit(0)
 }
 
@@ -58,7 +58,7 @@ const curGen = (
 
 if (baseGen === curGen) {
   console.error(
-    `✗ check:data-version — ${DATA}/ changed but meta.json generatedAt is ` +
+    `✗ check-data-version — ${DATA}/ changed but meta.json generatedAt is ` +
       `unchanged (${curGen}). The catalog is cached immutably under ` +
       `?v=<generatedAt>, so clients would never see this change. ` +
       `Run \`bun run data:stamp\`.`,
@@ -67,6 +67,6 @@ if (baseGen === curGen) {
 }
 
 console.log(
-  `✓ check:data-version — catalog change carries a fresh generatedAt ` +
+  `✓ check-data-version — catalog change carries a fresh generatedAt ` +
     `(${baseGen} → ${curGen}).`,
 )

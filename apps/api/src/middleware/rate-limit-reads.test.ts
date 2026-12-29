@@ -6,7 +6,14 @@ import app from "../index"
 // throttle never sees them: each needs its own per-user limit.
 
 vi.mock("../auth", () => ({
-  auth: { api: { getSession: async () => ({ user: { id: "u1" } }) } },
+  auth: {
+    api: {
+      getSession: async () => ({
+        response: { user: { id: "u1" } },
+        headers: new Headers(),
+      }),
+    },
+  },
 }))
 vi.mock("../db", async (orig) => ({
   ...(await orig<typeof import("../db")>()),

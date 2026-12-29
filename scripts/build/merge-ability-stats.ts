@@ -15,6 +15,8 @@ import type {
   AbilityStatScale,
 } from "@arsenyx/shared/warframe/types"
 
+import type { AbilityStatFix } from "../../data/curated/ability-stat-fixes"
+
 interface WikiAbilityStat {
   Label?: string
   Modifier?: string
@@ -99,6 +101,33 @@ function toStat(
   return stat
 }
 
+const sameValues = (a: readonly number[] | undefined, b: readonly number[]) =>
+  a?.length === b.length && a.every((v, i) => v === b[i])
+
+/** Swap in the curated value where the wiki still has the outdated one. A fix
+ *  that no longer matches its row is reported, not applied. */
+function applyFixes(
+  rows: WikiAbilityStat[],
+  fixes: readonly AbilityStatFix[],
+  report: (problem: string) => void,
+): WikiAbilityStat[] {
+  const out = [...rows]
+  for (const { label, wiki, actual } of fixes) {
+    const i = out.findIndex(
+      (w) => w.Label === label && sameValues(valueList(w.Values), wiki),
+    )
+    if (i === -1) {
+      report(`"${label}": outdated entry in ability-stat-fixes.ts`)
+      continue
+    }
+    out[i] = {
+      ...out[i],
+      Values: Object.fromEntries(actual.map((v, n) => [`Val${n + 1}`, v])),
+    }
+  }
+  return out
+}
+
 export interface AbilityRef {
   uniqueName: string
   name: string
@@ -106,21 +135,28 @@ export interface AbilityRef {
 
 /** Build a `(ability) → stats` lookup from the parsed wiki module. `known` is
  *  every ability the catalog emits; it feeds the by-name Prime fallback.
- *  Rows dropped for an unknown key or Modifier are pushed to `unhandled`. */
+ *  `fixes` (by asset name) corrects outdated wiki values. Rows dropped for an
+ *  unknown key or Modifier, and fixes that no longer apply, are pushed to
+ *  `unhandled`. */
 export function abilityStatsLookup(
   wiki: Record<string, unknown>,
   known: readonly AbilityRef[],
   unhandled: string[] = [],
+  fixes: Readonly<Record<string, readonly AbilityStatFix[]>> = {},
 ): (a: AbilityRef) => AbilityStat[] | undefined {
   const byAsset = new Map<string, AbilityStat[]>()
   for (const [key, rows] of Object.entries(wiki)) {
     if (!Array.isArray(rows)) continue
-    const stats = (rows as WikiAbilityStat[])
-      .map((w) =>
-        toStat(w, (problem) => unhandled.push(`${basename(key)} ${problem}`)),
-      )
+    const asset = basename(key)
+    const report = (problem: string) => unhandled.push(`${asset} ${problem}`)
+    const stats = applyFixes(
+      rows as WikiAbilityStat[],
+      fixes[asset] ?? [],
+      report,
+    )
+      .map((w) => toStat(w, report))
       .filter((s): s is AbilityStat => s !== null)
-    if (stats.some((s) => s.values)) byAsset.set(basename(key), stats)
+    if (stats.some((s) => s.values)) byAsset.set(asset, stats)
   }
 
   // name → stats, only where exactly one distinct matched asset has that name.

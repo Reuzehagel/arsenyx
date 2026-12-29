@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import path from "node:path"
 
 import type { BuildMetaResponse } from "@arsenyx/shared/api/build-dto"
@@ -8,7 +8,7 @@ import {
   SITE_URL,
   type PagePath,
 } from "@arsenyx/shared/seo/site"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { seo } from "../src/lib/seo"
 import { Route as BrowseRoute } from "../src/routes/_app/browse"
@@ -40,6 +40,99 @@ describe("apex redirect", () => {
     for (const path of ["//evil.example/x", "/\\evil.example/x"]) {
       const loc = await location(`https://arsenyx.com${path}`)
       expect(new URL(loc!).origin).toBe("https://www.arsenyx.com")
+    }
+  })
+})
+
+// With `not_found_handling = "none"` the assets binding 404s every path that
+// isn't a file, and public/_headers marks even that 404 `immutable`.
+describe("paths that aren't files", () => {
+  const send = async (path: string, init?: RequestInit) => {
+    const asked: Request[] = []
+    const env = {
+      ASSETS: {
+        fetch: async (request: Request) => {
+          asked.push(request)
+          return new Response(null, {
+            status: 404,
+            headers: { "cache-control": "public, max-age=31536000, immutable" },
+          })
+        },
+      },
+    }
+    const ctx = { waitUntil() {} }
+    const res = await worker.fetch(
+      new Request(new URL(path, SITE_URL), init),
+      env as never,
+      ctx as never,
+    )
+    return { res, asked }
+  }
+
+  it("answers a miss in every static folder with a 404 browsers don't keep", async () => {
+    const folders = readdirSync(
+      path.resolve(import.meta.dirname, "../public"),
+      { withFileTypes: true },
+    ).filter((entry) => entry.isDirectory())
+    for (const dir of ["assets", ...folders.map((entry) => entry.name)]) {
+      for (const method of ["GET", "HEAD"]) {
+        const { res } = await send(`/${dir}/gone.js`, { method })
+        expect([dir, res.status]).toEqual([dir, 404])
+        expect(res.headers.get("cache-control")).toBe("no-store")
+      }
+    }
+  })
+
+  it("asks for the shell, keeping the method and If-None-Match", async () => {
+    for (const method of ["GET", "HEAD"]) {
+      const { asked } = await send("/builds?page=2", {
+        method,
+        headers: { "if-none-match": '"x"' },
+      })
+      expect(asked).toHaveLength(1)
+      expect(asked[0].url).toBe(`${SITE_URL}/`)
+      expect(asked[0].method).toBe(method)
+      expect(asked[0].headers.get("if-none-match")).toBe('"x"')
+    }
+  })
+
+  it("404s an item page whose catalog file is missing", async () => {
+    vi.stubGlobal(
+      "HTMLRewriter",
+      class {
+        on() {
+          return this
+        }
+        transform(res: Response) {
+          return res
+        }
+      },
+    )
+    const env = {
+      ASSETS: {
+        fetch: async (request: Request) =>
+          new URL(request.url).pathname === "/"
+            ? new Response("", { headers: { "content-type": "text/html" } })
+            : new Response(null, { status: 404 }),
+      },
+    }
+    const res = await worker.fetch(
+      new Request(`${SITE_URL}/browse/warframes/gone`),
+      env as never,
+      { waitUntil() {} } as never,
+    )
+    vi.unstubAllGlobals()
+    expect(res.status).toBe(404)
+  })
+
+  it("collapses doubled slashes without redirecting off-site", async () => {
+    for (const [from, to] of [
+      ["//builds/x?embed=1", "/builds/x?embed=1"],
+      ["//evil.example/x", "/evil.example/x"],
+    ]) {
+      const { res } = await send(`${SITE_URL}${from}`)
+      expect(res.status).toBe(307)
+      expect(res.headers.get("location")).toBe(to)
     }
   })
 })
@@ -239,5 +332,69 @@ describe("itemFallbackHtml", () => {
     )
     expect(html).toContain("A &amp; &quot;B&quot; Builds")
     expect(html).not.toContain("<h2>Abilities")
+  })
+})
+
+describe("page frames", () => {
+  const FRAME = "<h1>Frame</h1><kbd>Ctrl K</kbd>"
+  /** The body put into #root, and the files asked for. */
+  const send = async (path: string, userAgent = "Windows") => {
+    let body: string | undefined
+    const asked: string[] = []
+    vi.stubGlobal(
+      "HTMLRewriter",
+      class {
+        on(selector: string, handlers: { element(el: unknown): void }) {
+          if (selector === "#root")
+            handlers.element({
+              setInnerContent: (html: string) => (body = html),
+            })
+          return this
+        }
+        transform(res: Response) {
+          return res
+        }
+      },
+    )
+    // A fresh module: frames are memoized per isolate.
+    vi.resetModules()
+    const { default: fresh } = await import("./index")
+    const env = {
+      ASSETS: {
+        fetch: async (request: Request) => {
+          const { pathname } = new URL(request.url)
+          asked.push(pathname)
+          return pathname === "/"
+            ? new Response("", { headers: { "content-type": "text/html" } })
+            : new Response(FRAME)
+        },
+      },
+    }
+    await fresh.fetch(
+      new Request(new URL(path, SITE_URL), {
+        headers: { "user-agent": userAgent },
+      }),
+      env as never,
+      { waitUntil() {} } as never,
+    )
+    vi.unstubAllGlobals()
+    return { body, asked }
+  }
+
+  it("fills #root on the framed pages", async () => {
+    for (const path of ["/", "/?utm_source=x", "/builds"])
+      expect([path, (await send(path)).body]).toEqual([path, FRAME])
+  })
+
+  it("leaves the placeholder where the controls could differ", async () => {
+    for (const path of ["/builds?sort=top", "/builds/mine", "/browse"]) {
+      const { body, asked } = await send(path)
+      expect([path, body, asked]).toEqual([path, undefined, ["/"]])
+    }
+  })
+
+  it("shows the Mac shortcut on a Mac", async () => {
+    const { body } = await send("/", "Mozilla/5.0 (Macintosh; Intel Mac OS X)")
+    expect(body).toContain("<kbd>⌘ K</kbd>")
   })
 })

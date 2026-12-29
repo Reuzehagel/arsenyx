@@ -9,11 +9,18 @@ import { builds } from "./builds"
 
 const db = vi.hoisted(() => ({ findBuild: vi.fn() }))
 vi.mock("../auth", () => ({
-  auth: { api: { getSession: async () => null } },
+  auth: {
+    api: {
+      getSession: async () => ({
+        response: null,
+        headers: new Headers(),
+      }),
+    },
+  },
 }))
 vi.mock("../db", () => ({
-  prisma: { build: { findUnique: db.findBuild } },
-  sql: async () => [],
+  prisma: {},
+  sql: async () => [await db.findBuild()],
   sometimesInBackground: () => {},
   registerBackgroundWork: (p: Promise<unknown>) => void p.catch(() => {}),
 }))

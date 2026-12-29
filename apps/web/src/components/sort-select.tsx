@@ -29,7 +29,7 @@ export function SortSelect<T extends string>({
         if (v) onChange(v as T)
       }}
     >
-      <SelectTrigger className={triggerWidth}>
+      <SelectTrigger className={triggerWidth} aria-label="Sort by">
         <SelectValue />
       </SelectTrigger>
       <SelectContent align="end">

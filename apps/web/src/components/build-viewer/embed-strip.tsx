@@ -6,14 +6,11 @@ import type { BrowseCategory } from "@arsenyx/shared/warframe/types"
 import { isZawItem } from "@arsenyx/shared/warframe/zaw-data"
 import { useQuery } from "@tanstack/react-query"
 import { ExternalLink } from "lucide-react"
-import { type ReactNode, Suspense } from "react"
+import type { ReactNode } from "react"
 
 import { AbilityRow } from "@/components/build-loadout/ability-icon"
 import { DAMAGE_TYPE_ICON } from "@/components/build-loadout/damage-style"
-import {
-  IncarnonTierGrid,
-  IncarnonTierGridSkeleton,
-} from "@/components/build-loadout/incarnon-controls"
+import { IncarnonTierGrid } from "@/components/build-loadout/incarnon-controls"
 import { ShardSlot } from "@/components/build-loadout/shard-controls"
 import { TapPopover } from "@/components/build-loadout/tap-popover"
 import type { ExtrasState } from "@/lib/build/extras"
@@ -74,13 +71,13 @@ export function EmbedStrip({
     parts.push(<KitgunParts key="kitgun" {...kitgunComponents} />)
   if (extras.incarnonEnabled && extras.incarnonPerks.some(Boolean))
     parts.push(
-      <Suspense key="incarnon" fallback={<IncarnonTierGridSkeleton />}>
-        <IncarnonTierGrid
-          weaponName={item.name}
-          perks={extras.incarnonPerks}
-          readOnly
-        />
-      </Suspense>,
+      // Suspends without a fallback of its own, for the reason in embed-main.tsx.
+      <IncarnonTierGrid
+        key="incarnon"
+        weaponName={item.name}
+        perks={extras.incarnonPerks}
+        readOnly
+      />,
     )
   if (lichBonusElement) {
     const icon = DAMAGE_TYPE_ICON[lichBonusElement.toLowerCase() as DamageType]

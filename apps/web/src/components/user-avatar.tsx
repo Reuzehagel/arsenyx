@@ -31,6 +31,21 @@ export function initialOf(name: string): string {
   return (letter ?? parts[0] ?? "?").toUpperCase()
 }
 
+/** GitHub serves avatars up to 460px. Ask for 160: the largest slot (80px) at
+ *  2x. Every slot uses the same size so they share one cache entry. */
+function shrinkGithubAvatar(src: string | null | undefined) {
+  if (!src) return src
+  let url: URL
+  try {
+    url = new URL(src)
+  } catch {
+    return src
+  }
+  if (url.hostname !== "avatars.githubusercontent.com") return src
+  url.searchParams.set("s", "160")
+  return url.href
+}
+
 export function UserAvatar({
   src,
   fallback,
@@ -45,7 +60,7 @@ export function UserAvatar({
   className?: string
 }) {
   const initial = initialOf(fallback)
-  const proxied = proxyImage(src)
+  const proxied = proxyImage(shrinkGithubAvatar(src))
   // Keyed on the URL so a new image gets a fresh attempt.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const showImage = proxied && failedSrc !== proxied

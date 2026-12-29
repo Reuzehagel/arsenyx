@@ -6,7 +6,7 @@ import type {
 import type { Mod } from "@arsenyx/shared/warframe/types"
 import { getVariants } from "@arsenyx/shared/warframe/variants"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { act, cleanup, render, waitFor } from "@testing-library/react"
+import { act, cleanup, render } from "@testing-library/react"
 import { Window } from "happy-dom"
 import { Suspense, useEffect, useReducer } from "react"
 import { toast } from "sonner"
@@ -98,15 +98,15 @@ function openEditor(props: Partial<SessionProps> = {}) {
 const modIn = (slots: SavedVariant["slots"] | undefined) =>
   slots?.["normal-0"]?.mod.name
 
-/** Wait out the autosave debounce until the stored draft satisfies `check`. */
-const draftSettles = (check: (data: SavedBuildData) => boolean) =>
-  waitFor(
-    () => {
-      const data = loadEditorDraft(STORE_KEY)?.buildData
-      expect(data && check(data)).toBe(true)
-    },
-    { timeout: 3000 },
-  )
+const AUTOSAVE_MS = 600
+
+/** Run out the autosave debounce (needs fake timers); the draft it stored. */
+const settledDraft = () => {
+  act(() => {
+    vi.advanceTimersByTime(AUTOSAVE_MS)
+  })
+  return loadEditorDraft(STORE_KEY)?.buildData
+}
 
 // Node 25 ships its own `localStorage` global (undefined without a flag) that
 // shadows happy-dom's, so hand the editor a real one.
@@ -215,6 +215,11 @@ describe("adding variants from other builds", () => {
 })
 
 describe("build editor session", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+  })
+  afterEach(() => vi.useRealTimers())
+
   it("keeps each variant's edits across switches", () => {
     openEditor()
     act(() => store.slots.placeAt("normal-0", mod("Serration")))
@@ -232,20 +237,18 @@ describe("build editor session", () => {
     expect(modIn(store.slots.placed)).toBe("Hornet Strike")
   })
 
-  it("autosaves a draft when a variant is added with no other edit", async () => {
+  it("autosaves a draft when a variant is added with no other edit", () => {
     openEditor()
     act(() => store.variantActions.addVariant())
-    await draftSettles((data) => data.variants?.length === 2)
+    expect(settledDraft()?.variants).toHaveLength(2)
   })
 
-  it("restores the draft, every variant included, when reopened", async () => {
+  it("restores the draft, every variant included, when reopened", () => {
     const editor = openEditor()
     act(() => store.slots.placeAt("normal-0", mod("Serration")))
     act(() => store.variantActions.addVariant())
     act(() => store.slots.placeAt("normal-0", mod("Hornet Strike")))
-    await draftSettles(
-      (data) => modIn(data.variants?.[1]?.slots) === "Hornet Strike",
-    )
+    expect(modIn(settledDraft()?.variants?.[1]?.slots)).toBe("Hornet Strike")
     editor.unmount()
 
     openEditor()
@@ -302,12 +305,12 @@ describe("build editor session", () => {
     expect(store.slots.placed).toEqual({})
   })
 
-  it("autosaves a draft when only an extra or the variant mode changes", async () => {
+  it("autosaves a draft when only an extra or the variant mode changes", () => {
     openEditor()
     act(() => store.setExtras({ ...store.extras, hasReactor: false }))
-    await draftSettles((data) => data.hasReactor === false)
+    expect(settledDraft()?.hasReactor).toBe(false)
     act(() => store.applyVariantMode("independent"))
-    await draftSettles((data) => data.variantMode === "independent")
+    expect(settledDraft()?.variantMode).toBe("independent")
   })
 
   it("undo after a variant switch stays inside the new variant", () => {
@@ -555,7 +558,6 @@ describe("undo and redo", () => {
 // landing inside one 600ms autosave window). Seeded: a failure names its seed
 // and the steps that led there.
 describe("draft lifecycle model", () => {
-  const AUTOSAVE_MS = 600
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] })
   })

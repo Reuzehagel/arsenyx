@@ -33,7 +33,12 @@ vi.mock("../db", () => ({
 }))
 vi.mock("../auth", () => ({
   auth: {
-    api: { getSession: async () => ({ user: { id: "u1", isAdmin: true } }) },
+    api: {
+      getSession: async () => ({
+        response: { user: { id: "u1", isAdmin: true } },
+        headers: new Headers(),
+      }),
+    },
   },
 }))
 vi.mock("../middleware/rate-limit", () => ({
@@ -51,7 +56,7 @@ it.each(LIST_SORTS.flatMap((s) => [`sort=${s}`, `sort=${s}&q=ember`]))(
   async (query) => {
     expect((await builds.request(`/?${query}`)).status).toBe(200)
     const orders = db.raw.flatMap(
-      (q) => /ORDER BY (.*?)\s+LIMIT/s.exec(q)?.[1] ?? [],
+      (q) => /ORDER BY\s+(.*?)\s+LIMIT/s.exec(q)?.[1] ?? [],
     )
     expect(orders).toEqual([expect.stringMatching(/, id$/)])
   },

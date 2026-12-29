@@ -49,7 +49,7 @@ yarn-error.log*
 # Local scratch copies of a known-good apps/web/public/data/ build.
 /data/golden/
 /data/golden-v2/
-# A/B catalog snapshots for `data:patch` — see docs/commands.md.
+# A/B catalog snapshots for `data:ab` — see docs/commands.md.
 /data/ab/
 
 # wrangler
