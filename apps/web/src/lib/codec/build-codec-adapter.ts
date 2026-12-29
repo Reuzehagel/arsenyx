@@ -28,6 +28,7 @@ import type {
   LinkMod,
   ModSlot,
 } from "@arsenyx/shared/warframe/build-doc"
+import { currentModName } from "@arsenyx/shared/warframe/mods"
 import {
   createSyntheticRiven,
   RIVEN_IMAGE_NAME,
@@ -139,7 +140,7 @@ function toPlacedMod(
 ): PlacedMod | null {
   const { rank, rivenStats } = stored
   if (rivenStats) return { mod: storedRiven(stored, rivenStats), rank }
-  const mod = modsByName.get(stored.uniqueName)
+  const mod = modsByName.get(currentModName(stored.uniqueName))
   return mod ? { mod, rank } : null
 }
 
@@ -243,14 +244,16 @@ type WithImage = { uniqueName: string; imageName?: string }
 
 /** `data` with every embedded mod, Alternate, arcane, Helminth ability and
  *  guide reference given the image `imageFor` returns; undefined drops the
- *  key. */
+ *  key. `current` can first swap an entry for another. */
 function mapImages(
   data: SavedBuildData,
   imageFor: (
     entry: WithImage & { rivenStats?: RivenStats },
   ) => string | undefined,
+  current: <T extends WithImage>(entry: T) => T = (entry) => entry,
 ): SavedBuildData {
-  const map = <T extends WithImage>(entry: T): T => {
+  const map = <T extends WithImage>(stored: T): T => {
+    const entry = current(stored)
     const { imageName: _old, ...rest } = entry
     const imageName = imageFor(entry)
     // The cast is safe: only the optional `imageName` changes.
@@ -335,7 +338,8 @@ export interface BuildCatalogs {
  * catalogs (an absent catalog drops them, so pass them for any build
  * `isLegacyBuildData` flags); every build then gets its images re-resolved by
  * `uniqueName` from the catalogs and `imageMap`, keeping the stored image where
- * neither has one.
+ * neither has one. A mod the catalog dropped for another becomes that one, though
+ * without `mods` it keeps its stored text.
  */
 export function loadBuildData(
   raw: unknown,
@@ -350,9 +354,18 @@ export function loadBuildData(
     if (entry.imageName) images[entry.uniqueName] = entry.imageName
   }
   Object.assign(images, imageMap)
-  if (Object.keys(images).length === 0) return base
-  return mapImages(base, (e) =>
-    // Older rows hold a riven image that no longer exists.
-    e.rivenStats ? RIVEN_IMAGE_NAME : (images[e.uniqueName] ?? e.imageName),
+  if (Object.keys(images).length === 0 && mods.length === 0) return base
+  return mapImages(
+    base,
+    (e) =>
+      // Older rows hold a riven image that no longer exists.
+      e.rivenStats ? RIVEN_IMAGE_NAME : (images[e.uniqueName] ?? e.imageName),
+    <T extends WithImage>(entry: T): T => {
+      const uniqueName = currentModName(entry.uniqueName)
+      if (uniqueName === entry.uniqueName) return entry
+      const mod = mods.find((m) => m.uniqueName === uniqueName)
+      // Only a mod has a replacement, so `T` is one here.
+      return { ...(mod ? (mod as WithImage as T) : entry), uniqueName }
+    },
   )
 }

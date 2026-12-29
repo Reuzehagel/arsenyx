@@ -214,6 +214,69 @@ describe("buildDocFromVariants ⇄ savedDataFromBuildDoc round trip", () => {
   })
 })
 
+// The build dropped DE's broken second Health Conversion (mod-drops.ts).
+describe("a mod the catalog dropped for another", () => {
+  const OLD = "/Lotus/Upgrades/Tau/HealthPickupGivesArmourMax"
+  const NEW = "/Lotus/Upgrades/Mods/Warframe/HealthPickupGivesArmourMod"
+  const current = { ...mod(NEW), name: "Health Conversion" }
+  const saved: SavedBuildData = {
+    version: 1,
+    slots: {
+      "normal-0": { ...placedMod(OLD), alternate: placedMod(OLD) },
+    },
+    variants: [
+      {
+        id: "v0",
+        label: "A",
+        slots: { "normal-0": placedMod(OLD) },
+        arcanes: [],
+      },
+    ],
+    guideRefs: { mods: [mod(OLD)] },
+  }
+
+  it("opens as its replacement from a share link", () => {
+    const doc = {
+      itemUniqueName: "/Rhino",
+      itemCategory: "warframes" as const,
+      hasReactor: true,
+      variants: [
+        {
+          id: "v0",
+          label: "A",
+          auraSlots: [],
+          normalSlots: [{ mod: { uniqueName: OLD, rank: 3 } }],
+          arcaneSlots: [],
+          shardSlots: [],
+        },
+      ],
+    }
+    expect(
+      savedDataFromBuildDoc(doc, [current], []).slots?.["normal-0"],
+    ).toEqual({ mod: current, rank: 3 })
+  })
+
+  it("is replaced everywhere in a saved build the editor opens", () => {
+    const data = loadBuildData(saved, { mods: [current] })
+    const placed = data.slots?.["normal-0"]
+    expect(placed).toEqual({
+      mod: current,
+      rank: 5,
+      alternate: { mod: current, rank: 5 },
+    })
+    expect(data.variants?.[0].slots["normal-0"]?.mod).toEqual(current)
+    expect(data.guideRefs?.mods).toEqual([current])
+  })
+
+  it("keeps its image in the viewer, which has no catalog", () => {
+    const data = loadBuildData(saved, { imageMap: { [NEW]: "new.jpg" } })
+    expect(data.slots?.["normal-0"]?.mod).toMatchObject({
+      uniqueName: NEW,
+      imageName: "new.jpg",
+    })
+  })
+})
+
 describe("stripPersistedImages", () => {
   it("drops imageName from mods, arcanes, and helminth", () => {
     const data: SavedBuildData = {

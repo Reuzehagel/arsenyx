@@ -12,6 +12,20 @@ import type { Mod } from "./types"
 export const BEAST_CLAW_POOL = "BeastClaws"
 export const BEAST_CLAW_CLASS = "Claws (Beast)"
 
+/** Mods the build drops (data/curated/mod-drops.ts) that saved builds, share
+ *  links and guides can still name, each with the one it duplicated. */
+const REPLACED_MODS: ReadonlyMap<string, string> = new Map([
+  [
+    "/Lotus/Upgrades/Tau/HealthPickupGivesArmourMax",
+    "/Lotus/Upgrades/Mods/Warframe/HealthPickupGivesArmourMod",
+  ],
+])
+
+/** The uniqueName the catalog has for a mod stored as `uniqueName`. */
+export function currentModName(uniqueName: string): string {
+  return REPLACED_MODS.get(uniqueName) ?? uniqueName
+}
+
 export function isStanceMod(mod: Pick<Mod, "type">): boolean {
   return mod.type?.toLowerCase() === "stance"
 }
