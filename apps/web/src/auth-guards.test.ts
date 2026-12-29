@@ -6,13 +6,28 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router"
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest"
 
 import { Route as BookmarksRoute } from "@/routes/_app/bookmarks"
 import { Route as MineRoute } from "@/routes/_app/builds.mine"
 
 const getSession = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/auth-client", () => ({ authClient: { getSession } }))
+
+// The first visit to a page transforms its split component, which can pass the
+// default 5 s on a busy machine.
+beforeAll(async () => {
+  await MineRoute.options.component?.preload?.()
+  await BookmarksRoute.options.component?.preload?.()
+}, 30_000)
 
 let signedIn: boolean
 // Every request in order: "session", or the list's query string.
@@ -41,7 +56,7 @@ function appRouter() {
     createRoute({ getParentRoute: () => root, path })
   const page = (route: typeof MineRoute | typeof BookmarksRoute, id: string) =>
     route.update({ id, path: id, getParentRoute: () => root } as never)
-  return createRouter({
+  const router = createRouter({
     routeTree: root.addChildren([
       plain("/"),
       plain("/auth/signin"),
@@ -51,6 +66,12 @@ function appRouter() {
     history: createMemoryHistory({ initialEntries: ["/"] }),
     context: { queryClient: new QueryClient() } as never,
   })
+  // A test that times out keeps running: without this its next navigation
+  // would add requests to the following test's list.
+  onTestFinished(() => {
+    router.navigate = () => new Promise(() => {})
+  })
+  return router
 }
 const go = (router: ReturnType<typeof appRouter>, href: string) =>
   router.navigate({ href } as never)
